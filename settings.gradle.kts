@@ -14,4 +14,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Euthopiar"
-include(":core", ":app")
+include(":core", ":app", ":csengine")
