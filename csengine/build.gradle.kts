@@ -6,7 +6,7 @@ plugins {
 android {
     // Extensions resolve com.lagradost.api.R by this exact name, so it must not change.
     namespace = "com.lagradost.api"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 26
