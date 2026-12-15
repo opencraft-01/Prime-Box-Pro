@@ -18,6 +18,22 @@ object CloudStreamCatalog {
 
     fun hasProviders(): Boolean = CloudStreamProviders.count() > 0
 
+    /**
+     * Hands every loaded extension to the app's plugin registry, so the existing details,
+     * sources and download screens can ask it exactly like a Nuvio or Stremio provider.
+     * Safe to call more than once: the registry keeps one entry per name.
+     */
+    fun registerLoaded(registry: com.primebox.app.pro.core.registry.PluginRegistry): Int {
+        var added = 0
+        for (provider in CloudStreamProviders.all()) {
+            runCatching {
+                registry.registerPlugin(CloudStreamPlugin(provider))
+                added++
+            }
+        }
+        return added
+    }
+
     /** Home rows from every loaded extension, provider name on each row. */
     suspend fun homeRows(): List<CatalogRow> =
         CloudStreamAdapter.homeAll().mapNotNull { row ->

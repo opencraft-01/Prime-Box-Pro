@@ -50,6 +50,11 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                 com.lagradost.api.CloudStreamStartup.savedRepo(this) ?: DEFAULT_CS_REPO
             )
             com.lagradost.api.CloudStreamStartup.warmUp(this)
+            runCatching {
+                com.primebox.app.pro.data.CloudStreamCatalog.registerLoaded(
+                    com.primebox.app.pro.core.registry.PluginRegistry
+                )
+            }
             Thread {
                 runCatching { com.lagradost.api.CloudStreamStartup.refresh(this) }
             }.start()
