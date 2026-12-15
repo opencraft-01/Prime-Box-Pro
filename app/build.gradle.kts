@@ -95,6 +95,7 @@ ksp {
 }
 
 dependencies {
+    implementation(project(":csengine"))
     implementation(project(":core"))
     implementation(files(rootProject.file("core/libs/lib-nuvio-engine-android-0.1.6.aar")))
 
