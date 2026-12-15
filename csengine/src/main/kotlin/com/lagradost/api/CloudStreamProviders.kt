@@ -26,7 +26,7 @@ object CloudStreamProviders {
         val holder = holder() ?: return emptyList()
         val list = runCatching {
             val field = holder.getField("allProviders")
-            (field.get(null) as? Collection<*>)?.toList() ?: emptyList<Any>()
+            (field.get(null) as? Collection<*>)?.filterNotNull() ?: emptyList<Any>()
         }.getOrDefault(emptyList())
         return list.mapNotNull { api ->
             val cls = api.javaClass
