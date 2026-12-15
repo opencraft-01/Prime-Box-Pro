@@ -285,6 +285,16 @@ class SearchViewModel(
                 when {
                     snapshot.items.isNotEmpty() -> {
                         _uiState.value = SearchUiState.Results(query, snapshot.items)
+                        // CloudStream extensions add their own results alongside
+                        viewModelScope.launch {
+                            runCatching {
+                                val cs = com.primebox.app.pro.data.CloudStreamCatalog.search(query)
+                                val current = _uiState.value
+                                if (cs.isNotEmpty() && current is SearchUiState.Results && current.query == query) {
+                                    _uiState.value = SearchUiState.Results(query, current.items + cs)
+                                }
+                            }
+                        }
                     }
                     !snapshot.isRefining -> {
                         _uiState.value = SearchUiState.Empty(query)
