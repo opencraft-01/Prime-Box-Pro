@@ -19,7 +19,6 @@ android {
 
 dependencies {
     // CloudStream's published extension API. Pinned deliberately: see PRD §7.2.
-    implementation("com.github.recloudstream.cloudstream:library:master-SNAPSHOT")
 
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.16.1")
     implementation("org.mozilla:rhino:1.8.1")
