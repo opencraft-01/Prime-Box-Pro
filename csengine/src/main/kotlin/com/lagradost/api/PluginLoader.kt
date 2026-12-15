@@ -1,0 +1,93 @@
+package com.lagradost.api
+
+import android.content.Context
+import dalvik.system.DexClassLoader
+import java.io.File
+
+/**
+ * Loads a .cs3 file into the running app.
+ *
+ * A .cs3 is a dex archive holding one `BasePlugin` subclass. We give the archive its own
+ * class loader, ask it for its entry class, call `load()` so it registers itself with
+ * CloudStream's APIHolder, and keep the loader alive afterwards — dropping it would
+ * unload the classes the plugin just registered.
+ */
+object PluginLoader {
+
+    /** internalName -> the loader that owns it, kept alive for the life of the process. */
+    private val loaders = HashMap<String, DexClassLoader>()
+    private val loaded = HashMap<String, Any>()   // internalName -> MainAPI instance(s) holder
+
+    data class Result(val ok: Boolean, val error: String? = null, val apiCount: Int = 0)
+
+    fun loadedNames(): List<String> = synchronized(loaders) { loaders.keys.toList() }
+
+    /**
+     * Loads [file] and returns how many providers it registered.
+     * Every failure is caught: a broken plugin must never take the app down.
+     */
+    fun load(context: Context, internalName: String, file: File): Result {
+        if (!file.exists() || file.length() == 0L) return Result(false, "missing or empty file")
+        synchronized(loaders) {
+            if (loaders.containsKey(internalName)) return Result(true, null, 0)
+        }
+        return try {
+            val out = File(context.codeCacheDir, "cs_plugins").apply { mkdirs() }
+            val loader = DexClassLoader(
+                file.absolutePath,
+                out.absolutePath,
+                null,
+                javaClass.classLoader
+            )
+            val before = providerCount()
+
+            val entry = findPluginClass(loader, file)
+                ?: return Result(false, "no plugin class inside ${file.name}")
+
+            // BasePlugin.load() is what registers the provider in APIHolder
+            val instance = entry.getDeclaredConstructor().newInstance()
+            entry.getMethod("load").invoke(instance)
+
+            synchronized(loaders) { loaders[internalName] = loader }
+            val added = providerCount() - before
+            Result(true, null, added.coerceAtLeast(0))
+        } catch (e: Throwable) {
+            Result(false, "${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** Finds the BasePlugin subclass inside the archive by reading its class entries. */
+    private fun findPluginClass(loader: DexClassLoader, file: File): Class<*>? {
+        val names = runCatching {
+            val dex = dalvik.system.DexFile(file.absolutePath)
+            val out = ArrayList<String>()
+            val it = dex.entries()
+            while (it.hasMoreElements()) out.add(it.nextElement())
+            dex.close()
+            out
+        }.getOrDefault(emptyList())
+
+        val base = "com.lagradost.cloudstream3.plugins.BasePlugin"
+        for (name in names) {
+            val cls = runCatching { Class.forName(name, false, loader) }.getOrNull() ?: continue
+            var c: Class<*>? = cls
+            while (c != null) {
+                if (c.name == base) return cls
+                c = c.superclass
+            }
+        }
+        return null
+    }
+
+    /** How many providers CloudStream's global registry currently holds. */
+    private fun providerCount(): Int = runCatching {
+        val holder = Class.forName("com.lagradost.cloudstream3.APIHolder")
+        val field = holder.getField("allProviders")
+        @Suppress("UNCHECKED_CAST")
+        (field.get(null) as? Collection<*>)?.size ?: 0
+    }.getOrDefault(0)
+
+    fun unload(internalName: String) {
+        synchronized(loaders) { loaders.remove(internalName) }
+    }
+}
