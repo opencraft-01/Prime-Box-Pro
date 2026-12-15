@@ -654,6 +654,17 @@ class HomeViewModel(
             prevJob?.cancelAndJoin()
             fetchCatalog(isPullToRefresh = false)
         }
+        // CloudStream extensions add their rows alongside the existing ones. Runs on its
+        // own so a slow or broken extension never delays the normal home page.
+        viewModelScope.launch {
+            runCatching {
+                val csRows = com.primebox.app.pro.data.CloudStreamCatalog.homeRows()
+                if (csRows.isNotEmpty()) {
+                    rawCatalogRows = deduplicateCatalogRows(rawCatalogRows + csRows)
+                    updateSuccessState()
+                }
+            }
+        }
     }
 
     private var progressiveOffset: Int = 0
