@@ -23,8 +23,8 @@ android {
     signingConfigs {
         create("primeboxRelease") {
             val store = System.getenv("SIGNING_KEY_FILE")
-            if (!store.isNullOrBlank() && java.io.File(store).exists()) {
-                storeFile = java.io.File(store)
+            if (!store.isNullOrBlank() && File(store).exists()) {
+                storeFile = File(store)
                 storePassword = System.getenv("KEY_STORE_PASSWORD")
                 keyAlias = System.getenv("ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
