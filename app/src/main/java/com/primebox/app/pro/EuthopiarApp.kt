@@ -27,6 +27,13 @@ import okio.Path.Companion.toOkioPath
 import java.util.concurrent.TimeUnit
 
 class EuthopiarApp : Application(), SingletonImageLoader.Factory {
+
+    companion object {
+        /** The extension repository installed on first open. */
+        const val DEFAULT_CS_REPO =
+            "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/builds/repo.json"
+    }
+
     override fun onCreate() {
         super.onCreate()
         val prefs = getSharedPreferences("euthopiar_session", Context.MODE_PRIVATE)
@@ -34,6 +41,19 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
         val nextIndex = lastIndex + 1
         prefs.edit().putInt("launch_session_index", nextIndex).apply()
         AppSessionManager.initialize(nextIndex)
+
+        // CloudStream extensions: reload what is already installed, then refresh the
+        // repository in the background. Nothing here touches a screen.
+        runCatching {
+            com.lagradost.api.CloudStreamStartup.setRepo(
+                this,
+                com.lagradost.api.CloudStreamStartup.savedRepo(this) ?: DEFAULT_CS_REPO
+            )
+            com.lagradost.api.CloudStreamStartup.warmUp(this)
+            Thread {
+                runCatching { com.lagradost.api.CloudStreamStartup.refresh(this) }
+            }.start()
+        }
 
         // Initialize 50MB HTTP disk cache and connection pool immediately
         DohDns.initHttpCache(cacheDir)
