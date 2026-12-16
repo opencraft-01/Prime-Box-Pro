@@ -32,6 +32,11 @@ object PluginLoader {
             if (loaders.containsKey(internalName)) return Result(true, null, 0)
         }
         return try {
+            // Android 14+ refuses to load a dex file that is writable. The plugin is
+            // therefore made read-only before it is handed to the class loader.
+            runCatching { file.setReadOnly() }
+            runCatching { file.setWritable(false, false) }
+
             val out = File(context.codeCacheDir, "cs_plugins").apply { mkdirs() }
             val loader = DexClassLoader(
                 file.absolutePath,
