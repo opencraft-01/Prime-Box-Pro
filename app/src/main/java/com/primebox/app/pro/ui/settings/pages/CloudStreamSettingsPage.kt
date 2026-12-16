@@ -118,7 +118,16 @@ fun CloudStreamSettingsPage() {
         } else {
             installed.forEach { name ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Column(Modifier.weight(1f)) {
+                        Text(name, style = MaterialTheme.typography.bodyMedium)
+                        val working = loaded.any { it.equals(name, true) || it.contains(name, true) }
+                        Text(
+                            if (working) "Working" else "Not loaded",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (working) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.error
+                        )
+                    }
                     Button(onClick = {
                         CloudStreamManager.uninstall(context, name)
                         installed = CloudStreamManager.installed(context)
