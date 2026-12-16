@@ -81,7 +81,7 @@ enum class SettingsPage(
     ),
     TvCompanion(
         route = "settings/tv_companion",
-        title = "Euthopiar TV",
+        title = "PrimeBox Pro TV",
         subtitle = "Pair TV, playback remote & setup push",
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.Tv

@@ -202,7 +202,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     ),
     SettingsSearchEntry(
         id = "tv_companion",
-        title = "Euthopiar TV Companion",
+        title = "PrimeBox Pro TV Companion",
         description = "Pair Android TV over Wi-Fi, control playback, type with phone keyboard and push addons",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.TvCompanion,

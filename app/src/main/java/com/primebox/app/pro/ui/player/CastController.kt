@@ -244,7 +244,7 @@ object CastController {
             append("xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ")
             append("xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">")
             append("<item id=\"0\" parentID=\"-1\" restricted=\"1\">")
-            append("<dc:title>${xmlEscape(title.ifBlank { "Euthopiar Stream" })}</dc:title>")
+            append("<dc:title>${xmlEscape(title.ifBlank { "PrimeBox Pro Stream" })}</dc:title>")
             append("<upnp:class>object.item.videoItem</upnp:class>")
             append("<res protocolInfo=\"$protocolInfo\">${xmlEscape(streamUrl)}</res>")
             append("</item></DIDL-Lite>")

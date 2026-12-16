@@ -157,7 +157,7 @@ fun UpdateSettingsPage(
                     val statusHeadline = when (val state = updateState) {
                         is UpdateCheckState.Checking -> "Checking for updates..."
                         is UpdateCheckState.UpdateAvailable -> "Update v${state.release.versionName} Available"
-                        is UpdateCheckState.UpToDate -> "Euthopiar is up to date"
+                        is UpdateCheckState.UpToDate -> "PrimeBox Pro is up to date"
                         is UpdateCheckState.Error -> "Update check failed"
                         is UpdateCheckState.Idle -> "Current Version: v$currentVersion"
                     }

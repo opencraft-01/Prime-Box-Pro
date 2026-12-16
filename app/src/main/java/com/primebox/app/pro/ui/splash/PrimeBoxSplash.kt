@@ -63,7 +63,7 @@ fun PrimeBoxSplash(onFinished: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Image(
-                painter = painterResource(id = R.drawable.app_logo),
+                painter = painterResource(id = R.drawable.primebox_logo),
                 contentDescription = "PrimeBox",
                 modifier = Modifier
                     .size(132.dp)
