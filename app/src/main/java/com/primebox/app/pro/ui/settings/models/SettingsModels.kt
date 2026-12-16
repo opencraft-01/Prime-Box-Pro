@@ -65,6 +65,13 @@ enum class SettingsPage(
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.Cable
     ),
+    CloudStream(
+        route = "settings/cloudstream",
+        title = "Extensions",
+        subtitle = "CloudStream repository and installed plugins",
+        category = SettingsCategory.Ecosystem,
+        icon = androidx.compose.material.icons.Icons.Outlined.Extension
+    ),
     Plugins(
         route = "settings/plugins",
         title = "Plugins & Scrapers",

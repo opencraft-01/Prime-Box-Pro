@@ -1403,6 +1403,16 @@ fun AppNavHost(
             }
 
             composable(
+                route = "settings/cloudstream",
+                enterTransition = { EuthopiarNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { EuthopiarNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { EuthopiarNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { EuthopiarNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.primebox.app.pro.ui.settings.pages.CloudStreamSettingsPage()
+            }
+
+            composable(
                 route = "settings/appearance",
                 enterTransition = { EuthopiarNavTransitions.lateralPushEnter(reduceMotion) },
                 exitTransition = { EuthopiarNavTransitions.lateralPushExit(reduceMotion) },

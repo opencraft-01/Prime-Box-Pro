@@ -514,6 +514,12 @@ fun SettingsRootScreen(
                                 icon = SettingsPage.Integrations.icon,
                                 onClick = { onNavigateToPage(SettingsPage.Integrations.route) }
                             )
+                            SettingsHairlineRow(
+                                title = SettingsPage.CloudStream.title,
+                                subtitle = SettingsPage.CloudStream.subtitle,
+                                icon = SettingsPage.CloudStream.icon,
+                                onClick = { onNavigateToPage(SettingsPage.CloudStream.route) }
+                            )
                         }
                         SettingsRowHairline()
                     }
