@@ -75,13 +75,13 @@ object CloudStreamCatalog {
         if (url.isNullOrBlank()) return null
         var out = url
         // TMDB style: /t/p/w200/xxx.jpg -> /t/p/original/xxx.jpg
-        out = out.replace(Regex("/t/p/w\d+/"), "/t/p/original/")
-        out = out.replace(Regex("/t/p/h\d+/"), "/t/p/original/")
+        out = out.replace(Regex("/t/p/w[0-9]+/"), "/t/p/original/")
+        out = out.replace(Regex("/t/p/h[0-9]+/"), "/t/p/original/")
         // IMDb / Amazon style: ..._SX300_.jpg -> ..._SX1000_.jpg
-        out = out.replace(Regex("_SX\\d+_"), "_SX1000_")
-        out = out.replace(Regex("_SY\\d+_"), "_SY1500_")
-        // generic ?w= / ?width= parameters
-        out = out.replace(Regex("([?&]w=)\\d+"), "$11280")
+        out = out.replace(Regex("_SX[0-9]+_"), "_SX1000_")
+        out = out.replace(Regex("_SY[0-9]+_"), "_SY1500_")
+        // generic ?w= / &w= size parameters
+        out = out.replace(Regex("([?&]w=)[0-9]+")) { m -> m.groupValues[1] + "1280" }
         return out
     }
 
