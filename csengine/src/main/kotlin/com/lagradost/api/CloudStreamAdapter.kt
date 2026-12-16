@@ -39,7 +39,11 @@ object CloudStreamAdapter {
 
     /** Home rows for one provider. */
     suspend fun home(provider: CloudStreamProviders.Provider): List<Row> = guarded({
-        val response = invoke(provider.api, "getMainPage") ?: return@guarded emptyList()
+        // Verified against CloudStream's source: getMainPage(page: Int, request: MainPageRequest)
+        // needs both arguments, so the extension's own request list is used.
+        val requests = field(provider.api, "mainPage") as? List<*> ?: emptyList<Any?>()
+        val first = requests.firstOrNull() ?: return@guarded emptyList()
+        val response = invoke(provider.api, "getMainPage", 1, first) ?: return@guarded emptyList()
         val lists = field(response, "items") as? List<*> ?: return@guarded emptyList()
         lists.mapNotNull { list ->
             list ?: return@mapNotNull null
