@@ -84,12 +84,22 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                         }
 
                         val urls = (listOf(official) + existing).distinct()
+                        var installed = 0
                         for (url in urls) {
                             runCatching {
-                                kotlinx.coroutines.runBlocking { service.installAllFromRepo(url) }
+                                installed += kotlinx.coroutines.runBlocking { service.installAllFromRepo(url) }
                             }
                         }
-                        prefs.edit().putBoolean("community_preinstalled", true).apply()
+                        // Only mark it done when something really landed: a first run with no
+                        // network must try again next launch instead of silently staying empty.
+                        val alreadyHave = runCatching {
+                            kotlinx.coroutines.runBlocking {
+                                service.installedPluginsFlow.value.isNotEmpty()
+                            }
+                        }.getOrDefault(false)
+                        if (installed > 0 || alreadyHave) {
+                            prefs.edit().putBoolean("community_preinstalled", true).apply()
+                        }
                     }
                 }.start()
             }
