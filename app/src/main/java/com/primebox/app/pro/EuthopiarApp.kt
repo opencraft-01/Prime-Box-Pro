@@ -62,19 +62,28 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             }.start()
         }
 
-        // Community providers install themselves on first open, once. The flag keeps it
-        // from running again on every launch.
+        // Community providers install themselves on first open, once. This runs the same
+        // steps as Settings -> Plugins & Scrapers -> "Sync official repositories": the
+        // official repository is registered, then every configured repository is installed.
         runCatching {
             val prefs = getSharedPreferences("cs_engine", Context.MODE_PRIVATE)
             if (!prefs.getBoolean("community_preinstalled", false)) {
                 Thread {
                     runCatching {
                         val service = com.primebox.app.pro.app.plugin.PluginRepositoryService(this)
-                        val repos = listOf(
-                            com.primebox.app.pro.app.plugin.PluginRepositoryService.DEFAULT_REPO_URL,
-                            com.primebox.app.pro.app.plugin.PluginRepositoryService.SECONDARY_REPO_URL
-                        )
-                        for (url in repos) {
+                        val prefsRepo =
+                            com.primebox.app.pro.data.preferences.PreferencesRepository.getInstance(this)
+
+                        val official = com.primebox.app.pro.app.plugin.PluginRepositoryService.OFFICIAL_REPO_URL
+                        val existing = kotlinx.coroutines.runBlocking {
+                            prefsRepo.repositoryUrls.first()
+                        }.filter { it.isNotBlank() }
+                        if (existing.none { com.primebox.app.pro.core.js.isOfficialEuthopiarRepo(it) }) {
+                            prefsRepo.addRepositoryUrl(official)
+                        }
+
+                        val urls = (listOf(official) + existing).distinct()
+                        for (url in urls) {
                             runCatching {
                                 kotlinx.coroutines.runBlocking { service.installAllFromRepo(url) }
                             }
