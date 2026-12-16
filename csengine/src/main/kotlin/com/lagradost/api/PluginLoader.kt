@@ -85,17 +85,15 @@ object PluginLoader {
         }
     }
 
-    /** Finds the BasePlugin subclass inside the archive by reading its class entries. */
+    /**
+     * Finds the BasePlugin subclass inside the archive.
+     *
+     * A .cs3 is a zip holding one or more classes.dex files, not a bare dex, so the classes
+     * have to be read out of the archive first. Both layouts are handled: a plain dex, and
+     * a zip with dex entries inside.
+     */
     private fun findPluginClass(loader: DexClassLoader, file: File): Class<*>? {
-        val names = runCatching {
-            val dex = dalvik.system.DexFile(file.absolutePath)
-            val out = ArrayList<String>()
-            val it = dex.entries()
-            while (it.hasMoreElements()) out.add(it.nextElement())
-            dex.close()
-            out
-        }.getOrDefault(emptyList())
-
+        val names = classNamesIn(file, loader)
         val base = "com.lagradost.cloudstream3.plugins.BasePlugin"
         for (name in names) {
             val cls = runCatching { Class.forName(name, false, loader) }.getOrNull() ?: continue
@@ -105,7 +103,55 @@ object PluginLoader {
                 c = c.superclass
             }
         }
+        // last resort: ask the loader for the well-known plugin name patterns
+        for (suffix in listOf("Plugin", "Provider")) {
+            runCatching {
+                val guess = Class.forName(file.nameWithoutExtension + suffix, false, loader)
+                var c: Class<*>? = guess
+                while (c != null) {
+                    if (c.name == base) return guess
+                    c = c.superclass
+                }
+            }
+        }
         return null
+    }
+
+    /** Every class name the archive defines, whether it is a dex or a zip of dex files. */
+    private fun classNamesIn(file: File, loader: DexClassLoader): List<String> {
+        val out = ArrayList<String>()
+
+        // 1) a bare dex file
+        runCatching {
+            val dex = dalvik.system.DexFile(file.absolutePath)
+            val it = dex.entries()
+            while (it.hasMoreElements()) out.add(it.nextElement())
+            dex.close()
+        }
+        if (out.isNotEmpty()) return out
+
+        // 2) a zip holding classes.dex
+        runCatching {
+            java.util.zip.ZipFile(file).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (!entry.name.endsWith(".dex")) continue
+                    val tmp = File.createTempFile("cs_plugin_", ".dex")
+                    zip.getInputStream(entry).use { input ->
+                        tmp.outputStream().use { input.copyTo(it) }
+                    }
+                    runCatching {
+                        val dex = dalvik.system.DexFile(tmp.absolutePath)
+                        val it = dex.entries()
+                        while (it.hasMoreElements()) out.add(it.nextElement())
+                        dex.close()
+                    }
+                    tmp.delete()
+                }
+            }
+        }
+        return out
     }
 
     /** How many providers CloudStream's global registry currently holds. */
