@@ -45,6 +45,8 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
         // CloudStream extensions: reload what is already installed, then refresh the
         // repository in the background. Nothing here touches a screen.
         runCatching {
+            // extensions stay off until the switch is turned on in settings
+            if (!com.lagradost.api.CloudStreamSettings.isEnabled(this)) return@runCatching
             com.lagradost.api.CloudStreamStartup.setRepo(
                 this,
                 com.lagradost.api.CloudStreamStartup.savedRepo(this) ?: DEFAULT_CS_REPO
