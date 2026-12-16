@@ -514,6 +514,18 @@ fun SettingsRootScreen(
                                 icon = SettingsPage.Integrations.icon,
                                 onClick = { onNavigateToPage(SettingsPage.Integrations.route) }
                             )
+                        }
+                        SettingsRowHairline()
+                    }
+
+                    item(key = "row_cloudstream") {
+                        Box(
+                            modifier = Modifier.gpuStaggeredEntrance(
+                                key = "row_cloudstream",
+                                index = 5,
+                                revealedKeys = revealedKeys
+                            )
+                        ) {
                             SettingsHairlineRow(
                                 title = SettingsPage.CloudStream.title,
                                 subtitle = SettingsPage.CloudStream.subtitle,

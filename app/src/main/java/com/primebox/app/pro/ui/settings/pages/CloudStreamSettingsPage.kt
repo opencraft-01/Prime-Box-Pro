@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -77,7 +77,7 @@ fun CloudStreamSettingsPage() {
         )
 
         Spacer(Modifier.height(12.dp))
-        Button(
+        OutlinedButton(
             enabled = !busy && repo.isNotBlank(),
             onClick = {
                 busy = true
@@ -100,7 +100,7 @@ fun CloudStreamSettingsPage() {
                     }
                 }
             }
-        ) { Text(if (busy) "Working…" else "Fetch extensions") }
+        ) { Text(if (busy) "Working…" else "Fetch extensions", color = MaterialTheme.colorScheme.onSurface) }
 
         if (status.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
@@ -128,11 +128,11 @@ fun CloudStreamSettingsPage() {
                                     else MaterialTheme.colorScheme.error
                         )
                     }
-                    Button(onClick = {
+                    OutlinedButton(onClick = {
                         CloudStreamManager.uninstall(context, name)
                         installed = CloudStreamManager.installed(context)
                         loaded = CloudStreamProviders.names()
-                    }) { Text("Remove") }
+                    }) { Text("Remove", color = MaterialTheme.colorScheme.onSurface) }
                 }
             }
         }
