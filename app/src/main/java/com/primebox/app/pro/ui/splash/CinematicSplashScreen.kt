@@ -13,8 +13,8 @@ fun CinematicSplashScreen(
     onAnimationFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AppIgnitionSequence(
-        onIgnitionFinished = onAnimationFinished,
+    PrimeBoxSplash(
+        onFinished = onAnimationFinished,
         modifier = modifier
     )
 }
