@@ -28,7 +28,19 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** True when the release asset is this app's own APK, not another app's. */
+private fun belongsToThisApp(assetName: String?): Boolean {
+    val n = assetName?.lowercase() ?: return false
+    if (!n.endsWith(".apk")) return false
+    return n.contains("pro")
+}
+
 object AppUpdateConfig {
+    /**
+     * This app's own releases are tagged "pro-v…". Three apps share one repository, so a
+     * release without this prefix belongs to another app and must never be offered here.
+     */
+    const val TAG_PREFIX = "pro-v"
     const val GITHUB_OWNER = "opencraft-01"
     const val GITHUB_REPO = "Sur"
     const val GITHUB_REPO_FALLBACK = "Sur"
@@ -156,7 +168,10 @@ class AppUpdateManager private constructor(private val context: Context) {
                                 if (fbResponse.isSuccessful) {
                                     val fbBody = fbResponse.body?.string()
                                     if (!fbBody.isNullOrBlank()) {
-                                        releaseJson = JSONObject(fbBody)
+                                        val obj = JSONObject(fbBody)
+                                        if (obj.optString("tag_name").startsWith(AppUpdateConfig.TAG_PREFIX)) {
+                                            releaseJson = obj
+                                        }
                                     }
                                 }
                             }
@@ -180,6 +195,8 @@ class AppUpdateManager private constructor(private val context: Context) {
                                 for (i in 0 until array.length()) {
                                     val obj = array.getJSONObject(i)
                                     if (obj.optBoolean("draft", false)) continue
+                                    // another app's release in the same repository
+                                    if (!obj.optString("tag_name").startsWith(AppUpdateConfig.TAG_PREFIX)) continue
                                     val isPre = obj.optBoolean("prerelease", false)
                                     if (includePrereleases || !isPre) {
                                         releaseJson = obj
@@ -255,7 +272,8 @@ class AppUpdateManager private constructor(private val context: Context) {
             for (i in 0 until assets.length()) {
                 val asset = assets.getJSONObject(i)
                 val assetName = asset.optString("name", "")
-                if (assetName.endsWith(".apk", ignoreCase = true)) {
+                // only this app's own APK, never another app's from the same repository
+                if (belongsToThisApp(assetName)) {
                     apkDownloadUrl = asset.optString("browser_download_url", null)
                     apkSizeBytes = asset.optLong("size", 0L)
                     break
