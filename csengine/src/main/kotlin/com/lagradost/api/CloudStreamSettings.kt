@@ -22,8 +22,9 @@ object CloudStreamSettings {
         get() = false
         set(value) = Unit
 
+    /** On by default: the app installs its repository on first open, as the user asked. */
     fun isEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_ENABLED, false)
+        prefs(context).getBoolean(KEY_ENABLED, true)
 
     fun setEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()
