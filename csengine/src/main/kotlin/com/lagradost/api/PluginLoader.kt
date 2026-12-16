@@ -46,6 +46,7 @@ object PluginLoader {
 
             // BasePlugin.load() is what registers the provider in APIHolder
             val instance = entry.getDeclaredConstructor().newInstance()
+            injectContext(instance, context)
             entry.getMethod("load").invoke(instance)
 
             synchronized(loaders) { loaders[internalName] = loader }
@@ -53,6 +54,29 @@ object PluginLoader {
             Result(true, null, added.coerceAtLeast(0))
         } catch (e: Throwable) {
             Result(false, "${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /**
+     * CloudStream gives every plugin the application context before load(); without it most
+     * extensions fail on their first call. The field is not public API, so it is set
+     * reflectively and a miss is not fatal.
+     */
+    private fun injectContext(plugin: Any, context: android.content.Context) {
+        val app = context.applicationContext
+        var cls: Class<*>? = plugin.javaClass
+        while (cls != null) {
+            for (name in listOf("appContext", "context", "app", "mContext")) {
+                runCatching {
+                    val f = cls.getDeclaredField(name)
+                    f.isAccessible = true
+                    if (f.type.isAssignableFrom(app.javaClass) || f.type.name == "android.content.Context") {
+                        f.set(plugin, app)
+                        return
+                    }
+                }
+            }
+            cls = cls.superclass
         }
     }
 
