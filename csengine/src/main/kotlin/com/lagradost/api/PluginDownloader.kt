@@ -61,6 +61,14 @@ object PluginDownloader {
         val bytes = digest.digest()
         val hex = bytes.joinToString("") { "%02x".format(it) }
         val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-        return hex.equals(body, true) || b64 == body
+        val b64url = android.util.Base64.encodeToString(
+            bytes,
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
+        return hex.equals(body, true) ||
+            b64 == body ||
+            b64.trimEnd('=') == body.trimEnd('=') ||
+            b64url == body ||
+            b64url.trimEnd('=') == body.trimEnd('=')
     }
 }

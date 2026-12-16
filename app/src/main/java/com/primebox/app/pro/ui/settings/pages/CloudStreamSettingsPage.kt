@@ -47,6 +47,7 @@ fun CloudStreamSettingsPage() {
     var repo by remember { mutableStateOf(CloudStreamSettings.repoUrl(context) ?: CloudStreamStartup.savedRepo(context) ?: "") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var failures by remember { mutableStateOf(emptyList<String>()) }
     var installed by remember { mutableStateOf(CloudStreamManager.installed(context)) }
     var loaded by remember { mutableStateOf(CloudStreamProviders.names()) }
 
@@ -93,6 +94,7 @@ fun CloudStreamSettingsPage() {
                     installed = CloudStreamManager.installed(context)
                     loaded = CloudStreamProviders.names()
                     busy = false
+                    failures = report?.failed ?: emptyList()
                     status = when {
                         report == null -> "Could not reach the repository"
                         else -> "${report.installed} of ${report.found} installed" +
@@ -105,6 +107,18 @@ fun CloudStreamSettingsPage() {
         if (status.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             Text(status, style = MaterialTheme.typography.bodySmall)
+        }
+
+        if (failures.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text("Why they failed", style = MaterialTheme.typography.titleSmall)
+            failures.take(10).forEach { why ->
+                Text(
+                    "• $why",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
 
         Spacer(Modifier.height(20.dp))
