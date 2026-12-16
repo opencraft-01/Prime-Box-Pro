@@ -79,7 +79,8 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                             prefsRepo.repositoryUrls.first()
                         }.filter { it.isNotBlank() }
                         if (existing.none { com.primebox.app.pro.core.js.isOfficialEuthopiarRepo(it) }) {
-                            prefsRepo.addRepositoryUrl(official)
+                            // suspend: the same call the settings button makes, from a coroutine
+                            kotlinx.coroutines.runBlocking { prefsRepo.addRepositoryUrl(official) }
                         }
 
                         val urls = (listOf(official) + existing).distinct()
