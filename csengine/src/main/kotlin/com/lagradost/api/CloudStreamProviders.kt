@@ -21,13 +21,24 @@ object CloudStreamProviders {
     private fun holder(): Class<*>? =
         runCatching { Class.forName("com.lagradost.cloudstream3.APIHolder") }.getOrNull()
 
+
+    /** CloudStream keeps its providers in an atomic list, so the value must be read out. */
+    private fun readProviders(holder: Class<*>): List<Any> = runCatching {
+        val field = holder.getField("allProviders")
+        val ref = field.get(null) ?: return emptyList()
+        val value = runCatching { ref.javaClass.getMethod("getValue").invoke(ref) }.getOrNull()
+            ?: runCatching { ref.javaClass.getMethod("get").invoke(ref) }.getOrNull()
+            ?: runCatching { ref.javaClass.getDeclaredField("value").let { f -> f.isAccessible = true; f.get(ref) } }.getOrNull()
+        when (value) {
+            is Collection<*> -> value.filterNotNull()
+            else -> emptyList()
+        }
+    }.getOrDefault(emptyList())
+
     /** Every provider currently registered by a loaded extension. */
     fun all(): List<Provider> {
         val holder = holder() ?: return emptyList()
-        val list = runCatching {
-            val field = holder.getField("allProviders")
-            (field.get(null) as? Collection<*>)?.filterNotNull() ?: emptyList<Any>()
-        }.getOrDefault(emptyList())
+        val list = readProviders(holder)
         return list.mapNotNull { api ->
             val cls = api.javaClass
             val name = runCatching { cls.getMethod("getName").invoke(api) as? String }.getOrNull()

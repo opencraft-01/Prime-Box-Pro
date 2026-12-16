@@ -81,10 +81,7 @@ object PluginLoader {
 
     /** How many providers CloudStream's global registry currently holds. */
     private fun providerCount(): Int = runCatching {
-        val holder = Class.forName("com.lagradost.cloudstream3.APIHolder")
-        val field = holder.getField("allProviders")
-        @Suppress("UNCHECKED_CAST")
-        (field.get(null) as? Collection<*>)?.size ?: 0
+        CloudStreamProviders.count()
     }.getOrDefault(0)
 
     fun unload(internalName: String) {
