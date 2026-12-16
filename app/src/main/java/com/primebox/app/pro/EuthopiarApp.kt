@@ -62,6 +62,29 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             }.start()
         }
 
+        // Community providers install themselves on first open, once. The flag keeps it
+        // from running again on every launch.
+        runCatching {
+            val prefs = getSharedPreferences("cs_engine", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("community_preinstalled", false)) {
+                Thread {
+                    runCatching {
+                        val service = com.primebox.app.pro.app.plugin.PluginRepositoryService(this)
+                        val repos = listOf(
+                            com.primebox.app.pro.app.plugin.PluginRepositoryService.DEFAULT_REPO_URL,
+                            com.primebox.app.pro.app.plugin.PluginRepositoryService.SECONDARY_REPO_URL
+                        )
+                        for (url in repos) {
+                            runCatching {
+                                kotlinx.coroutines.runBlocking { service.installAllFromRepo(url) }
+                            }
+                        }
+                        prefs.edit().putBoolean("community_preinstalled", true).apply()
+                    }
+                }.start()
+            }
+        }
+
         // Initialize 50MB HTTP disk cache and connection pool immediately
         DohDns.initHttpCache(cacheDir)
         com.primebox.app.pro.core.util.TmdbBridge.initDiskCache(cacheDir)

@@ -31,12 +31,15 @@ import com.primebox.app.pro.data.preferences.PreferencesRepository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.compose.material3.MaterialTheme
 import com.primebox.app.pro.core.registry.PluginRegistry
@@ -195,12 +198,25 @@ class MainActivity : ComponentActivity() {
                     AppNavHost(registry = PluginRegistry.Default)
 
                     if (showSplash) {
-                        AppIgnitionSequence(
-                            onIgnitionFinished = {
-                                hasShownSplashInProcess = true
-                                showSplash = false
-                            }
-                        )
+                        Box(Modifier.fillMaxSize()) {
+                            AppIgnitionSequence(
+                                onIgnitionFinished = {
+                                    hasShownSplashInProcess = true
+                                    showSplash = false
+                                }
+                            )
+                            // "PRO" centred under the wordmark, in the same quiet style
+                            androidx.compose.material3.Text(
+                                text = "PRO",
+                                modifier = Modifier
+                                    .align(androidx.compose.ui.Alignment.Center)
+                                    .offset(y = 64.dp),
+                                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.86f),
+                                fontSize = 13.sp,
+                                letterSpacing = 7.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
