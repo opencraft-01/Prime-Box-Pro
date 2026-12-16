@@ -62,10 +62,12 @@ object RepoPipeline {
 
     /** Re-installs only what is already saved, used at startup when offline. */
     fun loadSaved(context: Context): Int {
+        val off = CloudStreamSettings.disabledPlugins(context)
         var count = 0
         CloudStreamEngine.root(context).listFiles()?.forEach { repoDir ->
             repoDir.listFiles()?.filter { it.name.endsWith(".cs3") }?.forEach { file ->
                 val name = file.nameWithoutExtension
+                if (name in off) return@forEach
                 if (PluginLoader.load(context, name, file).ok) count++
             }
         }

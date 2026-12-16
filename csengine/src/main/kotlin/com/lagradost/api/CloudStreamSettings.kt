@@ -30,6 +30,18 @@ object CloudStreamSettings {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()
     }
 
+    /** Per-extension switch: a disabled plugin is not loaded at start. */
+    fun isPluginEnabled(context: Context, internalName: String): Boolean =
+        prefs(context).getBoolean("plugin_$internalName", true)
+
+    fun setPluginEnabled(context: Context, internalName: String, on: Boolean) {
+        prefs(context).edit().putBoolean("plugin_$internalName", on).apply()
+    }
+
+    fun disabledPlugins(context: Context): Set<String> =
+        prefs(context).all.filter { (k, v) -> k.startsWith("plugin_") && v == false }
+            .keys.map { it.removePrefix("plugin_") }.toSet()
+
     fun repoUrl(context: Context): String? =
         prefs(context).getString(KEY_REPO, null)
 
