@@ -22,7 +22,7 @@ compose.desktop {
         mainClass = "com.primebox.desktop.MainKt"
 
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
+            targetFormats(TargetFormat.Exe, TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "PrimeBox Pro"
             packageVersion = "1.0.0"
             description = "PrimeBox Pro for desktop"
