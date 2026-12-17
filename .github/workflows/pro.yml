@@ -2,7 +2,7 @@ name: PrimeBox Pro
 
 on:
   push:
-    branches: [ PrimeBox-Pro ]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
