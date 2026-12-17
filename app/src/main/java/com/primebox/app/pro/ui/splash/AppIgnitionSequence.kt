@@ -1208,14 +1208,13 @@ private fun buildWordmarkGeometry(
         letterSpacing = AppIgnitionTokens.WordmarkLetterSpacingEm
     }
 
-    val text = "PrimeBox"
-    // "Prime" | "B" | "ox" — the middle letter is the accent slice
-    val xO = masterPaint.measureText(text, 0, 5)
-    val xP = masterPaint.measureText(text, 0, 6)
+    val text = "EUTHOPIAR"
+    val xO = masterPaint.measureText(text, 0, 4)
+    val xP = masterPaint.measureText(text, 0, 5)
 
-    val masterLeft = AndroidPath().also { masterPaint.getTextPath(text, 0, 5, 0f, 0f, it) }
-    val masterO = AndroidPath().also { masterPaint.getTextPath(text, 5, 6, xO, 0f, it) }
-    val masterRight = AndroidPath().also { masterPaint.getTextPath(text, 6, 8, xP, 0f, it) }
+    val masterLeft = AndroidPath().also { masterPaint.getTextPath(text, 0, 4, 0f, 0f, it) }
+    val masterO = AndroidPath().also { masterPaint.getTextPath(text, 4, 5, xO, 0f, it) }
+    val masterRight = AndroidPath().also { masterPaint.getTextPath(text, 5, 9, xP, 0f, it) }
 
     val unionBounds = RectF()
     val tmp = RectF()

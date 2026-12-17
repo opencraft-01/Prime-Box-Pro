@@ -564,7 +564,7 @@ private fun TvPairingView(
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = Dimens.spacing12)) {
                 Text(
-                    text = "PrimeBox Pro TV",
+                    text = "Euthopiar TV",
                     style = AppGlassTypography.sheetTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

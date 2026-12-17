@@ -1,10 +1,5 @@
 package com.primebox.app.pro.ui.gifts
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -71,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.primebox.app.pro.R
 import com.primebox.app.pro.core.BuildConfig as CoreBuildConfig
 import com.primebox.app.pro.core.gifts.CosmeticSanitizer
 import com.primebox.app.pro.core.gifts.CosmeticSlot
@@ -80,14 +77,13 @@ import com.primebox.app.pro.core.gifts.GiftEntitlement
 import com.primebox.app.pro.core.gifts.GiftGrantRecord
 import com.primebox.app.pro.core.gifts.GiftStatus
 import com.primebox.app.pro.core.gifts.UnlockedCosmeticItem
-import com.primebox.app.pro.data.common.DonationConfig
 import com.primebox.app.pro.data.gifts.GiftManager
 import com.primebox.app.pro.data.gifts.GiftRedeemOutcome
 import com.primebox.app.pro.data.gifts.LocalEntitlements
 import com.primebox.app.pro.data.gifts.PixelArtCatalog
+import com.primebox.app.pro.data.preferences.GlassStyle
 import com.primebox.app.pro.data.profile.ProfileManager
 import com.primebox.app.pro.data.profile.ProfileRepository
-import com.primebox.app.pro.data.preferences.GlassStyle
 import com.primebox.app.pro.data.sync.supabase.SupabaseSyncManager
 import com.primebox.app.pro.ui.components.EuthopiarGlassDialog
 import com.primebox.app.pro.ui.components.IsolateSeparateWindowOverlayLocals
@@ -165,6 +161,7 @@ fun GiftBoxScreen(
     var choicePickerGrant by remember { mutableStateOf<GiftGrantRecord?>(null) }
     var quickEquipCosmetic by remember { mutableStateOf<UnlockedCosmeticItem?>(null) }
     var showBmacClaimDialog by remember { mutableStateOf(false) }
+    var showSupportChooser by remember { mutableStateOf(false) }
     var pendingTransferConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
     var unwrappingGrantId by remember { mutableStateOf<String?>(null) }
 
@@ -192,25 +189,6 @@ fun GiftBoxScreen(
         val uid = session?.userId
         if (!uid.isNullOrBlank()) {
             giftManager.syncWithServer(syncManager.giftClient, uid, forceRefresh = false)
-        }
-    }
-
-    fun openBuyMeACoffee() {
-        runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DonationConfig.BUY_ME_A_COFFEE_URL)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }.onFailure {
-            runCatching {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(
-                    ClipData.newPlainText("Buy Me a Coffee Link", DonationConfig.BUY_ME_A_COFFEE_URL)
-                )
-                onShowMessage("Buy Me a Coffee link copied to clipboard")
-            }.onFailure {
-                onShowMessage("Unable to open Buy Me a Coffee")
-            }
         }
     }
 
@@ -809,7 +787,7 @@ fun GiftBoxScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "All ${PixelArtCatalog.bundledBannerKeys.size} scenes, $totalBundledAvatars avatars & future drops from \$5.",
+                            text = "All ${formatCountNoun(PixelArtCatalog.bundledBannerKeys.size, "scene", "scenes")}, ${formatCountNoun(totalBundledAvatars, "avatar", "avatars")} & future drops from \$5.",
                             style = AppGlassTypography.caption.tabularNumbers().copy(
                                 fontSize = 11.sp,
                                 color = EuthopiarColors.TextWhite54,
@@ -826,7 +804,7 @@ fun GiftBoxScreen(
                             .pressable(
                                 scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                                 role = Role.Button,
-                                onClick = { openBuyMeACoffee() },
+                                onClick = { showSupportChooser = true },
                             )
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
@@ -914,7 +892,13 @@ fun GiftBoxScreen(
                                 ) {
                                     Text(
                                         text = if (hasAllAccessFeature) {
-                                            "All ${unlockedBanners.size} scenes, ${unlockedAvatars.size} avatars & future drops"
+                                            buildString {
+                                                append("All ")
+                                                append(formatCountNoun(unlockedBanners.size, "scene", "scenes"))
+                                                append(", ")
+                                                append(formatCountNoun(unlockedAvatars.size, "avatar", "avatars"))
+                                                append(" & future drops")
+                                            }
                                         } else if (explicitCount == 1) {
                                             "1 cosmetic unlocked"
                                         } else {
@@ -990,7 +974,7 @@ fun GiftBoxScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     HairlineDivider()
                     UtilityActionRow(
-                        title = "Link or shift a Buy Me a Coffee receipt",
+                        title = "Link or shift a supporter receipt",
                         trailing = {
                             Icon(
                                 imageVector = Icons.Outlined.ChevronRight,
@@ -1045,7 +1029,7 @@ fun GiftBoxScreen(
                     }
                     HairlineDivider()
                     UtilityActionRow(
-                        title = "Support Euthopiar on Buy Me a Coffee",
+                        title = "Support Euthopiar",
                         trailing = {
                             Icon(
                                 imageVector = Icons.Outlined.OpenInNew,
@@ -1054,7 +1038,7 @@ fun GiftBoxScreen(
                                 modifier = Modifier.size(16.dp),
                             )
                         },
-                        onClick = ::openBuyMeACoffee,
+                        onClick = { showSupportChooser = true },
                     )
                 }
             }
@@ -1121,7 +1105,8 @@ fun GiftBoxScreen(
                 SupporterCosmeticsPreviewCard(
                     previewProfileName = activeProfile.name,
                     supportersSummary = supportersSummary,
-                    onSupportClick = { openBuyMeACoffee() },
+                    onSupportClick = { showSupportChooser = true },
+                    userEmail = currentSession?.email,
                     onViewSupportersClick = onOpenSupportersWall,
                     onClaimOrTransferClick = { showBmacClaimDialog = true },
                     hazeState = hazeState,
@@ -1349,6 +1334,14 @@ fun GiftBoxScreen(
         )
     }
 
+    if (showSupportChooser) {
+        SupportProviderChooserDialog(
+            userEmail = session?.email,
+            onDismiss = { showSupportChooser = false },
+            onShowMessage = onShowMessage,
+        )
+    }
+
     if (showBmacClaimDialog) {
         BmacReceiptClaimDialog(
             isSignedIn = currentSession != null,
@@ -1422,7 +1415,7 @@ fun GiftBoxScreen(
     pendingTransferConfirm?.let { (transferEmail, transferId) ->
         EuthopiarGlassDialog(
             title = "Shift Supporter Perks Here?",
-            message = "This Buy Me a Coffee membership or donation is currently active on another Google account. Shifting it to this account will immediately move those perks and supporter cosmetics here (7-day transfer cooldown applies).",
+            message = "This supporter membership or donation is currently active on another Google account. Shifting it to this account will immediately move those perks and supporter cosmetics here (7-day transfer cooldown applies).",
             confirmText = if (isClaimingBmac) "Transferring..." else "Move Perks Here",
             dismissText = "Cancel",
             isDestructive = false,
@@ -1643,7 +1636,12 @@ private fun SupporterShowcaseHeroCard(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "${unlockedBanners.size} scenes · $unlockedAvatarsCount avatars unlocked",
+                text = buildString {
+                    append(formatCountNoun(unlockedBanners.size, "scene", "scenes"))
+                    append(" · ")
+                    append(formatCountNoun(unlockedAvatarsCount, "avatar", "avatars"))
+                    append(" unlocked")
+                },
                 style = AppGlassTypography.caption.tabularNumbers().copy(
                     fontSize = 12.sp,
                     color = GoldAccent.copy(alpha = 0.90f),
@@ -1927,7 +1925,7 @@ private fun BmacReceiptClaimDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Buy Me a Coffee",
+                            text = "SUPPORTER PERKS",
                             style = AppGlassTypography.caption.copy(
                                 color = GoldAccent,
                                 fontWeight = FontWeight.SemiBold,
@@ -1966,7 +1964,7 @@ private fun BmacReceiptClaimDialog(
 
                 if (!isSignedIn) {
                     Text(
-                        text = "Sign in with Google first to link your Buy Me a Coffee receipt and keep supporter perks tied safely to your account.",
+                        text = "Sign in with Google first to link your supporter receipt (Buy Me a Coffee or Razorpay) and keep supporter perks tied safely to your account.",
                         style = AppGlassTypography.body.copy(
                             color = EuthopiarColors.TextWhite88,
                             fontSize = 13.sp,
@@ -2020,7 +2018,7 @@ private fun BmacReceiptClaimDialog(
                     GiftMonochromeInputBox(
                         value = idInput,
                         onValueChange = onIdChange,
-                        placeholder = "Transaction or membership ID",
+                        placeholder = stringResource(R.string.support_claim_id_hint),
                     )
                     if (!statusMessage.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(Dimens.spacing8))
@@ -2110,3 +2108,6 @@ private fun GiftMonochromeInputBox(
         )
     }
 }
+
+private fun formatCountNoun(count: Int, singular: String, plural: String): String =
+    if (count == 1) "$count $singular" else "$count $plural"

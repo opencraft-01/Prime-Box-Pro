@@ -3,8 +3,6 @@ package com.primebox.app.pro.ui.settings.pages
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -46,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,7 +79,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.primebox.app.pro.R
 import com.primebox.app.pro.data.common.DonationConfig
+import com.primebox.app.pro.data.sync.supabase.SupabaseSyncManager
 import com.primebox.app.pro.ui.components.LocalSnackbarController
+import com.primebox.app.pro.ui.gifts.SupportProviderChooserDialog
 import com.primebox.app.pro.ui.components.tvFocusable
 import com.primebox.app.pro.ui.settings.components.SettingsTokens
 import com.primebox.app.pro.ui.settings.components.settingsPressable
@@ -132,6 +133,9 @@ fun SupportEuthopiarSheet(
     val focusRequester = remember { FocusRequester() }
     val snackbarController = LocalSnackbarController.current
     val isLowEnd = remember(context) { context.isLowEndHardware() }
+    val syncManager = remember(context) { SupabaseSyncManager.getInstance(context) }
+    val session by syncManager.sessionFlow.collectAsState()
+    var showSupportChooser by remember { mutableStateOf(false) }
 
     val sheetProgress = remember { Animatable(0f) }
     val settleAnim = remember { Animatable(0f) }
@@ -196,21 +200,7 @@ fun SupportEuthopiarSheet(
 
     val openDonationLink = {
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DonationConfig.BUY_ME_A_COFFEE_URL)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            try {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText("Buy Me a Coffee Link", DonationConfig.BUY_ME_A_COFFEE_URL)
-                clipboard.setPrimaryClip(clip)
-                snackbarController.show("No browser found. Link copied to clipboard")
-            } catch (_: Exception) {
-                snackbarController.show("Unable to open link")
-            }
-        }
+        showSupportChooser = true
     }
 
     val copyDonationLink = {
@@ -395,7 +385,7 @@ fun SupportEuthopiarSheet(
 
                     // Subtitle
                     Text(
-                        text = "Free and open source. If it is part of your evenings, a coffee helps keep it going.",
+                        text = "Free and open source. If it is part of your evenings, your support helps keep it going.",
                         style = EuthopiarGlassTokens.HeaderSubtitle
                     )
 
@@ -411,7 +401,7 @@ fun SupportEuthopiarSheet(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Primary Button: "Buy me a coffee" with tactile 0.96f scale
+                    // Primary Button: "Support Euthopiar" with tactile 0.96f scale
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -432,7 +422,7 @@ fun SupportEuthopiarSheet(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = "Buy me a coffee",
+                                text = "Support Euthopiar",
                                 style = TextStyle(
                                     fontFamily = AppFontFamily,
                                     fontWeight = FontWeight.SemiBold,
@@ -539,7 +529,7 @@ fun SupportEuthopiarSheet(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.qr_donation),
-                                contentDescription = "Buy Me a Coffee QR Code",
+                                contentDescription = "Support Euthopiar QR Code",
                                 modifier = Modifier.size(156.dp)
                             )
                         }
@@ -547,5 +537,13 @@ fun SupportEuthopiarSheet(
                 }
             }
         }
+    }
+
+    if (showSupportChooser) {
+        SupportProviderChooserDialog(
+            userEmail = session?.email,
+            onDismiss = { showSupportChooser = false },
+            onShowMessage = { snackbarController.show(it) },
+        )
     }
 }

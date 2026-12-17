@@ -159,6 +159,11 @@ class GiftBoxAndFeatureGateTest {
         assertTrue(avatars.any { it.key == "gift:pixel_cinema_bot" })
         assertTrue(avatars.any { it.key == "gift:pixel_sky_owl" })
         assertTrue(avatars.any { it.key == "gift:pixel_mint_shiba" })
+        PixelArtCatalog.bundledAnimatedAvatarKeys.forEach { key ->
+            assertTrue(PixelArtCatalog.isAnimatedAvatar(key))
+            assertEquals(key, com.primebox.app.pro.core.gifts.CosmeticSanitizer.sanitizeCosmeticKey(key))
+        }
+        assertFalse(PixelArtCatalog.isAnimatedAvatar("gift:neon_fox"))
 
         val normal = EntitlementSnapshot.EMPTY.withBundledCatalogIfAllAccess(catalog)
         assertTrue(normal.unlockedAvatars().isEmpty())

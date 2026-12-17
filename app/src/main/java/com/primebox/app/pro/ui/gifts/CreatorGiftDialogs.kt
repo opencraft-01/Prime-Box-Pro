@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -308,9 +309,9 @@ fun PostUnboxEquipDialog(
     onDismiss: () -> Unit,
     onEquippedFeedback: (String) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val entitlements = LocalEntitlements.current
     val reduceMotion = LocalReduceMotion.current
+    val haptic = LocalHapticFeedback.current
 
     val equippableCosmetics = remember(grant, entitlements) {
         val explicit = grant.entitlements.filterIsInstance<GiftEntitlement.CosmeticUnlock>()
@@ -359,8 +360,14 @@ fun PostUnboxEquipDialog(
     val avatarItems = remember(equippableCosmetics) {
         equippableCosmetics.filter { it.slot == CosmeticSlot.AVATAR_PRESET }
     }
-    val hasBothSlots = sceneItems.isNotEmpty() && avatarItems.isNotEmpty()
-    val isFullCollection = hasBothSlots && equippableCosmetics.size >= 6
+    val activeSlots = remember(sceneItems, avatarItems) {
+        buildList {
+            if (sceneItems.isNotEmpty()) add(CosmeticSlot.PIXEL_BANNER)
+            if (avatarItems.isNotEmpty()) add(CosmeticSlot.AVATAR_PRESET)
+        }
+    }
+    val hasMultipleSlots = activeSlots.size > 1
+    val isFullCollection = activeSlots.size >= 2 && equippableCosmetics.size >= 6
 
     val nonCosmeticLabels = remember(grant) {
         grant.entitlements.mapNotNull { ent ->
@@ -380,14 +387,22 @@ fun PostUnboxEquipDialog(
     }
 
     var activeSlotTab by remember(grant.id) {
-        mutableStateOf(if (sceneItems.isNotEmpty()) CosmeticSlot.PIXEL_BANNER else CosmeticSlot.AVATAR_PRESET)
+        mutableStateOf(
+            if (sceneItems.isNotEmpty()) CosmeticSlot.PIXEL_BANNER else CosmeticSlot.AVATAR_PRESET
+        )
     }
     var selectedSceneIndex by remember(grant.id) { mutableIntStateOf(0) }
     var selectedAvatarIndex by remember(grant.id) { mutableIntStateOf(0) }
     var pendingTransfer by remember(grant.id) { mutableStateOf<Pair<UserProfile, UserProfile>?>(null) }
 
-    val activeList = if (activeSlotTab == CosmeticSlot.PIXEL_BANNER) sceneItems else avatarItems
-    val activeIndex = if (activeSlotTab == CosmeticSlot.PIXEL_BANNER) selectedSceneIndex else selectedAvatarIndex
+    val activeList = when (activeSlotTab) {
+        CosmeticSlot.PIXEL_BANNER -> sceneItems
+        CosmeticSlot.AVATAR_PRESET -> avatarItems
+    }
+    val activeIndex = when (activeSlotTab) {
+        CosmeticSlot.PIXEL_BANNER -> selectedSceneIndex
+        CosmeticSlot.AVATAR_PRESET -> selectedAvatarIndex
+    }
     val selectedCosmetic = activeList.getOrNull(activeIndex) ?: equippableCosmetics.firstOrNull()
 
     LaunchedEffect(activeSlotTab, selectedSceneIndex, selectedAvatarIndex) {
@@ -426,7 +441,7 @@ fun PostUnboxEquipDialog(
                 CosmeticHeroStage(
                     badgeLabel = stageBadgeLabel,
                     accentColor = accentColor,
-                    isAvatarFocus = selectedCosmetic.slot == CosmeticSlot.AVATAR_PRESET,
+                    slot = selectedCosmetic.slot,
                     bannerKey = previewBannerKey,
                     avatarKey = previewAvatarKey,
                     avatarArtUrl = if (selectedCosmetic.slot == CosmeticSlot.AVATAR_PRESET) selectedCosmetic.artUrl else null,
@@ -518,7 +533,7 @@ fun PostUnboxEquipDialog(
                 if (equippableCosmetics.size > 1) {
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    if (hasBothSlots) {
+                    if (hasMultipleSlots) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -528,10 +543,12 @@ fun PostUnboxEquipDialog(
                                 .padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            listOf(
-                                CosmeticSlot.PIXEL_BANNER to "Scenes · ${sceneItems.size}",
-                                CosmeticSlot.AVATAR_PRESET to "Avatars · ${avatarItems.size}",
-                            ).forEach { (slot, label) ->
+                            activeSlots.map { slot ->
+                                when (slot) {
+                                    CosmeticSlot.PIXEL_BANNER -> slot to "Scenes · ${sceneItems.size}"
+                                    CosmeticSlot.AVATAR_PRESET -> slot to "Avatars · ${avatarItems.size}"
+                                }
+                            }.forEach { (slot, label) ->
                                 val selected = activeSlotTab == slot
                                 val tabBg by animateColorAsState(
                                     targetValue = if (selected) Color.White else Color.Transparent,
@@ -578,160 +595,164 @@ fun PostUnboxEquipDialog(
                     }
 
                     // Visual thumbnail strip
-                    if (activeSlotTab == CosmeticSlot.PIXEL_BANNER) {
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(vertical = 2.dp),
-                        ) {
-                            itemsIndexed(
-                                items = sceneItems,
-                                key = { idx, item -> "scene_${CosmeticSanitizer.sanitizeCosmeticKey(item.key) ?: item.key}_$idx" },
-                            ) { idx, item ->
-                                val cleanKey = CosmeticSanitizer.sanitizeCosmeticKey(item.key) ?: item.key
-                                val chosen = idx == selectedSceneIndex
-                                val isEquippedSomewhere = profiles.any {
-                                    it.equippedCosmetics[CosmeticSlot.PIXEL_BANNER.wireName] == cleanKey
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .width(114.dp)
-                                        .clip(ShapeS)
-                                        .pressable(
-                                            scaleDown = EuthopiarMotionTokens.PressScaleCompact,
-                                            role = Role.Tab,
-                                            onClick = {
-                                                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
-                                                selectedSceneIndex = idx
-                                            },
-                                        ),
-                                ) {
-                                    Box(
+                    when (activeSlotTab) {
+                        CosmeticSlot.PIXEL_BANNER -> {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = sceneItems,
+                                    key = { idx, item -> "scene_${CosmeticSanitizer.sanitizeCosmeticKey(item.key) ?: item.key}_$idx" },
+                                ) { idx, item ->
+                                    val cleanKey = CosmeticSanitizer.sanitizeCosmeticKey(item.key) ?: item.key
+                                    val chosen = idx == selectedSceneIndex
+                                    val isEquippedSomewhere = profiles.any {
+                                        it.equippedCosmetics[CosmeticSlot.PIXEL_BANNER.wireName] == cleanKey
+                                    }
+                                    Column(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(50.dp)
+                                            .width(114.dp)
                                             .clip(ShapeS)
-                                            .border(
-                                                width = if (chosen) 1.35.dp else EuthopiarGlassTokens.HairlineWidth,
-                                                color = if (chosen) GoldAccent else EuthopiarGlassTokens.HairlineBorder,
-                                                shape = ShapeS,
+                                            .pressable(
+                                                scaleDown = EuthopiarMotionTokens.PressScaleCompact,
+                                                role = Role.Tab,
+                                                onClick = {
+                                                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                                                    selectedSceneIndex = idx
+                                                },
                                             ),
                                     ) {
-                                        PixelArtBannerBackdrop(
-                                            bannerKey = cleanKey,
-                                            requireEntitlementCheck = false,
-                                            animate = false,
-                                            topScrimAlpha = 0.08f,
-                                            bottomScrimAlpha = 0.24f,
-                                            horizontalLeftScrimAlpha = 0.12f,
-                                            showBottomAccentHairline = false,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                        if (isEquippedSomewhere) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(4.dp)
-                                                    .size(16.dp)
-                                                    .clip(CircleShape)
-                                                    .background(GoldAccent),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Check,
-                                                    contentDescription = "Equipped",
-                                                    tint = EuthopiarColors.TextDark,
-                                                    modifier = Modifier.size(10.dp),
-                                                )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(50.dp)
+                                                .clip(ShapeS)
+                                                .border(
+                                                    width = if (chosen) 1.35.dp else EuthopiarGlassTokens.HairlineWidth,
+                                                    color = if (chosen) GoldAccent else EuthopiarGlassTokens.HairlineBorder,
+                                                    shape = ShapeS,
+                                                ),
+                                        ) {
+                                            PixelArtBannerBackdrop(
+                                                bannerKey = cleanKey,
+                                                requireEntitlementCheck = false,
+                                                animate = false,
+                                                topScrimAlpha = 0.08f,
+                                                bottomScrimAlpha = 0.24f,
+                                                horizontalLeftScrimAlpha = 0.12f,
+                                                showBottomAccentHairline = false,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            if (isEquippedSomewhere) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(4.dp)
+                                                        .size(16.dp)
+                                                        .clip(CircleShape)
+                                                        .background(GoldAccent),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Check,
+                                                        contentDescription = "Equipped",
+                                                        tint = EuthopiarColors.TextDark,
+                                                        modifier = Modifier.size(10.dp),
+                                                    )
+                                                }
                                             }
                                         }
+                                        Spacer(modifier = Modifier.height(5.dp))
+                                        Text(
+                                            text = formatCosmeticTitle(item.label, cleanKey),
+                                            style = TextStyle(
+                                                fontFamily = AppFontFamily,
+                                                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontSize = 11.sp,
+                                                color = if (chosen) Color.White else EuthopiarColors.TextWhite54,
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    Text(
-                                        text = formatCosmeticTitle(item.label, cleanKey),
-                                        style = TextStyle(
-                                            fontFamily = AppFontFamily,
-                                            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                                            fontSize = 11.sp,
-                                            color = if (chosen) Color.White else EuthopiarColors.TextWhite54,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
                                 }
                             }
                         }
-                    } else {
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(vertical = 2.dp),
-                        ) {
-                            itemsIndexed(
-                                items = avatarItems,
-                                key = { idx, item -> "avatar_${CosmeticSanitizer.sanitizeCosmeticKey(item.key) ?: item.key}_$idx" },
-                            ) { idx, item ->
-                                val cleanKey = CosmeticSanitizer.sanitizeCosmeticKey(item.key) ?: item.key
-                                val chosen = idx == selectedAvatarIndex
-                                val isEquippedSomewhere = profiles.any { it.avatarId == cleanKey }
-                                Column(
-                                    modifier = Modifier
-                                        .width(58.dp)
-                                        .pressable(
-                                            scaleDown = EuthopiarMotionTokens.PressScaleCompact,
-                                            role = Role.Tab,
-                                            onClick = {
-                                                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
-                                                selectedAvatarIndex = idx
-                                            },
-                                        ),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Box(contentAlignment = Alignment.TopEnd) {
-                                        GiftedAvatarThumbnail(
-                                            avatarKey = cleanKey,
-                                            label = formatCosmeticTitle(item.label, cleanKey),
-                                            artUrl = item.artUrl,
-                                            contentDescription = formatCosmeticTitle(item.label, cleanKey),
-                                            modifier = Modifier
-                                                .size(52.dp)
-                                                .clip(CircleShape)
-                                                .border(
-                                                    width = if (chosen) 1.6.dp else EuthopiarGlassTokens.HairlineWidth,
-                                                    color = if (chosen) GoldAccent else EuthopiarGlassTokens.HairlineBorder,
-                                                    shape = CircleShape,
-                                                ),
-                                        )
-                                        if (isEquippedSomewhere) {
-                                            Box(
+
+                        CosmeticSlot.AVATAR_PRESET -> {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = avatarItems,
+                                    key = { idx, item -> "avatar_${CosmeticSanitizer.sanitizeCosmeticKey(item.key) ?: item.key}_$idx" },
+                                ) { idx, item ->
+                                    val cleanKey = CosmeticSanitizer.sanitizeCosmeticKey(item.key) ?: item.key
+                                    val chosen = idx == selectedAvatarIndex
+                                    val isEquippedSomewhere = profiles.any { it.avatarId == cleanKey }
+                                    Column(
+                                        modifier = Modifier
+                                            .width(58.dp)
+                                            .pressable(
+                                                scaleDown = EuthopiarMotionTokens.PressScaleCompact,
+                                                role = Role.Tab,
+                                                onClick = {
+                                                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                                                    selectedAvatarIndex = idx
+                                                },
+                                            ),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Box(contentAlignment = Alignment.TopEnd) {
+                                            GiftedAvatarThumbnail(
+                                                avatarKey = cleanKey,
+                                                label = formatCosmeticTitle(item.label, cleanKey),
+                                                artUrl = item.artUrl,
+                                                contentDescription = formatCosmeticTitle(item.label, cleanKey),
                                                 modifier = Modifier
-                                                    .size(16.dp)
+                                                    .size(52.dp)
                                                     .clip(CircleShape)
-                                                    .background(GoldAccent),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Check,
-                                                    contentDescription = "Equipped",
-                                                    tint = EuthopiarColors.TextDark,
-                                                    modifier = Modifier.size(10.dp),
-                                                )
+                                                    .border(
+                                                        width = if (chosen) 1.6.dp else EuthopiarGlassTokens.HairlineWidth,
+                                                        color = if (chosen) GoldAccent else EuthopiarGlassTokens.HairlineBorder,
+                                                        shape = CircleShape,
+                                                    ),
+                                            )
+                                            if (isEquippedSomewhere) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .clip(CircleShape)
+                                                        .background(GoldAccent),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Check,
+                                                        contentDescription = "Equipped",
+                                                        tint = EuthopiarColors.TextDark,
+                                                        modifier = Modifier.size(10.dp),
+                                                    )
+                                                }
                                             }
                                         }
+                                        Spacer(modifier = Modifier.height(5.dp))
+                                        Text(
+                                            text = formatCosmeticTitle(item.label, cleanKey),
+                                            style = TextStyle(
+                                                fontFamily = AppFontFamily,
+                                                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontSize = 10.sp,
+                                                color = if (chosen) Color.White else EuthopiarColors.TextWhite54,
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                        )
                                     }
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    Text(
-                                        text = formatCosmeticTitle(item.label, cleanKey),
-                                        style = TextStyle(
-                                            fontFamily = AppFontFamily,
-                                            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                                            fontSize = 10.sp,
-                                            color = if (chosen) Color.White else EuthopiarColors.TextWhite54,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                    )
                                 }
                             }
                         }
@@ -748,10 +769,9 @@ fun PostUnboxEquipDialog(
 
                     if (profiles.size == 1) {
                         val soleProfile = profiles.first()
-                        val alreadyEquipped = if (selectedCosmetic.slot == CosmeticSlot.AVATAR_PRESET) {
-                            soleProfile.avatarId == cleanKey
-                        } else {
-                            soleProfile.equippedCosmetics[slotWire] == cleanKey
+                        val alreadyEquipped = when (selectedCosmetic.slot) {
+                            CosmeticSlot.AVATAR_PRESET -> soleProfile.avatarId == cleanKey
+                            CosmeticSlot.PIXEL_BANNER -> soleProfile.equippedCosmetics[slotWire] == cleanKey
                         }
 
                         CosmeticActionButtons(
@@ -846,9 +866,12 @@ fun QuickCosmeticEquipDialog(
             }
 
             CosmeticHeroStage(
-                badgeLabel = if (cosmetic.slot == CosmeticSlot.PIXEL_BANNER) "Pixel Scene" else "Collector Avatar",
+                badgeLabel = when (cosmetic.slot) {
+                    CosmeticSlot.PIXEL_BANNER -> "Pixel Scene"
+                    CosmeticSlot.AVATAR_PRESET -> "Collector Avatar"
+                },
                 accentColor = GoldAccent,
-                isAvatarFocus = cosmetic.slot == CosmeticSlot.AVATAR_PRESET,
+                slot = cosmetic.slot,
                 bannerKey = previewBannerKey,
                 avatarKey = previewAvatarKey,
                 avatarArtUrl = if (cosmetic.slot == CosmeticSlot.AVATAR_PRESET) cosmetic.artUrl else null,
@@ -871,10 +894,9 @@ fun QuickCosmeticEquipDialog(
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = if (cosmetic.slot == CosmeticSlot.PIXEL_BANNER) {
-                        "Appears on your Profile header, Settings & Switcher"
-                    } else {
-                        "Exclusive collector avatar for your household profile"
+                    text = when (cosmetic.slot) {
+                        CosmeticSlot.PIXEL_BANNER -> "Appears on your Profile header, Settings & Switcher"
+                        CosmeticSlot.AVATAR_PRESET -> "Exclusive collector avatar for your household profile"
                     },
                     style = AppGlassTypography.caption.copy(color = EuthopiarColors.TextWhite54),
                 )
@@ -883,10 +905,9 @@ fun QuickCosmeticEquipDialog(
 
                 if (profiles.size == 1) {
                     val soleProfile = profiles.first()
-                    val alreadyEquipped = if (cosmetic.slot == CosmeticSlot.AVATAR_PRESET) {
-                        soleProfile.avatarId == cleanKey
-                    } else {
-                        soleProfile.equippedCosmetics[slotWire] == cleanKey
+                    val alreadyEquipped = when (cosmetic.slot) {
+                        CosmeticSlot.AVATAR_PRESET -> soleProfile.avatarId == cleanKey
+                        CosmeticSlot.PIXEL_BANNER -> soleProfile.equippedCosmetics[slotWire] == cleanKey
                     }
                     CosmeticActionButtons(
                         primaryLabel = if (alreadyEquipped) "Remove from ${soleProfile.name}" else "Equip on ${soleProfile.name}",
@@ -938,7 +959,7 @@ fun QuickCosmeticEquipDialog(
 private fun CosmeticHeroStage(
     badgeLabel: String,
     accentColor: Color,
-    isAvatarFocus: Boolean,
+    slot: CosmeticSlot,
     bannerKey: String?,
     avatarKey: String,
     avatarArtUrl: String?,
@@ -986,7 +1007,7 @@ private fun CosmeticHeroStage(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    accentColor.copy(alpha = 0.20f),
+                                    accentColor.copy(alpha = 0.22f),
                                     Color(0xFF0E1119),
                                     Color(0xFF090B10),
                                 ),
@@ -1082,87 +1103,91 @@ private fun CosmeticHeroStage(
         }
 
         // Live Foreground Subject
-        if (isAvatarFocus) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                AnimatedContent(
-                    targetState = avatarKey,
-                    transitionSpec = {
-                        if (reduceMotion) fadeIn(snap()) togetherWith fadeOut(snap())
-                        else fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                    },
-                    label = "stageAvatarFocus",
-                ) { key ->
-                    GiftedAvatarThumbnail(
-                        avatarKey = key,
-                        label = itemTitle,
-                        artUrl = avatarArtUrl,
-                        contentDescription = itemTitle,
-                        modifier = Modifier
-                            .size(76.dp)
-                            .clip(CircleShape)
-                            .border(1.5.dp, GoldAccent.copy(alpha = 0.80f), CircleShape),
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = itemTitle,
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        color = EuthopiarColors.TextWhite88,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        } else {
-            // Live Profile-on-Scene preview badge anchored bottom-left
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
+        when (slot) {
+            CosmeticSlot.AVATAR_PRESET -> {
+                Column(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .border(1.35.dp, GoldAccent.copy(alpha = 0.78f), CircleShape),
-                    contentAlignment = Alignment.Center,
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ProfileAvatarImage(avatarId = avatarKey, size = 40.dp)
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = profileName,
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            color = Color.White,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    AnimatedContent(
+                        targetState = avatarKey,
+                        transitionSpec = {
+                            if (reduceMotion) fadeIn(snap()) togetherWith fadeOut(snap())
+                            else fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                        },
+                        label = "stageAvatarFocus",
+                    ) { key ->
+                        GiftedAvatarThumbnail(
+                            avatarKey = key,
+                            label = itemTitle,
+                            artUrl = avatarArtUrl,
+                            contentDescription = itemTitle,
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, GoldAccent.copy(alpha = 0.80f), CircleShape),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = itemTitle,
                         style = TextStyle(
                             fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 11.sp,
-                            color = EuthopiarColors.TextWhite82,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = EuthopiarColors.TextWhite88,
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+
+            CosmeticSlot.PIXEL_BANNER -> {
+                // Live Profile-on-Scene preview badge anchored bottom-left
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .border(1.35.dp, GoldAccent.copy(alpha = 0.78f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ProfileAvatarImage(avatarId = avatarKey, size = 40.dp)
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = profileName,
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = Color.White,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = itemTitle,
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 11.sp,
+                                color = EuthopiarColors.TextWhite82,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -1267,10 +1292,9 @@ private fun HouseholdProfileEquipPicker(
         Spacer(modifier = Modifier.height(8.dp))
 
         profiles.forEachIndexed { index, prof ->
-            val alreadyOnThis = if (slot == CosmeticSlot.AVATAR_PRESET) {
-                prof.avatarId == cleanKey
-            } else {
-                prof.equippedCosmetics[slotWire] == cleanKey
+            val alreadyOnThis = when (slot) {
+                CosmeticSlot.AVATAR_PRESET -> prof.avatarId == cleanKey
+                CosmeticSlot.PIXEL_BANNER -> prof.equippedCosmetics[slotWire] == cleanKey
             }
             val currentOwner = ProfileRepository.findProfileWearingCosmetic(
                 slot = slotWire,

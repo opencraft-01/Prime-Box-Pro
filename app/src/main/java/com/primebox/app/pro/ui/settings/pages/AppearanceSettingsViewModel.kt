@@ -6,9 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.primebox.app.pro.core.model.ContentRegionPreset
 import com.primebox.app.pro.data.preferences.*
 import com.primebox.app.pro.ui.longpress.LongPressSheetStyle
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -41,6 +39,9 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
 
     private val _amoledMode = kotlinx.coroutines.flow.MutableStateFlow(true)
     val amoledMode: StateFlow<Boolean> = _amoledMode
+
+    private val _appLanguageTag = kotlinx.coroutines.flow.MutableStateFlow(AppLocaleManager.readSavedTagSync(application))
+    val appLanguageTag: StateFlow<String> = _appLanguageTag
 
     private val _uiBlurEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
     val uiBlurEnabled: StateFlow<Boolean> = _uiBlurEnabled
@@ -75,6 +76,9 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         }
         viewModelScope.launch {
             prefs.amoledMode.collect { _amoledMode.value = it }
+        }
+        viewModelScope.launch {
+            prefs.appLanguageTag.collect { _appLanguageTag.value = it }
         }
         viewModelScope.launch {
             prefs.uiBlurEnabled.collect { _uiBlurEnabled.value = it }
@@ -136,6 +140,12 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     fun setAmoledMode(enabled: Boolean) {
         _amoledMode.value = enabled
         viewModelScope.launch { prefs.setAmoledMode(enabled) }
+    }
+
+    fun setAppLanguageTag(tag: String) {
+        val clean = AppLanguage.fromTag(tag).tag
+        _appLanguageTag.value = clean
+        viewModelScope.launch { prefs.setAppLanguageTag(clean) }
     }
 
     fun setUiBlurEnabled(enabled: Boolean) {
