@@ -6,23 +6,42 @@ on:
   workflow_dispatch:
 
 jobs:
-  windows:
-    if: github.ref_name == 'desktop-windows' || github.event_name == 'workflow_dispatch'
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+            zip: PrimeBox_Pro_Windows.zip
+          - os: macos-latest
+            name: macOS
+            zip: PrimeBox_Pro_macOS.zip
+          - os: ubuntu-latest
+            name: Linux
+            zip: PrimeBox_Pro_Linux.zip
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Build the Windows app image
+      - name: Build the app image
         run: ./gradlew :desktop:createDistributable --no-daemon --stacktrace
-      - name: Zip the app image
+      - name: Zip the app image (unix)
+        if: runner.os != 'Windows'
+        run: |
+          cd desktop/build/compose/binaries/main/app
+          d=$(ls -d */ | head -1)
+          cd "$d" && zip -qr "$GITHUB_WORKSPACE/${{ matrix.zip }}" .
+      - name: Zip the app image (windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dir = Get-ChildItem -Path "desktop/build/compose/binaries/main/app" -Directory | Select-Object -First 1
-          Compress-Archive -Path "$($dir.FullName)/*" -DestinationPath "PrimeBox_Pro_Windows.zip"
+          $d = Get-ChildItem -Path "desktop/build/compose/binaries/main/app" -Directory | Select-Object -First 1
+          Compress-Archive -Path "$($d.FullName)/*" -DestinationPath "${{ matrix.zip }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: PrimeBox-Pro-Windows
-          path: PrimeBox_Pro_Windows.zip
+          name: PrimeBox-Pro-${{ matrix.name }}
+          path: ${{ matrix.zip }}
