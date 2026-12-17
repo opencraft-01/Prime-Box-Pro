@@ -298,7 +298,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     ),
     SettingsSearchEntry(
         id = "about_euthopiar",
-        title = "About Euthopiar",
+        title = "About PrimeBox Pro",
         description = "App version, open-source licenses, GitHub repository and acknowledgments",
         category = SettingsCategory.About,
         page = SettingsPage.About,

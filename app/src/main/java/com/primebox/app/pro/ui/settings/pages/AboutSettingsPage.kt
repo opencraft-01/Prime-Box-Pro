@@ -60,11 +60,11 @@ import com.primebox.app.pro.ui.theme.rememberWindowDimensions
 import com.primebox.app.pro.ui.theme.tabularNumbers
 
 /**
- * Redesigned "About Euthopiar" Settings Screen.
+ * Redesigned "About PrimeBox Pro" Settings Screen.
  *
  * Strict High-Fidelity Design Specifications:
  * - Editorial Top Bar with 40x40dp glass back button & crossfading collapsed title.
- * - Bold 32sp Medium headline ("About Euthopiar").
+ * - Bold 32sp Medium headline ("About PrimeBox Pro").
  * - Hero Brand Block: 52x52dp glass emblem with 24dp pure white outline heart,
  *   EUTHOPIAR brand typography, and dynamic version glass chip.
  * - Open hairline-divided sections (COMMUNITY & SOURCE, ENGINE & BUILD STACK) with zero boxed cards.
@@ -99,7 +99,7 @@ fun AboutSettingsPage(
     }
 
     SettingsScaffold(
-        title = "About Euthopiar",
+        title = "About PrimeBox Pro",
         onBack = onBack,
         modifier = modifier,
         overlay = { hazeState ->

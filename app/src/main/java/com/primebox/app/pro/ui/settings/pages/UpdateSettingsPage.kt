@@ -199,7 +199,7 @@ fun UpdateSettingsPage(
                     hazeState = hazeState
                 )
                 SettingsMetadataChip(
-                    text = "GitHub Releases",
+                    text = "Releases",
                     hazeState = hazeState
                 )
             }
@@ -250,7 +250,7 @@ fun UpdateSettingsPage(
 
         OpenSettingsToggleRow(
             title = "Automatic Update Checks",
-            subtitle = "Check GitHub Releases automatically when launching Euthopiar",
+            subtitle = "Check for updates automatically when launching PrimeBox Pro",
             checked = autoCheckUpdates,
             onCheckedChange = { enabled ->
                 scope.launch {
@@ -262,7 +262,7 @@ fun UpdateSettingsPage(
 
         OpenSettingsToggleRow(
             title = "Receive Pre-Release Updates",
-            subtitle = "Include beta and release-candidate builds from GitHub",
+            subtitle = "Include beta and release-candidate builds",
             checked = includePrereleases,
             onCheckedChange = { enabled ->
                 scope.launch {
@@ -278,7 +278,7 @@ fun UpdateSettingsPage(
 
         if (displayRelease != null) {
             OpenSettingsRow(
-                title = "Latest GitHub Release",
+                title = "Latest release",
                 subtitle = "${displayRelease.releaseTitle} (${displayRelease.tagName}) — ${displayRelease.publishedAt}",
                 onClick = {
                     activeDialogRelease = displayRelease
@@ -317,7 +317,7 @@ fun UpdateSettingsPage(
                 subtitle = if (displayRelease.apkDownloadUrl != null) {
                     "Universal Release APK available for in-app install"
                 } else {
-                    "Open release page on GitHub"
+                    "Open release page"
                 },
                 onClick = {
                     activeDialogRelease = displayRelease
@@ -338,10 +338,10 @@ fun UpdateSettingsPage(
         } else {
             OpenSettingsRow(
                 title = "Release Feed",
-                subtitle = "Tap 'Check for Updates' above to query GitHub Releases",
+                subtitle = "Tap 'Check for Updates' above to query the release list",
                 trailingContent = {
                     SettingsMetadataChip(
-                        text = "GitHub API",
+                        text = "Update service",
                         hazeState = hazeState
                     )
                 }
@@ -352,8 +352,8 @@ fun UpdateSettingsPage(
         OpenSettingsSectionHeader(title = "Source & Releases")
 
         OpenSettingsRow(
-            title = "GitHub Releases Page",
-            subtitle = "Browse all historical versions and APKs on GitHub",
+            title = "Releases page",
+            subtitle = "Browse all historical versions and APKs",
             onClick = { openUrl(AppUpdateConfig.GITHUB_RELEASES_URL) },
             trailingContent = {
                 Icon(
