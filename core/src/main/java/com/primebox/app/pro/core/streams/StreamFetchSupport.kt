@@ -174,9 +174,30 @@ fun PluginRuntimeResult.toStreamItem(
     )
 }
 
+/**
+ * 0 = Hindi, 1 = English, 2 = anything else.
+ *
+ * The audio language list is authoritative when the scraper fills it; otherwise the
+ * name, title, description and source name are searched for the language words, because
+ * most scrapers only write "Hindi" or "English" into the stream's label.
+ */
+fun StreamItem.languageRank(): Int {
+    val langs = audioLanguages.joinToString(" ").lowercase()
+    val blob = listOfNotNull(name, title, description, sourceName, filename)
+        .joinToString(" ").lowercase()
+    fun has(vararg needles: String) = needles.any { langs.contains(it) || blob.contains(it) }
+    return when {
+        has("hindi", "hin ", "hi-in", "हिन्दी", "हिंदी") -> 0
+        has("english", "eng ", "en-in", "en-us") -> 1
+        else -> 2
+    }
+}
+
 fun List<StreamItem>.sortedForGroupedDisplay(): List<StreamItem> =
     sortedWith(
-        compareBy<StreamItem> { item ->
+        // Hindi sources first, English next, everything else after.
+        compareBy<StreamItem> { it.languageRank() }
+        .thenBy { item ->
             val q = item.quality?.lowercase() ?: ""
             when {
                 q.contains("4k") || q.contains("2160") -> 0

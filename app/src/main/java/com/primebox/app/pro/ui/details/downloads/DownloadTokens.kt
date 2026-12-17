@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.primebox.app.pro.core.streams.StreamItem
+import com.primebox.app.pro.core.streams.languageRank
 import com.primebox.app.pro.ui.theme.Accent
 import com.primebox.app.pro.ui.theme.Background
 import com.primebox.app.pro.ui.theme.Dimens
@@ -243,6 +244,11 @@ object DownloadTokens {
         includeResolution: Boolean = true
     ): List<String> {
         val pills = mutableListOf<String>()
+        // Say the language out loud on every row: Hindi and English are what people pick by.
+        when (stream.languageRank()) {
+            0 -> pills.add("Hindi")
+            1 -> pills.add("English")
+        }
         if (includeResolution) {
             extractResolution(stream.quality, stream.name ?: stream.title)?.let { pills.add(it) }
         }
