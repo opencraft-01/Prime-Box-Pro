@@ -27,6 +27,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Make the wrapper executable (unix)
+        if: runner.os != 'Windows'
+        run: chmod +x gradlew
       - name: Build the app image
         run: ./gradlew :desktop:createDistributable --no-daemon --stacktrace
       - name: Zip the app image (unix)
