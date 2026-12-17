@@ -434,7 +434,7 @@ fun MediaDetailsScreen(
             tvCoroutineScope.launch {
                 val res = tvManager.playOnTv(payload)
                 if (res.isSuccess) {
-                    val tvName = connectedTv?.name ?: "Euthopiar TV"
+                    val tvName = connectedTv?.name ?: "PrimeBox Pro TV"
                     snackbarController.show("Playing \"$handoffLabel\" on $tvName")
                 } else {
                     pendingTvHandoff = payload
@@ -4047,7 +4047,7 @@ private fun EpisodeRowItem(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 role = Role.Button,
-                                onClickLabel = "Play episode on ${connectedTvName ?: "Euthopiar TV"}",
+                                onClickLabel = "Play episode on ${connectedTvName ?: "PrimeBox Pro TV"}",
                                 onClick = onPlayOnTvEpisode
                             ),
                         contentAlignment = Alignment.Center

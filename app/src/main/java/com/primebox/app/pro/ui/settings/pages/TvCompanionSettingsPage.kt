@@ -18,7 +18,7 @@ fun TvCompanionSettingsPage(
     val snackbarController = LocalSnackbarController.current
 
     SettingsScaffold(
-        title = "Euthopiar TV",
+        title = "PrimeBox Pro TV",
         onBack = onBack,
         modifier = modifier
     ) { _ ->

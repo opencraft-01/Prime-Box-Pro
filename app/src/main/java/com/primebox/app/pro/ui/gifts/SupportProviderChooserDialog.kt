@@ -234,7 +234,7 @@ fun SupportProviderChooserDialog(
                                     onClick = {
                                         runCatching {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("Euthopiar Account Email", userEmail))
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("PrimeBox Pro Account Email", userEmail))
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                             notifyMessage("Copied $userEmail")
                                         }

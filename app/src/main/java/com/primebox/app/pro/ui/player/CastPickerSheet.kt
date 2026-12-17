@@ -227,7 +227,7 @@ fun CastPickerSheet(
 
             // Section 1: Euthopiar TV Companion Handoff
             Text(
-                text = "Euthopiar TV Companion",
+                text = "PrimeBox Pro TV Companion",
                 style = AppGlassTypography.sectionLabel,
                 modifier = Modifier.padding(bottom = Dimens.spacing8)
             )
@@ -236,7 +236,7 @@ fun CastPickerSheet(
             if (pairedTv != null) {
                 val effectiveHandoff = handoffContext ?: TvHandoffPayload(
                     mediaId = mediaTitle.ifBlank { "direct_stream" },
-                    title = mediaTitle.ifBlank { "Euthopiar Stream" },
+                    title = mediaTitle.ifBlank { "PrimeBox Pro Stream" },
                     mediaType = "MOVIE",
                     streamUrl = streamSource?.url,
                     streamHeaders = streamSource?.headers ?: emptyMap(),
