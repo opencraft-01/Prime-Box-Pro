@@ -70,6 +70,15 @@ jobs:
           if [ -n "$SIGNER" ]; then "$SIGNER" verify --print-certs "$OUT" | head -4; fi
           echo "file=${OUT}" >> $GITHUB_OUTPUT
 
+      - name: Publish to the shared release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1 \
+            || gh release create latest --repo "${{ github.repository }}" \
+                 --title "PrimeBox Pro - latest" --notes "Every platform, newest build."
+          gh release upload latest app/build/outputs/apk/**/*.apk --repo "${{ github.repository }}" --clobber || true
+
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:

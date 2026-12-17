@@ -37,6 +37,10 @@ object AppUpdateConfig {
     const val PRO_TAG_PREFIX = "pro-"
     const val GITHUB_REPO_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO"
     const val GITHUB_RELEASES_URL = "$GITHUB_REPO_URL/releases"
+    /** One JSON file lists every platform's latest build, so each app reads only its own entry. */
+    const val RELEASES_MANIFEST_URL =
+        "https://raw.githubusercontent.com/opencraft-01/Prime-Box-Pro/main/releases.json"
+
     const val GITHUB_LATEST_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
     const val GITHUB_ALL_RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases"
     const val GITHUB_LATEST_FALLBACK_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO_FALLBACK/releases/latest"
@@ -140,6 +144,17 @@ class AppUpdateManager private constructor(private val context: Context) {
             try {
                 val includePrereleases = preferencesRepository.includePrereleases.first()
                 val client = DohDns.sharedBaseClient
+
+                // The manifest is the source of truth: it carries only this platform's entry.
+                readManifestRelease(client)?.let { release ->
+                    preferencesRepository.setLastUpdateCheckTimestamp(System.currentTimeMillis())
+                    if (isRemoteVersionNewer(currentVersion, release.versionName)) {
+                        _updateState.value = UpdateCheckState.UpdateAvailable(release, currentVersion)
+                    } else {
+                        _updateState.value = UpdateCheckState.UpToDate(currentVersion, release)
+                    }
+                    return@withContext
+                }
 
                 var releaseJson: JSONObject? = null
 
@@ -252,6 +267,40 @@ class AppUpdateManager private constructor(private val context: Context) {
                 }
             }
         }
+    }
+
+
+    /** Reads releases.json and returns this platform's entry, or null when it is unusable. */
+    private fun readManifestRelease(client: okhttp3.OkHttpClient): ReleaseInfo? {
+        return runCatching {
+            val request = Request.Builder()
+                .url(AppUpdateConfig.RELEASES_MANIFEST_URL)
+                .header("User-Agent", "PrimeBoxPro-App")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val body = response.body?.string() ?: return null
+                val root = JSONObject(body)
+                val entry = root.optJSONObject("platforms")
+                    ?.optJSONObject("android")
+                    ?: return null
+                if (!entry.optBoolean("available", false)) return null
+                val version = entry.optString("version", "").trim()
+                val url = entry.optString("url", "").trim()
+                if (version.isBlank() || url.isBlank()) return null
+                ReleaseInfo(
+                    tagName = "pro-v$version",
+                    versionName = version,
+                    releaseTitle = "PrimeBox Pro $version",
+                    changelog = entry.optString("notes", "Bug fixes and performance improvements."),
+                    publishedAt = root.optString("updated", ""),
+                    htmlUrl = AppUpdateConfig.GITHUB_RELEASES_URL,
+                    apkDownloadUrl = url,
+                    apkSizeBytes = 0L,
+                    isPrerelease = false
+                )
+            }
+        }.getOrNull()
     }
 
     private fun parseReleaseInfo(json: JSONObject): ReleaseInfo {

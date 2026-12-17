@@ -54,3 +54,17 @@ jobs:
         with:
           name: PrimeBox-Pro-${{ matrix.name }}-installer
           path: out/*
+
+      # One shared release for every platform. Only this platform's asset is replaced;
+      # the other platforms' files are never touched.
+      - name: Publish to the shared release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1 \
+            || gh release create latest --repo "${{ github.repository }}" \
+                 --title "PrimeBox Pro - latest" --notes "Every platform, newest build."
+          for f in out/*; do
+            gh release upload latest "$f" --repo "${{ github.repository }}" --clobber
+          done

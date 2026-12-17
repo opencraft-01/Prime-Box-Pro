@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "updated": "2026-12-17",
+  "platforms": {
+    "android": {
+      "available": true,
+      "version": "1.0.21",
+      "url": "https://github.com/opencraft-01/Prime-Box-Pro/releases/download/pro-v1.0.21/PrimeBox_Pro_v.1.0.21.apk",
+      "notes": "Hindi sources first, save downloads to gallery"
+    },
+    "windows": {
+      "available": true,
+      "version": "1.0.0",
+      "url": "https://github.com/opencraft-01/Prime-Box-Pro/releases/download/desktop-v1.0.0/PrimeBox.Pro-1.0.0.exe",
+      "notes": "Windows installer"
+    },
+    "macos": {
+      "available": true,
+      "version": "1.0.0",
+      "url": "https://github.com/opencraft-01/Prime-Box-Pro/releases/download/desktop-v1.0.0/PrimeBox_Pro_macOS.zip",
+      "notes": "macOS app image (dmg upload pending)"
+    },
+    "linux": {
+      "available": true,
+      "version": "1.0.0",
+      "url": "https://github.com/opencraft-01/Prime-Box-Pro/releases/download/desktop-v1.0.0/primebox-pro_1.0.0-1_amd64.deb",
+      "notes": "Linux package"
+    },
+    "ios": {
+      "available": false,
+      "version": null,
+      "url": null,
+      "notes": "No iOS build exists yet: the app is Android-only."
+    }
+  }
+}
