@@ -100,7 +100,7 @@ private fun Shell() {
                 selected != null -> DetailsPane(selected!!) { selected = null }
                 tab == Tab.Home -> HomePane(scope) { selected = it }
                 tab == Tab.Search -> SearchPane(scope) { selected = it }
-                tab == Tab.Library -> MessagePane("Library", "Downloads and watch history come to desktop in the next build.")
+                tab == Tab.Library -> LibraryPane(scope)
                 else -> MessagePane("Settings", "PrimeBox Pro desktop 1.0.0")
             }
         }
@@ -226,6 +226,93 @@ private fun DetailsPane(t: Title, onBack: () -> Unit) {
             }) { Text("Open") }
             Spacer(Modifier.width(10.dp))
             OutlinedButton(onClick = onBack) { Text("Back") }
+        }
+    }
+}
+
+@Composable
+private fun LibraryPane(scope: kotlinx.coroutines.CoroutineScope) {
+    var url by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    val items = remember { mutableStateListOf<DesktopDownload>() }
+
+    Column(Modifier.fillMaxSize()) {
+        Text("Downloads", color = Brand.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Paste a direct video link (MP4 or HLS) to download it. Files go to your Downloads/PrimeBox Pro folder.",
+            color = Brand.TextMuted, fontSize = 12.sp
+        )
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = title, onValueChange = { title = it },
+            label = { Text("Name") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = url, onValueChange = { url = it },
+            label = { Text("Video link") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            enabled = url.isNotBlank(),
+            onClick = {
+                val item = DesktopDownloads.newDownload(title.ifBlank { "video_${System.currentTimeMillis()}" }, url)
+                items.add(item)
+                val idx = items.lastIndex
+                scope.launch {
+                    items[idx] = items[idx].copy(state = DesktopDownload.State.RUNNING)
+                    val finished = DesktopDownloads.run(items[idx]) { done, total ->
+                        items[idx] = items[idx].copy(doneBytes = done, totalBytes = total, state = DesktopDownload.State.RUNNING)
+                    }
+                    items[idx] = finished
+                }
+                url = ""; title = ""
+            }
+        ) { Text("Download") }
+
+        Spacer(Modifier.height(20.dp))
+        if (items.isEmpty()) {
+            Text("No downloads yet.", color = Brand.TextMuted, fontSize = 12.sp)
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(items.toList()) { d ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Brand.Glass).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.title, color = Brand.TextPrimary, fontSize = 13.sp, maxLines = 1)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            when (d.state) {
+                                DesktopDownload.State.DONE -> "Saved to ${d.file.absolutePath}"
+                                DesktopDownload.State.FAILED -> d.error ?: "Failed"
+                                DesktopDownload.State.RUNNING -> "${d.percent}%  (${d.doneBytes / 1048576} MB)"
+                                else -> d.state.name.lowercase()
+                            },
+                            color = Brand.TextMuted, fontSize = 11.sp, maxLines = 1
+                        )
+                        if (d.state == DesktopDownload.State.RUNNING) {
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { d.percent / 100f },
+                                modifier = Modifier.fillMaxWidth().height(3.dp),
+                                color = Brand.Accent
+                            )
+                        }
+                    }
+                    if (d.state == DesktopDownload.State.DONE) {
+                        Spacer(Modifier.width(10.dp))
+                        Button(onClick = {
+                            // No embedded player yet: the system's own player opens the file.
+                            runCatching { Desktop.getDesktop().open(d.file) }
+                        }) { Text("Play") }
+                    }
+                }
+            }
         }
     }
 }
