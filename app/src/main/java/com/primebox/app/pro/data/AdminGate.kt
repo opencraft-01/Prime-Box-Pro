@@ -1,6 +1,7 @@
 package com.primebox.app.pro.data
 
 import android.content.Context
+import kotlinx.coroutines.flow.first
 
 /**
  * Who is using the app.
