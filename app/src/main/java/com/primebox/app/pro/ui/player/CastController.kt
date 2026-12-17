@@ -223,7 +223,7 @@ object CastController {
         }
         if (TvHandoffSanitizer.isLocalOnlyUrl(streamUrl)) {
             return@withContext Result.failure(
-                IllegalStateException("Local proxy stream cannot be cast over DLNA — use Euthopiar TV instead")
+                IllegalStateException("Local proxy stream cannot be cast over DLNA — use PrimeBox Pro TV instead")
             )
         }
 

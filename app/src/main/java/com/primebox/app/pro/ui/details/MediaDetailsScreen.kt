@@ -438,7 +438,7 @@ fun MediaDetailsScreen(
                     snackbarController.show("Playing \"$handoffLabel\" on $tvName")
                 } else {
                     pendingTvHandoff = payload
-                    snackbarController.show(res.exceptionOrNull()?.message ?: "Could not reach Euthopiar TV")
+                    snackbarController.show(res.exceptionOrNull()?.message ?: "Could not reach PrimeBox Pro TV")
                     showTvCompanionSheet = true
                 }
             }

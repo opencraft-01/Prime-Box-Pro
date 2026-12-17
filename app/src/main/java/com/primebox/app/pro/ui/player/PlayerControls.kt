@@ -372,9 +372,12 @@ fun PlayerTopBar(
                 if (!subtitle.isNullOrBlank() && !metaParts.contains(subtitle)) {
                     metaParts.add(subtitle)
                 }
-                selectedServer?.serverName?.let { sName ->
-                    if (sName.isNotBlank() && !metaParts.contains(sName)) {
-                        metaParts.add(sName)
+                // Provider / server name is an administrator detail only.
+                if (com.primebox.app.pro.data.AdminGate.isAdmin(androidx.compose.ui.platform.LocalContext.current)) {
+                    selectedServer?.serverName?.let { sName ->
+                        if (sName.isNotBlank() && !metaParts.contains(sName)) {
+                            metaParts.add(sName)
+                        }
                     }
                 }
                 selectedServer?.resolutionLabel?.let { res ->

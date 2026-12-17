@@ -350,7 +350,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         id = "bmac_supporters_wall",
         title = "Supporters Wall",
-        description = "View Buy Me a Coffee and Razorpay members and donators supporting Euthopiar",
+        description = "View Buy Me a Coffee and Razorpay members and donators supporting PrimeBox Pro",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Supporters,
         keywords = listOf("members", "donators", "supporters", "wall", "bmac", "buy me a coffee", "razorpay", "upi"),
@@ -358,7 +358,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     ),
     SettingsSearchEntry(
         id = "support_euthopiar",
-        title = "Support Euthopiar",
+        title = "Support PrimeBox Pro",
         description = "Support via Buy Me a Coffee or Razorpay and help keep the application free",
         category = SettingsCategory.About,
         page = SettingsPage.About,

@@ -1029,7 +1029,7 @@ fun GiftBoxScreen(
                     }
                     HairlineDivider()
                     UtilityActionRow(
-                        title = "Support Euthopiar",
+                        title = "Support PrimeBox Pro",
                         trailing = {
                             Icon(
                                 imageVector = Icons.Outlined.OpenInNew,

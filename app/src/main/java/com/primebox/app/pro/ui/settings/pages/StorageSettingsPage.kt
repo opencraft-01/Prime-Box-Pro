@@ -692,7 +692,7 @@ fun StorageSettingsPage(
             onClick = {
                 if (!isExporting && !isImporting) {
                     val timestamp = System.currentTimeMillis() / 1000
-                    exportLauncher.launch("euthopiar_backup_$timestamp.json")
+                    exportLauncher.launch("primebox_backup_$timestamp.json")
                 }
             },
             trailingContent = {
@@ -872,7 +872,7 @@ fun StorageSettingsPage(
             is BackupUiState.RestoreSuccess -> {
                 EuthopiarGlassDialog(
                     title = "Backup restored",
-                    message = "Configuration has been restored successfully. Restart Euthopiar now to apply all changes.",
+                    message = "Configuration has been restored successfully. Restart PrimeBox Pro now to apply all changes.",
                     confirmText = "Restart now",
                     dismissText = "Later",
                     icon = Icons.Outlined.CheckCircleOutline,

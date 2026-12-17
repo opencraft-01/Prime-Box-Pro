@@ -485,7 +485,7 @@ fun PluginsSettingsPage(
                                         )
                                     )
                                     Text(
-                                        text = "Supports Euthopiar Official Plugins & Nuvio-compatible JS repositories. Tap Sync below for official curated sources.",
+                                        text = "Supports PrimeBox Pro Official Plugins & Nuvio-compatible JS repositories. Tap Sync below for official curated sources.",
                                         style = TextStyle(
                                             color = PluginsGlassTokens.TextSecondary,
                                             fontSize = 12.sp

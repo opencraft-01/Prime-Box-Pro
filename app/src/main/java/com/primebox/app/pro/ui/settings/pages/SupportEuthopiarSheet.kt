@@ -106,7 +106,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Settings "Support Euthopiar" Bottom Sheet.
+ * Settings "Support PrimeBox Pro" Bottom Sheet.
  *
  * Implements fluid SeasonSheet-style drag-to-dismiss gesture physics:
  * - Direct drag on drag handle and header
@@ -377,7 +377,7 @@ fun SupportEuthopiarSheet(
                 ) {
                     // Title
                     Text(
-                        text = "Support Euthopiar",
+                        text = "Support PrimeBox Pro",
                         style = EuthopiarGlassTokens.HeaderTitle
                     )
 
@@ -401,7 +401,7 @@ fun SupportEuthopiarSheet(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Primary Button: "Support Euthopiar" with tactile 0.96f scale
+                    // Primary Button: "Support PrimeBox Pro" with tactile 0.96f scale
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -422,7 +422,7 @@ fun SupportEuthopiarSheet(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = "Support Euthopiar",
+                                text = "Support PrimeBox Pro",
                                 style = TextStyle(
                                     fontFamily = AppFontFamily,
                                     fontWeight = FontWeight.SemiBold,
@@ -529,7 +529,7 @@ fun SupportEuthopiarSheet(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.qr_donation),
-                                contentDescription = "Support Euthopiar QR Code",
+                                contentDescription = "Support PrimeBox Pro QR Code",
                                 modifier = Modifier.size(156.dp)
                             )
                         }

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.primebox.app.pro.core.streams.StreamItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -249,12 +250,13 @@ class DownloadEditorialTest {
         assertTrue(torrentDesc.contains("4K 2160p"))
         assertTrue(torrentDesc.contains("12.5 gigabytes"))
         assertTrue(torrentDesc.contains("350 seeds"))
-        assertTrue(torrentDesc.contains("Torrentio"))
+        assertFalse(torrentDesc.contains("Torrentio"))
 
         val directDesc = DownloadTokens.getStreamAccessibilityDescription(directStream1, "2.8 GB")
         assertTrue(directDesc.contains("1080p"))
         assertTrue(directDesc.contains("2.8 gigabytes"))
-        assertTrue(directDesc.contains("direct via 4KHDHub"))
+        assertTrue(directDesc.contains("direct"))
+        assertFalse(directDesc.contains("4KHDHub"))
     }
 
     @Test

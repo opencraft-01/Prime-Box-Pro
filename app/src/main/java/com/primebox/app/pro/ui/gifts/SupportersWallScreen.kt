@@ -303,7 +303,7 @@ fun SupportersWallScreen(
                                     liquidSwellScale = 1.03f,
                                     frostedScaleDown = EuthopiarMotionTokens.PressScaleLarge,
                                     role = Role.Button,
-                                    onClickLabel = "Support Euthopiar",
+                                    onClickLabel = "Support PrimeBox Pro",
                                     onClick = { showSupportChooser = true },
                                 )
                                 .clip(ShapeFull)

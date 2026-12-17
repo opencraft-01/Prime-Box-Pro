@@ -459,7 +459,7 @@ fun GeminiKeySetupSheet(
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
-                    text = "Encrypted on this phone only. Never synced or sent to Euthopiar.",
+                    text = "Encrypted on this phone only. Never synced or sent to PrimeBox Pro.",
                     style = AppTypography.labelSmall.copy(
                         fontSize = 11.5.sp,
                         color = EuthopiarColors.TextWhite45

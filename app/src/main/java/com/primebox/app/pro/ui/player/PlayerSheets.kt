@@ -424,6 +424,7 @@ fun StreamHeroCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isAdminUser = rememberIsAdmin()
     val isAmoled = LocalAmoledMode.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val isLowEnd = LocalContext.current.isLowEndHardware()
@@ -443,7 +444,7 @@ fun StreamHeroCard(
             .tvFocusable(shape = PlayerTokens.RadiusMedium, onClick = onClick)
             .playerPressable(
                 role = Role.Button,
-                onClickLabel = "Select recommended source: ${server.serverName}",
+                onClickLabel = "Select recommended source: ${formatServerPrimaryTitle(server, isAdminUser)}",
                 onClick = onClick
             )
             .padding(Dimens.spacing16)
@@ -524,7 +525,7 @@ fun StreamHeroCard(
         Spacer(modifier = Modifier.height(Dimens.spacing12))
 
         Text(
-            text = formatServerPrimaryTitle(server),
+            text = formatServerPrimaryTitle(server, isAdminUser),
             style = PlayerTokens.RowTitle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -541,13 +542,27 @@ fun StreamHeroCard(
     }
 }
 
-private fun formatServerPrimaryTitle(server: ServerSourceOption): String {
-    val fallback = cleanReleaseTitle(server.serverName).ifBlank { server.serverName }
-    return com.primebox.app.pro.ui.components.formatServerHierarchyTitle(
-        primaryServer = server.primaryServer,
-        subServer = server.subServer,
-        fallbackName = fallback
-    )
+/**
+ * Neutral row title. Provider, host and scraper/plugin names (HubCloud, HDHub4u, ...) are
+ * never shown to anyone, so the title only describes the stream itself.
+ */
+private fun formatServerPrimaryTitle(server: ServerSourceOption, isAdmin: Boolean): String {
+    if (isAdmin) {
+        val fallback = cleanReleaseTitle(server.serverName).ifBlank { server.serverName }
+        return com.primebox.app.pro.ui.components.formatServerHierarchyTitle(
+            primaryServer = server.primaryServer,
+            subServer = server.subServer,
+            fallbackName = fallback
+        )
+    }
+    val res = formatResolutionBadge(server)?.takeIf { it.isNotBlank() }
+    return if (res != null) "$res Stream" else "Stream"
+}
+
+@Composable
+private fun rememberIsAdmin(): Boolean {
+    val context = LocalContext.current
+    return remember(context) { com.primebox.app.pro.data.AdminGate.isAdmin(context) }
 }
 
 @Composable
@@ -616,13 +631,16 @@ private fun StreamSourceBadgeGroup(
                 borderColor = seedColor.copy(alpha = 0.30f)
             )
         }
-        server.addonNames.take(maxAddons).forEach { addon ->
-            StreamBadgePill(
-                text = addon,
-                textColor = EuthopiarColors.TextWhite82,
-                backgroundColor = EuthopiarColors.SurfaceSubtle,
-                borderColor = EuthopiarColors.HairlineDivider
-            )
+        // Plugin / scraper / provider (addon) pills are an administrator detail only.
+        if (rememberIsAdmin()) {
+            server.addonNames.take(maxAddons).forEach { addon ->
+                StreamBadgePill(
+                    text = addon,
+                    textColor = EuthopiarColors.TextWhite82,
+                    backgroundColor = EuthopiarColors.SurfaceSubtle,
+                    borderColor = EuthopiarColors.HairlineDivider
+                )
+            }
         }
         server.latencyMs?.let { latency ->
             if (latency > 0) {
@@ -654,6 +672,7 @@ fun SourceItemRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isAdminUser = rememberIsAdmin()
     val rowShape = PlayerTokens.RadiusSmall
     val rowBg = if (isSelected) Color.White.copy(alpha = 0.08f) else Color.Transparent
     val rowBorder = if (isSelected) Color.White.copy(alpha = 0.30f) else Color.Transparent
@@ -668,7 +687,7 @@ fun SourceItemRow(
             .tvFocusable(shape = rowShape, onClick = onClick)
             .playerPressable(
                 role = Role.Button,
-                onClickLabel = server.serverName,
+                onClickLabel = formatServerPrimaryTitle(server, isAdminUser),
                 onClick = onClick
             )
     ) {
@@ -686,7 +705,7 @@ fun SourceItemRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = formatServerPrimaryTitle(server),
+                        text = formatServerPrimaryTitle(server, isAdminUser),
                         style = PlayerTokens.RowTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

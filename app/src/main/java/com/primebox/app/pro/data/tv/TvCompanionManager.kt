@@ -156,7 +156,7 @@ class TvCompanionManager private constructor(private val context: Context) {
         val host = prefs.getString(KEY_TV_HOST, null)?.takeIf { it.isNotBlank() } ?: return
         val token = prefs.getString(KEY_TV_TOKEN, null)?.takeIf { it.isNotBlank() } ?: return
         val tvId = prefs.getString(KEY_TV_ID, null)?.takeIf { it.isNotBlank() } ?: host
-        val tvName = prefs.getString(KEY_TV_NAME, null)?.takeIf { it.isNotBlank() } ?: "Euthopiar TV ($host)"
+        val tvName = prefs.getString(KEY_TV_NAME, null)?.takeIf { it.isNotBlank() } ?: "PrimeBox Pro TV ($host)"
         val port = prefs.getInt(KEY_TV_PORT, TvCompanionProtocol.DEFAULT_PORT)
         val wasManualDisconnect = prefs.getBoolean(KEY_MANUAL_DISCONNECTED, false)
 
@@ -272,7 +272,7 @@ class TvCompanionManager private constructor(private val context: Context) {
             val res = pairWithTv(endpoint, data.pin)
             res.fold(
                 onSuccess = { tv ->
-                    val finalTv = if (!data.tvName.isNullOrBlank() && tv.name == "Euthopiar TV") {
+                    val finalTv = if (!data.tvName.isNullOrBlank() && (tv.name == "PrimeBox Pro TV" || tv.name == "Euthopiar TV")) {
                         tv.copy(name = data.tvName)
                     } else {
                         tv
@@ -529,7 +529,7 @@ class TvCompanionManager private constructor(private val context: Context) {
         val attrVersion = attrs["v"]?.toString(Charsets.UTF_8)?.takeIf { it.isNotBlank() }
 
         val tvId = attrId ?: "$host:$port"
-        val tvName = attrName ?: service.serviceName?.takeIf { it.isNotBlank() } ?: "Euthopiar TV"
+        val tvName = attrName ?: service.serviceName?.takeIf { it.isNotBlank() } ?: "PrimeBox Pro TV"
         upsertDiscoveredTv(
             TvDevice(
                 id = tvId,
@@ -585,7 +585,7 @@ class TvCompanionManager private constructor(private val context: Context) {
                     upsertDiscoveredTv(
                         TvDevice(
                             id = reply.tvId.ifBlank { "$senderIp:$port" },
-                            name = reply.tvName.ifBlank { "Euthopiar TV" },
+                            name = reply.tvName.ifBlank { "PrimeBox Pro TV" },
                             host = senderIp,
                             port = port,
                             appVersion = reply.version,
@@ -734,7 +734,7 @@ class TvCompanionManager private constructor(private val context: Context) {
 
                 val tvDevice = TvDevice(
                     id = pairResp.tvId.ifBlank { "$host:$port" },
-                    name = pairResp.tvName.ifBlank { "Euthopiar TV" },
+                    name = pairResp.tvName.ifBlank { "PrimeBox Pro TV" },
                     host = host,
                     port = port,
                     isPaired = true,
@@ -930,7 +930,7 @@ class TvCompanionManager private constructor(private val context: Context) {
 
     suspend fun playOnTv(payload: TvHandoffPayload): Result<Unit> = withContext(Dispatchers.IO) {
         val (tv, token) = resolveTargetAndToken()
-            ?: return@withContext Result.failure(IllegalStateException("Pair an Euthopiar TV first"))
+            ?: return@withContext Result.failure(IllegalStateException("Pair a PrimeBox Pro TV first"))
 
         manualDisconnect.set(false)
         prefs.edit().putBoolean(KEY_MANUAL_DISCONNECTED, false).apply()
@@ -1022,7 +1022,7 @@ class TvCompanionManager private constructor(private val context: Context) {
         includeDebridKeys: Boolean
     ): Result<String> = withContext(Dispatchers.IO) {
         val (tv, token) = resolveTargetAndToken()
-            ?: return@withContext Result.failure(IllegalStateException("Pair an Euthopiar TV first"))
+            ?: return@withContext Result.failure(IllegalStateException("Pair a PrimeBox Pro TV first"))
 
         val prefsRepo = PreferencesRepository.getInstance(context)
         val repoUrls = if (includeAddons) {

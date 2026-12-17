@@ -198,7 +198,7 @@ fun AboutSettingsPage(
         OpenSettingsSectionHeader(title = "Community & Source")
 
         OpenSettingsRow(
-            title = "Support Euthopiar",
+            title = "Support PrimeBox Pro",
             subtitle = "Support via Buy Me a Coffee or Razorpay and help keep the application free",
             onClick = { showSupportSheet = true },
             trailingContent = {
@@ -214,7 +214,7 @@ fun AboutSettingsPage(
         if (onNavigateToSupporters != null) {
             OpenSettingsRow(
                 title = "Supporters Wall",
-                subtitle = "Members and donators supporting Euthopiar",
+                subtitle = "Members and donators supporting PrimeBox Pro",
                 onClick = onNavigateToSupporters,
                 trailingContent = {
                     Icon(

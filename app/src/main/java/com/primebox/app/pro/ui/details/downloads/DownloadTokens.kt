@@ -394,13 +394,11 @@ object DownloadTokens {
         val quality = extractResolution(stream.quality, stream.name) ?: stream.quality ?: if (stream.isTorrentStream) "Torrent" else "Direct"
         val sizeText = displaySize.replace("GB", "gigabytes", ignoreCase = true)
             .replace("MB", "megabytes", ignoreCase = true)
-        val source = stream.sourceName?.takeIf { it.isNotBlank() } ?: stream.addonName
-
         return if (stream.isTorrentStream) {
             val seeds = stream.seeders ?: 0
-            "$quality, $sizeText, $seeds seeds, torrent via $source. Download"
+            "$quality, $sizeText, $seeds seeds, torrent. Download"
         } else {
-            "$quality, $sizeText, direct via $source. Download"
+            "$quality, $sizeText, direct. Download"
         }
     }
 

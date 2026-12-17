@@ -144,7 +144,13 @@ fun FailoverPill(
             .graphicsLayer { translationY = topOffsetPx }
     ) {
         val activeNotice = currentNotice ?: return@AnimatedVisibility
-        val providerName = activeNotice.provider.ifBlank { activeNotice.serverName }.ifBlank { "Stream" }
+        // Provider names are an administrator detail only.
+        val isAdminUser = com.primebox.app.pro.data.AdminGate.isAdmin(
+            androidx.compose.ui.platform.LocalContext.current
+        )
+        val providerName = if (isAdminUser) {
+            activeNotice.provider.ifBlank { activeNotice.serverName }.ifBlank { "Stream" }
+        } else "next source"
         val qualityName = activeNotice.resolutionLabel.trim()
         val displayText = if (qualityName.isNotBlank()) {
             "Switching to $providerName ($qualityName)"

@@ -276,7 +276,7 @@ fun DonationReminderDialog(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.qr_donation),
-                            contentDescription = "Support Euthopiar QR Code",
+                            contentDescription = "Support PrimeBox Pro QR Code",
                             modifier = Modifier.size(144.dp)
                         )
                     }

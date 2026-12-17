@@ -243,7 +243,7 @@ fun TraktConnectDialog(
         OAuthTrackerDialogSpec(
             trackerName = "Trakt",
             subtitle = "OAuth 2.0 PKCE",
-            browserHelperCopy = "Sign in on Trakt in your browser to automatically return and authorize Euthopiar.",
+            browserHelperCopy = "Sign in on Trakt in your browser to automatically return and authorize PrimeBox Pro.",
             inputLabel = "Or paste redirect URL / code",
             inputPlaceholder = "Paste redirect URL or code…",
             accentColor = Color(0xFFED1C24),

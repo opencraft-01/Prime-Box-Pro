@@ -359,7 +359,7 @@ data class CosmeticCatalogEntry(
 @Serializable
 data class BmacSupporterEntry(
     val id: String = "",
-    @SerialName("display_name") val displayName: String = "Euthopiar Supporter",
+    @SerialName("display_name") val displayName: String = "PrimeBox Pro Supporter",
     @SerialName("supporter_kind") val supporterKind: String = "donation",
     @SerialName("tier_label") val tierLabel: String = "Supporter",
     @SerialName("badge_key") val badgeKey: String? = null,

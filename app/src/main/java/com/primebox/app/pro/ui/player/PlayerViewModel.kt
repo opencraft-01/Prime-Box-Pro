@@ -286,6 +286,13 @@ class PlayerViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
+    private fun isAdminUser(): Boolean =
+        com.primebox.app.pro.data.AdminGate.isAdmin(getApplication<Application>())
+
+    /** Provider names in toasts are an administrator detail only. */
+    private fun srcLabel(server: ServerSourceOption): String =
+        if (isAdminUser()) server.serverName else "next source"
+
     private val playbackSyncCoordinator by lazy { com.primebox.app.pro.data.sync.supabase.PlaybackSyncCoordinator(getApplication()) }
     private val repository: ProviderRepository = ProviderRepository.Default
     private val downloadRepository: com.primebox.app.pro.download.DownloadRepository =
@@ -988,7 +995,7 @@ class PlayerViewModel(
                                 val remaining = _uiState.value.availableServers.filterNot { it.id in failedServerIds }
                                 if (remaining.isNotEmpty()) {
                                     val nextServer = remaining.first()
-                                    showToast("Notice/warning clip detected (${duration / 1000}s). Switching to ${nextServer.serverName}...")
+                                    showToast("Notice/warning clip detected (${duration / 1000}s). Switching to ${srcLabel(nextServer)}...")
                                     selectServer(nextServer)
                                     return
                                 }
@@ -1326,7 +1333,7 @@ class PlayerViewModel(
                         }
                         val fallback = non4kFallback ?: _uiState.value.availableServers.firstOrNull { it.id !in failedServerIds }
                         if (fallback != null) {
-                            showToast("Stream exceeds hardware decoder limits. Switching to ${fallback.serverName} (${fallback.resolutionLabel})...")
+                            showToast("Stream exceeds hardware decoder limits. Switching to ${srcLabel(fallback)} (${fallback.resolutionLabel})...")
                             selectServer(fallback, isUserExplicit = false)
                             return
                         }
@@ -1636,8 +1643,7 @@ class PlayerViewModel(
             .sortedBy { if (it.healthCategory == ServerHealthCategory.UNWATCHABLE) 1 else 0 }
         if (otherServers.isNotEmpty()) {
             val fallback = otherServers.first()
-            val name = currentServer?.serverName ?: "Server"
-            showToast("$name error. Switching to ${fallback.serverName}…")
+            showToast("${if (isAdminUser()) (currentServer?.serverName ?: "Server") else "Stream"} error. Switching to ${srcLabel(fallback)}…")
             selectServer(fallback, isUserExplicit = false)
         } else {
             if (streamJob?.isActive == true) {
@@ -4484,7 +4490,7 @@ class PlayerViewModel(
                 )
             }
         } else {
-            showToast("Switched to ${serverOption.serverName}")
+            showToast(if (isAdminUser()) "Switched to ${serverOption.serverName}" else "Source switched")
         }
     }
 
@@ -5589,7 +5595,7 @@ class PlayerViewModel(
                             }
                             val fallback = non4kFallback ?: _uiState.value.availableServers.firstOrNull { it.id !in failedServerIds }
                             if (fallback != null) {
-                                showToast("Video stream unsupported. Switching to ${fallback.serverName} (${fallback.resolutionLabel})...")
+                                showToast("Video stream unsupported. Switching to ${srcLabel(fallback)} (${fallback.resolutionLabel})...")
                                 selectServer(fallback, isUserExplicit = false)
                             }
                         }
@@ -5676,7 +5682,7 @@ class PlayerViewModel(
             .sortedBy { if (it.healthCategory == ServerHealthCategory.UNWATCHABLE) 1 else 0 }
         if (otherServers.isNotEmpty()) {
             val fallback = otherServers.first()
-            showToast("$reason. Switching to ${fallback.serverName}…")
+            showToast("$reason. Switching to ${srcLabel(fallback)}…")
             selectServer(fallback, isUserExplicit = false)
         } else {
             if (streamJob?.isActive == true) {

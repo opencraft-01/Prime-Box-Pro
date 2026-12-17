@@ -29,6 +29,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,7 +70,9 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -120,6 +125,12 @@ object AppIgnitionTokens {
     const val ReduceMotionFadeMs: Int = 180
 
     const val WordmarkLetterSpacingEm: Float = 0.22f
+
+    /** Brand wordmark shown by the ignition animation. */
+    const val WordmarkText: String = "PrimeBox Pro"
+
+    /** Index of the round 'o' (in "Box") that becomes the iris portal. */
+    const val WordmarkPortalIndex: Int = 6
     const val ObliqueCutDegrees: Float = -2.6f
     const val ObliqueCutThicknessDp: Float = 1.35f
     const val PrismGlassOffsetDp: Float = 0.50f
@@ -137,7 +148,7 @@ object AppIgnitionTokens {
     val PortalZoomEase = CubicBezierEasing(0.36f, 0.0f, 0.14f, 1f)
     val HomeRackEase = CubicBezierEasing(0.16f, 1f, 0.30f, 1f)
 
-    // Diagonal overhead silver optical rays fanned cleanly across center EUTHOPIAR
+    // Diagonal overhead silver optical rays fanned cleanly across the center PrimeBox Pro wordmark
     val VolumetricRays: List<VolumetricRaySpec> = listOf(
         VolumetricRaySpec(-0.14f, -13.5f, 5.4f, 1.00f, 0.00f, 0.56f, FluteTintKind.SILVER_PURE),
         VolumetricRaySpec(-0.06f, -7.5f, 6.2f, 1.37f, 0.21f, 0.80f, FluteTintKind.SILVER_SAPPHIRE),
@@ -264,7 +275,7 @@ internal fun computeTargetPortalZoomScale(
 ): Float {
     val halfDiag = hypot(screenWidthPx.toDouble(), screenHeightPx.toDouble()).toFloat() * 0.5f
     val minR = oInnerMinRadiusPx.coerceAtLeast(8f)
-    return maxOf(AppIgnitionTokens.MaxPortalZoomScale, (halfDiag / minR) * 1.12f)
+    return maxOf(AppIgnitionTokens.MaxPortalZoomScale, (halfDiag / minR) * 1.25f)
 }
 
 // Fast elliptical SDF with cohesive velocity-softened single silver-glass iris ring (zero bullseye splits or notches)
@@ -425,9 +436,14 @@ fun AppIgnitionSequence(
     val slowLoaderAlpha = remember { mutableFloatStateOf(0f) }
     val elapsedSecState = remember { mutableFloatStateOf(0f) }
     val shimmerPhase = remember { mutableFloatStateOf(0.14f) }
+    // Wordmark geometry is built off the main thread; the timeline only starts once it is ready
+    // so the very first animation frames are never skipped by a long path-boolean hitch.
+    val geometryReady = remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val startNs = System.nanoTime()
+        withTimeoutOrNull(1_500L) { snapshotFlow { geometryReady.value }.first { it } }
+        // Let one frame land so the timeline starts from a real vsync, not from "now".
+        val startNs = androidx.compose.runtime.withFrameNanos { it }
         var keepClock = true
         val clockJob = launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
             var lastNs = System.nanoTime()
@@ -572,16 +588,23 @@ fun AppIgnitionSequence(
         }
         var portalShaderFailed by remember { mutableStateOf(false) }
 
-        // Compute sliced EUTHOPIAR geometry ONCE per viewport size & share across Plane 2A and Plane 2B.
+        // Compute sliced PrimeBox Pro geometry ONCE per viewport size & share across Plane 2A and Plane 2B.
         val containerSize = remember(constraints.maxWidth, constraints.maxHeight) {
             Size(
                 width = constraints.maxWidth.toFloat().coerceAtLeast(100f),
                 height = constraints.maxHeight.toFloat().coerceAtLeast(60f)
             )
         }
-        val sharedGeom = remember(containerSize, densityPx, typeface) {
-            buildWordmarkGeometry(size = containerSize, densityPx = densityPx, typeface = typeface)
+        val sharedGeom: SlicedWordmarkGeometry? by produceState<SlicedWordmarkGeometry?>(
+            initialValue = null,
+            containerSize, densityPx, typeface
+        ) {
+            value = withContext(Dispatchers.Default) {
+                buildWordmarkGeometry(size = containerSize, densityPx = densityPx, typeface = typeface)
+            }
         }
+        SideEffect { if (sharedGeom != null) geometryReady.value = true }
+        val readyGeom = sharedGeom
 
         // Plane 2B: Owns #000000 backdrop + fast early-out AGSL / Radial DstOut 'O' Iris Portal
         Box(
@@ -602,8 +625,11 @@ fun AppIgnitionSequence(
                 .drawWithCache {
                     val w = size.width
                     val h = size.height
+                    if (readyGeom == null) {
+                        return@drawWithCache onDrawBehind { drawRect(color = baseBg) }
+                    }
                     val geom = if (w == containerSize.width && h == containerSize.height) {
-                        sharedGeom
+                        readyGeom
                     } else {
                         buildWordmarkGeometry(size = size, densityPx = densityPx, typeface = typeface)
                     }
@@ -968,8 +994,11 @@ fun AppIgnitionSequence(
                 }
                 .drawWithCache {
                     val fullW = size.width
+                    if (readyGeom == null) {
+                        return@drawWithCache onDrawBehind { }
+                    }
                     val geom = if (fullW == containerSize.width && size.height == containerSize.height) {
-                        sharedGeom
+                        readyGeom
                     } else {
                         buildWordmarkGeometry(
                             size = Size(fullW, size.height),
@@ -1208,13 +1237,14 @@ private fun buildWordmarkGeometry(
         letterSpacing = AppIgnitionTokens.WordmarkLetterSpacingEm
     }
 
-    val text = "PrimeBox"
-    val xO = masterPaint.measureText(text, 0, 5)
-    val xP = masterPaint.measureText(text, 0, 6)
+    val text = AppIgnitionTokens.WordmarkText
+    val oIdx = AppIgnitionTokens.WordmarkPortalIndex
+    val xO = masterPaint.measureText(text, 0, oIdx)
+    val xP = masterPaint.measureText(text, 0, oIdx + 1)
 
-    val masterLeft = AndroidPath().also { masterPaint.getTextPath(text, 0, 5, 0f, 0f, it) }
-    val masterO = AndroidPath().also { masterPaint.getTextPath(text, 5, 6, xO, 0f, it) }
-    val masterRight = AndroidPath().also { masterPaint.getTextPath(text, 6, 8, xP, 0f, it) }
+    val masterLeft = AndroidPath().also { masterPaint.getTextPath(text, 0, oIdx, 0f, 0f, it) }
+    val masterO = AndroidPath().also { masterPaint.getTextPath(text, oIdx, oIdx + 1, xO, 0f, it) }
+    val masterRight = AndroidPath().also { masterPaint.getTextPath(text, oIdx + 1, text.length, xP, 0f, it) }
 
     val unionBounds = RectF()
     val tmp = RectF()
@@ -1222,7 +1252,7 @@ private fun buildWordmarkGeometry(
     masterO.computeBounds(tmp, true); unionBounds.union(tmp)
     masterRight.computeBounds(tmp, true); unionBounds.union(tmp)
 
-    val targetWordWidthPx = minOf(w * 0.64f, 286f * densityPx)
+    val targetWordWidthPx = minOf(w * 0.78f, 340f * densityPx)
     val uniformScale = targetWordWidthPx / unionBounds.width().coerceAtLeast(1f)
     val centerX = w / 2f
     val centerY = h / 2f

@@ -259,7 +259,7 @@ class PreferencesKeyMappingTest {
         val entries = com.primebox.app.pro.ui.settings.search.getAllSettingsSearchEntries()
         val supportEntry = entries.firstOrNull { it.id == "support_euthopiar" }
         assertNotNull("support_euthopiar search entry must be present", supportEntry)
-        assertEquals("Support Euthopiar", supportEntry!!.title)
+        assertEquals("Support PrimeBox Pro", supportEntry!!.title)
         assertEquals(com.primebox.app.pro.ui.settings.models.SettingsCategory.About, supportEntry.category)
         assertEquals(com.primebox.app.pro.ui.settings.models.SettingsPage.About, supportEntry.page)
 

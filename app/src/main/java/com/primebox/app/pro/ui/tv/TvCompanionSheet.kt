@@ -570,7 +570,7 @@ private fun TvPairingView(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (isDiscovering) "Scanning Wi-Fi for Euthopiar TV…" else "Select your TV on Wi-Fi or enter its IP",
+                    text = if (isDiscovering) "Scanning Wi-Fi for PrimeBox Pro TV…" else "Select your TV on Wi-Fi or enter its IP",
                     style = AppGlassTypography.sheetSubtitle,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -587,7 +587,7 @@ private fun TvPairingView(
                 }
                 HeaderIconCircleButton(
                     icon = Icons.Outlined.Refresh,
-                    contentDescription = "Scan for Euthopiar TV",
+                    contentDescription = "Scan for PrimeBox Pro TV",
                     isLoading = isDiscovering,
                     onClick = onRefreshDiscovery
                 )
@@ -771,7 +771,7 @@ private fun TvPairingView(
                 }
                 Text(
                     text = if (isDiscovering) {
-                        "Open Euthopiar TV on the same Wi-Fi network…"
+                        "Open PrimeBox Pro TV on the same Wi-Fi network…"
                     } else {
                         "No TV found automatically. Use Scan above or enter your TV IP manually."
                     },

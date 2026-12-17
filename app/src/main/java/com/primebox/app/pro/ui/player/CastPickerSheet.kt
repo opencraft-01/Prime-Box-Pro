@@ -498,7 +498,7 @@ fun CastPickerSheet(
                             .playerPressable(
                                 pressState = remotePressState,
                                 role = Role.Button,
-                                onClickLabel = "Pair or connect to Euthopiar TV",
+                                onClickLabel = "Pair or connect to PrimeBox Pro TV",
                                 onClick = { onOpenTvRemote(null) }
                             )
                             .videoOverlayGlass(
@@ -523,7 +523,7 @@ fun CastPickerSheet(
                             Spacer(modifier = Modifier.width(Dimens.spacing12))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Pair or open Euthopiar TV remote",
+                                    text = "Pair or open PrimeBox Pro TV remote",
                                     style = PlayerTokens.RowTitle.copy(fontSize = 14.sp),
                                     color = Color.White,
                                     maxLines = 1,
