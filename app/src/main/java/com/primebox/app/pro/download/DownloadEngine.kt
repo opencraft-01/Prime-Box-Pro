@@ -773,8 +773,23 @@ class DownloadEngine(private val context: Context) {
         probeBuilder.header("Accept-Encoding", "identity")
             .header("Range", "bytes=0-0")
 
+        // A resume days later usually hits an expired signed link. Refresh it once and
+        // probe again, so the chunks already on disk are not thrown away.
+        var effectiveUrl = url
         val probeInfo = try {
-            client.newCall(probeBuilder.build()).execute().use { probe ->
+            var probeCall = client.newCall(probeBuilder.build()).execute()
+            if (probeCall.code == 401 || probeCall.code == 403 || probeCall.code == 410) {
+                probeCall.close()
+                val refreshed = tryRefreshToken(item, url)
+                if (refreshed != null && refreshed != url) {
+                    effectiveUrl = refreshed
+                    val retryBuilder = Request.Builder().url(refreshed)
+                    applyHeaders(retryBuilder, refreshed, item.headers)
+                    retryBuilder.header("Accept-Encoding", "identity").header("Range", "bytes=0-0")
+                    probeCall = client.newCall(retryBuilder.build()).execute()
+                }
+            }
+            probeCall.use { probe ->
                 if (probe.code != 206) return@withContext false
                 val range = Regex("""bytes\s+0-0/(\d+)""", RegexOption.IGNORE_CASE)
                     .find(probe.header("Content-Range").orEmpty()) ?: return@withContext false
@@ -805,11 +820,15 @@ class DownloadEngine(private val context: Context) {
             return@withContext true
         }
 
+        // The session key must survive a URL change. Providers hand out signed links that
+        // expire within hours, so keying on the URL used to wipe every chunk and restart
+        // from zero when a download was resumed a day later. The media id is stable; the
+        // ETag / Last-Modified check below is what actually protects against a new version.
         val sessionKey = try {
             MessageDigest.getInstance("SHA-256")
-                .digest(url.toByteArray(Charsets.UTF_8))
+                .digest("${item.mediaId}:${item.id}:${item.title}".toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
-        } catch (_: Exception) { url.hashCode().toString() }
+        } catch (_: Exception) { item.id.hashCode().toString() }
         val chunkDir = File(dir, "$safeId.range-download")
         val manifest = File(chunkDir, "manifest.properties")
         if (!chunkDir.exists() && !chunkDir.mkdirs()) {
@@ -900,8 +919,8 @@ class DownloadEngine(private val context: Context) {
                         for (attempt in 1..3) {
                             if (!isActive || error.get() != null) break
                             try {
-                                val requestBuilder = Request.Builder().url(url)
-                                applyHeaders(requestBuilder, url, item.headers)
+                                val requestBuilder = Request.Builder().url(effectiveUrl)
+                                applyHeaders(requestBuilder, effectiveUrl, item.headers)
                                 requestBuilder.header("Accept-Encoding", "identity")
                                     .header("Range", "bytes=$start-$end")
                                     .header("If-Range", validatorValue)
