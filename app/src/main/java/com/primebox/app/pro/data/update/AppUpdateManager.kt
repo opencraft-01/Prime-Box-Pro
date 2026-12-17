@@ -32,6 +32,9 @@ object AppUpdateConfig {
     const val GITHUB_OWNER = "opencraft-01"
     const val GITHUB_REPO = "Prime-Box-Pro"
     const val GITHUB_REPO_FALLBACK = "Prime-Box-Pro"
+
+    /** Only releases tagged like this belong to PrimeBox Pro. */
+    const val PRO_TAG_PREFIX = "pro-"
     const val GITHUB_REPO_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO"
     const val GITHUB_RELEASES_URL = "$GITHUB_REPO_URL/releases"
     const val GITHUB_LATEST_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
@@ -68,9 +71,17 @@ sealed interface ApkDownloadState {
     data class Error(val message: String) : ApkDownloadState
 }
 
+
+/** Turns "pro-v1.0.16", "v1.0.16" or "nightly-v1.0.3" into "1.0.16" / "1.0.3". */
+fun cleanVersionTag(tag: String): String {
+    val trimmed = tag.trim()
+    val match = Regex("""(\d+(?:\.\d+)*)""").find(trimmed)
+    return match?.value ?: trimmed.removePrefix("v").removePrefix("V")
+}
+
 fun isRemoteVersionNewer(currentVersion: String, remoteTag: String): Boolean {
-    val cleanCurrent = currentVersion.trim().removePrefix("v").removePrefix("V")
-    val cleanRemote = remoteTag.trim().removePrefix("v").removePrefix("V")
+    val cleanCurrent = cleanVersionTag(currentVersion)
+    val cleanRemote = cleanVersionTag(remoteTag)
 
     val currentCore = cleanCurrent.substringBefore("-").substringBefore("+")
     val remoteCore = cleanRemote.substringBefore("-").substringBefore("+")
@@ -143,7 +154,11 @@ class AppUpdateManager private constructor(private val context: Context) {
                         if (response.isSuccessful) {
                             val body = response.body?.string()
                             if (!body.isNullOrBlank()) {
-                                releaseJson = JSONObject(body)
+                                val obj = JSONObject(body)
+                                if (obj.optString("tag_name", "")
+                                        .startsWith(AppUpdateConfig.PRO_TAG_PREFIX, ignoreCase = true)) {
+                                    releaseJson = obj
+                                }
                             }
                         } else if (response.code == 404) {
                             // Fallback to legacy repo if rename hasn't fully propagated
@@ -181,6 +196,8 @@ class AppUpdateManager private constructor(private val context: Context) {
                                     val obj = array.getJSONObject(i)
                                     if (obj.optBoolean("draft", false)) continue
                                     val isPre = obj.optBoolean("prerelease", false)
+                                    val tag = obj.optString("tag_name", "")
+                                    if (!tag.startsWith(AppUpdateConfig.PRO_TAG_PREFIX, ignoreCase = true)) continue
                                     if (includePrereleases || !isPre) {
                                         releaseJson = obj
                                         break
@@ -239,7 +256,7 @@ class AppUpdateManager private constructor(private val context: Context) {
 
     private fun parseReleaseInfo(json: JSONObject): ReleaseInfo {
         val tagName = json.optString("tag_name", "").ifBlank { "v1.0.0" }
-        val versionName = tagName.removePrefix("v").removePrefix("V")
+        val versionName = cleanVersionTag(tagName)
         val releaseTitle = json.optString("name", "").ifBlank { tagName }
         val changelog = json.optString("body", "").ifBlank { "Bug fixes and performance improvements." }
         val rawPublishedAt = json.optString("published_at", "")
