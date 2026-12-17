@@ -1,12 +1,15 @@
 package com.primebox.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,13 +17,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.launch
+import java.awt.Desktop
+import java.net.URI
 
-/** The same palette the Android app uses. */
 object Brand {
     val Background = Color(0xFF07070A)
     val Surface = Color(0xFF101018)
@@ -31,109 +37,195 @@ object Brand {
     val TextMuted = Color(0x8AFFFFFF)
 }
 
+enum class Tab { Home, Search, Library, Settings }
+
 fun main() = application {
-    val state = rememberWindowState(width = 1280.dp, height = 800.dp)
-    Window(
-        onCloseRequest = ::exitApplication,
-        title = "PrimeBox Pro",
-        state = state,
-    ) {
+    val state = rememberWindowState(width = 1280.dp, height = 820.dp)
+    Window(onCloseRequest = ::exitApplication, title = "PrimeBox Pro", state = state) {
         MaterialTheme(colorScheme = darkColorScheme(background = Brand.Background, surface = Brand.Surface)) {
-            Surface(color = Brand.Background, modifier = Modifier.fillMaxSize()) {
-                DesktopShell()
+            Surface(color = Brand.Background, modifier = Modifier.fillMaxSize()) { Shell() }
+        }
+    }
+}
+
+@Composable
+private fun Shell() {
+    var tab by remember { mutableStateOf(Tab.Home) }
+    var selected by remember { mutableStateOf<Title?>(null) }
+    val scope = rememberCoroutineScope()
+
+    Row(Modifier.fillMaxSize()) {
+        // side rail
+        Column(
+            Modifier.width(90.dp).fillMaxHeight().background(Brand.Surface).padding(vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(Brand.Accent, Brand.AccentSoft)))
+            )
+            Spacer(Modifier.height(26.dp))
+            Tab.entries.forEach { t ->
+                Text(
+                    t.name,
+                    color = if (tab == t) Brand.TextPrimary else Brand.TextMuted,
+                    fontSize = 12.sp,
+                    fontWeight = if (tab == t) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { tab = t; selected = null }
+                        .padding(vertical = 12.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        }
+
+        Column(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Brand.Background, Color(0xFF0B0B12)))
+            ).padding(28.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("PrimeBox", color = Brand.TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(6.dp))
+                        .background(Brush.linearGradient(listOf(Brand.Accent, Brand.AccentSoft)))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) { Text("PRO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(20.dp))
+
+            when {
+                selected != null -> DetailsPane(selected!!) { selected = null }
+                tab == Tab.Home -> HomePane(scope) { selected = it }
+                tab == Tab.Search -> SearchPane(scope) { selected = it }
+                tab == Tab.Library -> MessagePane("Library", "Downloads and watch history come to desktop in the next build.")
+                else -> MessagePane("Settings", "PrimeBox Pro desktop 1.0.0")
             }
         }
     }
 }
 
 @Composable
-private fun DesktopShell() {
-    Row(Modifier.fillMaxSize()) {
-        SideRail()
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Brand.Background, Color(0xFF0B0B12))
-                    )
-                )
-                .padding(28.dp)
-        ) {
-            TopBar()
-            Spacer(Modifier.height(24.dp))
-            WelcomeCard()
-            Spacer(Modifier.height(20.dp))
-            Text(
-                "Desktop build — the Android app's screens are being ported one by one.",
-                color = Brand.TextMuted,
-                fontSize = 13.sp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SideRail() {
-    Column(
-        Modifier
-            .width(84.dp)
-            .fillMaxHeight()
-            .background(Brand.Surface)
-            .padding(vertical = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(listOf(Brand.Accent, Brand.AccentSoft)))
-        )
-        Spacer(Modifier.height(28.dp))
-        listOf("Home", "Search", "Library", "Downloads", "Settings").forEach { label ->
-            Text(
-                label.take(1),
-                color = Brand.TextMuted,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(vertical = 12.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun TopBar() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("PrimeBox", color = Brand.TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(Brush.linearGradient(listOf(Brand.Accent, Brand.AccentSoft)))
-                .padding(horizontal = 8.dp, vertical = 3.dp)
-        ) {
-            Text("PRO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun WelcomeCard() {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brand.Glass)
-            .padding(24.dp)
-    ) {
-        Text("Welcome back", color = Brand.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+private fun MessagePane(title: String, body: String) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Brand.Glass).padding(24.dp)) {
+        Text(title, color = Brand.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Text(
-            "This is the first desktop build of PrimeBox Pro. The window, theme and layout are in place; " +
-                "the catalogue, player and downloads are the next pieces to bring across.",
-            color = Brand.TextMuted,
-            fontSize = 13.sp,
+        Text(body, color = Brand.TextMuted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun HomePane(scope: kotlinx.coroutines.CoroutineScope, onOpen: (Title) -> Unit) {
+    var rows by remember { mutableStateOf<List<Row>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        val r = Catalog.home()
+        rows = r
+        error = if (r.isEmpty()) "The catalogue could not be loaded. Check your connection." else null
+        loading = false
+    }
+
+    if (loading) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Brand.Accent)
+            Spacer(Modifier.width(12.dp))
+            Text("Loading the catalogue...", color = Brand.TextMuted, fontSize = 13.sp)
+        }
+        return
+    }
+    error?.let { MessagePane("Nothing to show", it); return }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        items(rows) { row ->
+            Column {
+                Text(row.title, color = Brand.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(row.items) { t -> PosterCard(t, onOpen) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchPane(scope: kotlinx.coroutines.CoroutineScope, onOpen: (Title) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Title>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var searched by remember { mutableStateOf(false) }
+
+    fun run() {
+        if (query.isBlank()) return
+        loading = true; searched = true
+        scope.launch {
+            results = Catalog.search(query)
+            loading = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Search movies and series") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { run() }),
+            modifier = Modifier.fillMaxWidth()
         )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { run() }) { Text("Search") }
+        Spacer(Modifier.height(18.dp))
+        when {
+            loading -> Text("Searching...", color = Brand.TextMuted, fontSize = 13.sp)
+            searched && results.isEmpty() -> Text("No results.", color = Brand.TextMuted, fontSize = 13.sp)
+            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(results) { t -> PosterCard(t, onOpen) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PosterCard(t: Title, onOpen: (Title) -> Unit) {
+    Column(
+        Modifier.width(132.dp).clip(RoundedCornerShape(14.dp)).background(Brand.Glass)
+            .clickable { onOpen(t) }.padding(10.dp)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF241432), Color(0xFF120A1C))))
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(t.name, color = Brand.TextPrimary, fontSize = 12.sp, maxLines = 2)
+        t.year?.let { Text(it, color = Brand.TextMuted, fontSize = 10.sp) }
+    }
+}
+
+@Composable
+private fun DetailsPane(t: Title, onBack: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Brand.Glass).padding(24.dp)) {
+        Text(t.name, color = Brand.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(listOfNotNull(t.year, t.language).joinToString(" · "), color = Brand.TextMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(14.dp))
+        t.overview?.let { Text(it, color = Brand.TextMuted, fontSize = 13.sp) }
+        Spacer(Modifier.height(20.dp))
+        Row {
+            Button(onClick = {
+                // No in-app player on desktop yet: hand the title to the system browser.
+                runCatching {
+                    Desktop.getDesktop().browse(URI("https://www.themoviedb.org/search?query=${t.name.replace(" ", "+")}"))
+                }
+            }) { Text("Open") }
+            Spacer(Modifier.width(10.dp))
+            OutlinedButton(onClick = onBack) { Text("Back") }
+        }
     }
 }
