@@ -4,9 +4,9 @@
   "platforms": {
     "android": {
       "available": true,
-      "version": "2.0.23",
-      "url": "https://github.com/opencraft-01/Prime-Box-Pro/releases/download/pro-v2.0.23/PrimeBox_Pro_v.2.0.23.apk",
-      "notes": "Provider names hidden for normal users, opaque download sheet, higher version codes"
+      "version": "2.0.27",
+      "url": "https://github.com/opencraft-01/Prime-Box-Pro/releases/download/pro-v2.0.27/PrimeBox_Pro_v.2.0.27.apk",
+      "notes": "PrimeBox Pro branding everywhere; source picker on play"
     },
     "windows": {
       "available": true,

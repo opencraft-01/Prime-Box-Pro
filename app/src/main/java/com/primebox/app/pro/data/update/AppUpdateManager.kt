@@ -145,17 +145,6 @@ class AppUpdateManager private constructor(private val context: Context) {
                 val includePrereleases = preferencesRepository.includePrereleases.first()
                 val client = DohDns.sharedBaseClient
 
-                // The manifest is the source of truth: it carries only this platform's entry.
-                readManifestRelease(client)?.let { release ->
-                    preferencesRepository.setLastUpdateCheckTimestamp(System.currentTimeMillis())
-                    if (isRemoteVersionNewer(currentVersion, release.versionName)) {
-                        _updateState.value = UpdateCheckState.UpdateAvailable(release, currentVersion)
-                    } else {
-                        _updateState.value = UpdateCheckState.UpToDate(currentVersion, release)
-                    }
-                    return@withContext
-                }
-
                 var releaseJson: JSONObject? = null
 
                 if (!includePrereleases) {
@@ -248,7 +237,18 @@ class AppUpdateManager private constructor(private val context: Context) {
 
                 preferencesRepository.setLastUpdateCheckTimestamp(System.currentTimeMillis())
 
+                // Last resort: the published manifest. The release list above is always
+                // current, so this only runs when GitHub itself could not be reached.
                 if (releaseJson == null) {
+                    readManifestRelease(client)?.let { release ->
+                        preferencesRepository.setLastUpdateCheckTimestamp(System.currentTimeMillis())
+                        _updateState.value = if (isRemoteVersionNewer(currentVersion, release.versionName)) {
+                            UpdateCheckState.UpdateAvailable(release, currentVersion)
+                        } else {
+                            UpdateCheckState.UpToDate(currentVersion, release)
+                        }
+                        return@withContext
+                    }
                     _updateState.value = UpdateCheckState.UpToDate(currentVersion, null)
                     return@withContext
                 }
