@@ -60,6 +60,9 @@ class SupabaseGiftClient(
 
     fun estimatedServerNowMs(): Long = System.currentTimeMillis() + serverClockSkewMs
 
+    /** Returns the user's current auto-refreshed Supabase JWT for authenticated vault requests. */
+    suspend fun getValidAccessToken(): String? = tokenAuthenticator.getValidAccessToken()
+
     suspend fun fetchAccountEntitlementVersion(userId: String): Result<Int?> = withContext(Dispatchers.IO) {
         if (cleanUrl.isBlank() || anonKey.isBlank()) {
             return@withContext Result.failure(GiftApiException("NOT_CONFIGURED", 0, "Supabase is not configured"))

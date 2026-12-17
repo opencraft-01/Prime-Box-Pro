@@ -1,7 +1,5 @@
 package com.primebox.app.pro.ui.gifts
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -42,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.primebox.app.pro.core.BuildConfig as CoreBuildConfig
 import com.primebox.app.pro.core.gifts.CosmeticSlot
-import com.primebox.app.pro.data.common.DonationConfig
 import com.primebox.app.pro.data.gifts.LocalEntitlements
 import com.primebox.app.pro.data.gifts.PixelArtCatalog
 import com.primebox.app.pro.ui.profile.GiftedAvatarThumbnail
@@ -95,6 +91,7 @@ fun SupporterCosmeticsPreviewCard(
     claimButtonLabel: String = "Already supported? Link or shift receipt",
     onViewSupportersClick: (() -> Unit)? = null,
     onSupportClick: (() -> Unit)? = null,
+    userEmail: String? = null,
     supportersSummary: String? = null,
     previewProfileName: String = "Your Profile",
     hazeState: HazeState? = null,
@@ -104,8 +101,8 @@ fun SupporterCosmeticsPreviewCard(
     val entitlements = LocalEntitlements.current
     if (entitlements.hasAnyCosmetics) return
 
-    val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
+    var showSupportChooser by remember { mutableStateOf(false) }
     val allDescriptors = remember { PixelArtCatalog.allBundledCosmeticDescriptors() }
     val previewAvatars = remember(allDescriptors) {
         allDescriptors[CosmeticSlot.AVATAR_PRESET].orEmpty()
@@ -121,7 +118,7 @@ fun SupporterCosmeticsPreviewCard(
                 summary = "All ${previewBannerKeys.size} animated scenes, ${previewAvatars.size} collector avatars, and every future drop.",
                 badgeLabel = "Full Vault",
                 highlightTag = "Best Value",
-                ctaText = "Unlock Full Vault on Buy Me a Coffee",
+                ctaText = "Unlock Full Vault",
             ),
             SupporterTierPreviewOption(
                 id = "tier2",
@@ -130,7 +127,7 @@ fun SupporterCosmeticsPreviewCard(
                 summary = "Hand-pick any 5 collector avatars and 5 animated pixel scenes.",
                 badgeLabel = "Curator Pick",
                 highlightTag = null,
-                ctaText = "Pick Your 10 on Buy Me a Coffee",
+                ctaText = "Pick Your 10 Rewards",
             ),
             SupporterTierPreviewOption(
                 id = "tier1",
@@ -139,7 +136,7 @@ fun SupporterCosmeticsPreviewCard(
                 summary = "2 random collector avatars and 2 random animated pixel scenes.",
                 badgeLabel = "Starter",
                 highlightTag = null,
-                ctaText = "Get Starter Drop on Buy Me a Coffee",
+                ctaText = "Get Starter Drop",
             ),
         )
     }
@@ -198,6 +195,7 @@ fun SupporterCosmeticsPreviewCard(
                     bannerKey = sceneKey,
                     requireEntitlementCheck = false,
                     animate = true,
+                    usePreviewTeaser = true,
                     topScrimAlpha = 0.22f,
                     bottomScrimAlpha = 0.80f,
                     horizontalLeftScrimAlpha = 0.56f,
@@ -285,6 +283,7 @@ fun SupporterCosmeticsPreviewCard(
                                 avatarKey = item.key,
                                 label = item.label,
                                 artUrl = item.artUrl,
+                                usePreviewTeaser = true,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(CircleShape),
@@ -417,6 +416,7 @@ fun SupporterCosmeticsPreviewCard(
                     PixelBannerBitmapImage(
                         bundled = resolved,
                         animate = false,
+                        usePreviewTeaser = true,
                         contentDescription = resolved.title,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -495,6 +495,7 @@ fun SupporterCosmeticsPreviewCard(
                             avatarKey = avatar.key,
                             label = avatar.label,
                             artUrl = avatar.artUrl,
+                            usePreviewTeaser = true,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(CircleShape),
@@ -526,7 +527,7 @@ fun SupporterCosmeticsPreviewCard(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Built by one independent developer with no ads, trackers, or locked streaming features. Buy Me a Coffee support helps cover server costs and unlocks these profile cosmetics as a thank-you.",
+                text = "Built by one independent developer with no ads, trackers, or locked streaming features. Community support helps cover server costs and unlocks these profile cosmetics as a thank-you.",
                 style = AppGlassTypography.caption.copy(
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -574,7 +575,7 @@ fun SupporterCosmeticsPreviewCard(
 
         // 5. Scannable Tier Comparison Selector
         Text(
-            text = "Unlock tiers on Buy Me a Coffee",
+            text = "Supporter tiers",
             style = AppGlassTypography.sectionLabel,
         )
         Spacer(modifier = Modifier.height(Dimens.spacing8))
@@ -727,11 +728,7 @@ fun SupporterCosmeticsPreviewCard(
                         if (onSupportClick != null) {
                             onSupportClick()
                         } else {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(DonationConfig.BUY_ME_A_COFFEE_URL))
-                                )
-                            }
+                            showSupportChooser = true
                         }
                     },
                 )
@@ -807,11 +804,18 @@ fun SupporterCosmeticsPreviewCard(
 
         Spacer(modifier = Modifier.height(Dimens.spacing12))
         Text(
-            text = "Use your Google email on Buy Me a Coffee for automatic delivery, or link your receipt ID. Active on 1 Google account at a time (transferable once every 7 days).",
+            text = "Use your Google email when supporting for automatic delivery, or link your receipt or Razorpay Payment ID. Active on 1 Google account at a time (transferable once every 7 days).",
             style = AppGlassTypography.caption.copy(
                 fontSize = 11.sp,
                 color = EuthopiarColors.TextWhite54,
             ),
+        )
+    }
+
+    if (showSupportChooser) {
+        SupportProviderChooserDialog(
+            userEmail = userEmail,
+            onDismiss = { showSupportChooser = false },
         )
     }
 }
@@ -876,6 +880,7 @@ fun ProfileCosmeticsTeaseBanner(
                     bannerKey = sceneKey,
                     requireEntitlementCheck = false,
                     animate = true,
+                    usePreviewTeaser = true,
                     topScrimAlpha = 0.20f,
                     bottomScrimAlpha = 0.78f,
                     horizontalLeftScrimAlpha = 0.62f,
@@ -924,6 +929,7 @@ fun ProfileCosmeticsTeaseBanner(
                             avatarKey = collectorAvatar.key,
                             label = collectorAvatar.label,
                             artUrl = collectorAvatar.artUrl,
+                            usePreviewTeaser = true,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(CircleShape),

@@ -12,7 +12,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.primebox.app.pro.core.gifts.CosmeticSlot
 import com.primebox.app.pro.core.gifts.GiftCategory
+import com.primebox.app.pro.core.gifts.SupporterVaultRegistry
 import com.primebox.app.pro.core.gifts.UnlockedCosmeticItem
+import java.io.File
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -146,19 +149,61 @@ object PixelArtCatalog {
         "gift:golden_koi",
     )
 
-    private val bundledAvatarAssetUris: Map<String, String> = buildMap {
-        put("gift:neon_fox", "file:///android_asset/profiles/gift_neon_fox.webp")
-        put("gift:astral_bot", "file:///android_asset/profiles/gift_astral_bot.webp")
-        put("gift:crimson_oni", "file:///android_asset/profiles/gift_crimson_oni.webp")
-        put("gift:golden_koi", "file:///android_asset/profiles/gift_golden_koi.webp")
+    private val bundledAvatarRelativePaths: Map<String, String> = buildMap {
+        put("gift:neon_fox", "profiles/gift_neon_fox.webp")
+        put("gift:astral_bot", "profiles/gift_astral_bot.webp")
+        put("gift:crimson_oni", "profiles/gift_crimson_oni.webp")
+        put("gift:golden_koi", "profiles/gift_golden_koi.webp")
         for (index in 1..10) {
-            put("gift:premium_avatar_$index", "file:///android_asset/profiles/gift_premium_avatar_${index}.webp")
+            put("gift:premium_avatar_$index", "profiles/gift_premium_avatar_${index}.webp")
         }
+    }
+
+    private val bundledAvatarAssetUris: Map<String, String> =
+        bundledAvatarRelativePaths.mapValues { (_, rel) -> "file:///android_asset/$rel" }
+
+    /** Returns the verified app-private vault cache [File] for [key] if already downloaded. */
+    fun resolveCachedVaultFile(key: String?): File? {
+        val cleanKey = key?.trim()?.lowercase().orEmpty()
+        if (cleanKey.isEmpty()) return null
+        return SupporterVaultRegistry.bridge.getCachedAssetFile(cleanKey)
+    }
+
+    /**
+     * Returns the public low-res, watermarked single-frame preview URL for non-supporter
+     * showcase teasers on official builds (null in FOSS builds or unknown keys).
+     */
+    fun resolvePreviewTeaserUrl(key: String?): String? {
+        val cleanKey = key?.trim()?.lowercase().orEmpty()
+        if (cleanKey.isEmpty()) return null
+        val relPath = animatedBannerSpecs[cleanKey]?.assetPath
+            ?: animatedAvatarSpecs[cleanKey]?.assetPath
+            ?: bundledAvatarRelativePaths[cleanKey]
+            ?: return null
+        return SupporterVaultRegistry.bridge.resolvePreviewTeaserUrl(relPath)
+    }
+
+    /** Clears in-memory decoded sprite caches (invoked on sign-out or entitlement revocation). */
+    fun clearDecodedCaches() {
+        bannerFramesCache.clear()
+        bannerFirstFrameCache.clear()
+        avatarFramesCache.clear()
+        avatarFirstFrameCache.clear()
+    }
+
+    private fun openCosmeticStream(context: Context, cleanKey: String, assetPath: String): InputStream? {
+        SupporterVaultRegistry.bridge.getCachedAssetFile(cleanKey)?.let { cachedFile ->
+            runCatching { return cachedFile.inputStream() }
+        }
+        return runCatching { context.assets.open(assetPath) }.getOrNull()
     }
 
     fun resolveBundledAvatarAssetUri(key: String?): String? {
         val cleanKey = key?.trim()?.lowercase().orEmpty()
         if (cleanKey.isEmpty()) return null
+        SupporterVaultRegistry.bridge.getCachedAssetFile(cleanKey)?.let { file ->
+            return file.toURI().toString()
+        }
         return bundledAvatarAssetUris[cleanKey]
     }
 
@@ -293,7 +338,7 @@ object PixelArtCatalog {
         }
 
         val decodedFirst = runCatching {
-            context.assets.open(assetPath).use { stream ->
+            openCosmeticStream(context, cleanKey, assetPath)?.use { stream ->
                 val regionDecoder = BitmapRegionDecoder.newInstance(stream, false)
                 try {
                     if (regionDecoder != null && regionDecoder.width >= fw && regionDecoder.height >= fh) {
@@ -304,7 +349,7 @@ object PixelArtCatalog {
                 }
             }
         }.getOrNull() ?: runCatching {
-            val sheet = context.assets.open(assetPath).use { stream ->
+            val sheet = openCosmeticStream(context, cleanKey, assetPath)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, opts)
             } ?: return@runCatching null
             try {
@@ -316,9 +361,11 @@ object PixelArtCatalog {
             }
         }.getOrNull()
 
-        val result = decodedFirst ?: banner.bitmap
-        bannerFirstFrameCache[cleanKey] = result
-        return result
+        if (decodedFirst != null) {
+            bannerFirstFrameCache[cleanKey] = decodedFirst
+            return decodedFirst
+        }
+        return banner.bitmap
     }
 
     suspend fun loadBannerFirstFrameAsync(context: Context, key: String): ImageBitmap {
@@ -359,7 +406,7 @@ object PixelArtCatalog {
                 inScaled = false
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val sheet = context.assets.open(assetPath).use { stream ->
+            val sheet = openCosmeticStream(context, cleanKey, assetPath)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, opts)
             } ?: return@runCatching null
 
@@ -380,10 +427,12 @@ object PixelArtCatalog {
             }
         }.getOrNull()
 
-        val result = if (!decoded.isNullOrEmpty()) decoded else listOf(banner.bitmap)
-        bannerFramesCache[cleanKey] = result
-        bannerFirstFrameCache[cleanKey] = result.first()
-        return result
+        if (!decoded.isNullOrEmpty()) {
+            bannerFramesCache[cleanKey] = decoded
+            bannerFirstFrameCache[cleanKey] = decoded.first()
+            return decoded
+        }
+        return listOf(banner.bitmap)
     }
 
     fun resolveAvatar(key: String, titleOverride: String? = null): BundledGiftedAvatar {
@@ -446,7 +495,7 @@ object PixelArtCatalog {
         }
 
         val decodedFirst = runCatching {
-            context.assets.open(assetPath).use { stream ->
+            openCosmeticStream(context, cleanKey, assetPath)?.use { stream ->
                 val regionDecoder = BitmapRegionDecoder.newInstance(stream, false)
                 try {
                     if (regionDecoder != null && regionDecoder.width >= fw && regionDecoder.height >= fh) {
@@ -457,7 +506,7 @@ object PixelArtCatalog {
                 }
             }
         }.getOrNull() ?: runCatching {
-            val sheet = context.assets.open(assetPath).use { stream ->
+            val sheet = openCosmeticStream(context, cleanKey, assetPath)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, opts)
             } ?: return@runCatching null
             try {
@@ -469,9 +518,11 @@ object PixelArtCatalog {
             }
         }.getOrNull()
 
-        val result = decodedFirst ?: avatar.bitmap
-        avatarFirstFrameCache[cleanKey] = result
-        return result
+        if (decodedFirst != null) {
+            avatarFirstFrameCache[cleanKey] = decodedFirst
+            return decodedFirst
+        }
+        return avatar.bitmap
     }
 
     suspend fun loadAvatarFirstFrameAsync(context: Context, key: String): ImageBitmap {
@@ -500,7 +551,7 @@ object PixelArtCatalog {
                 inScaled = false
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val sheet = context.assets.open(assetPath).use { stream ->
+            val sheet = openCosmeticStream(context, cleanKey, assetPath)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, opts)
             } ?: return@runCatching null
 
@@ -521,10 +572,12 @@ object PixelArtCatalog {
             }
         }.getOrNull()
 
-        val result = if (!decoded.isNullOrEmpty()) decoded else listOf(avatar.bitmap)
-        avatarFramesCache[cleanKey] = result
-        avatarFirstFrameCache[cleanKey] = result.first()
-        return result
+        if (!decoded.isNullOrEmpty()) {
+            avatarFramesCache[cleanKey] = decoded
+            avatarFirstFrameCache[cleanKey] = decoded.first()
+            return decoded
+        }
+        return listOf(avatar.bitmap)
     }
 
     suspend fun loadAvatarFramesAsync(context: Context, key: String): List<ImageBitmap> {

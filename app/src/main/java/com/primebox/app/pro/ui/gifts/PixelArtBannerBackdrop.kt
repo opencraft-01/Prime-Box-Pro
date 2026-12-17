@@ -18,8 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.semantics.contentDescription as a11yContentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -46,6 +51,7 @@ import kotlin.math.roundToInt
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.primebox.app.pro.core.gifts.CosmeticSlot
+import com.primebox.app.pro.core.gifts.SupporterVaultRegistry
 import com.primebox.app.pro.data.gifts.BundledPixelBanner
 import com.primebox.app.pro.data.gifts.LocalEntitlements
 import com.primebox.app.pro.data.gifts.PixelArtCatalog
@@ -68,6 +74,7 @@ fun PixelArtBannerBackdrop(
     modifier: Modifier = Modifier,
     requireEntitlementCheck: Boolean = true,
     animate: Boolean = true,
+    usePreviewTeaser: Boolean = false,
     topScrimAlpha: Float = 0.42f,
     bottomScrimAlpha: Float = 0.68f,
     horizontalLeftScrimAlpha: Float = 0.56f,
@@ -89,6 +96,7 @@ fun PixelArtBannerBackdrop(
             bundled = bundled,
             remoteArtUrl = unlockedItem?.artUrl,
             animate = animate,
+            usePreviewTeaser = usePreviewTeaser,
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
         )
@@ -136,52 +144,6 @@ fun PixelArtBannerBackdrop(
     }
 }
 
-@Composable
-fun PixelSceneBadgeChip(
-    bannerKey: String?,
-    modifier: Modifier = Modifier,
-) {
-    if (bannerKey.isNullOrBlank()) return
-    val entitlements = LocalEntitlements.current
-    if (!entitlements.hasCosmetic(CosmeticSlot.PIXEL_BANNER, bannerKey)) return
-    val unlockedItem = entitlements.findCosmetic(CosmeticSlot.PIXEL_BANNER, bannerKey)
-    val bundled = remember(bannerKey, unlockedItem?.label) {
-        PixelArtCatalog.resolveBanner(bannerKey, unlockedItem?.label)
-    }
-
-    Row(
-        modifier = modifier
-            .clip(ShapeFull)
-            .background(Color.Black.copy(alpha = 0.56f))
-            .border(EuthopiarGlassTokens.HairlineWidth, Color.White.copy(alpha = 0.16f), ShapeFull)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        PixelBannerBitmapImage(
-            bundled = bundled,
-            remoteArtUrl = unlockedItem?.artUrl,
-            animate = false,
-            contentDescription = null,
-            modifier = Modifier
-                .size(width = 18.dp, height = 10.dp)
-                .clip(RoundedCornerShape(3.dp)),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = bundled.title,
-            style = TextStyle(
-                fontFamily = AppFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 10.sp,
-                color = Color.White,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
 /**
  * Shared nearest-neighbor pixel banner renderer. Plays multi-frame asset sprite sheets
  * smoothly unless [animate] is false or system Reduced Motion is active.
@@ -191,11 +153,13 @@ fun PixelBannerBitmapImage(
     bundled: BundledPixelBanner,
     remoteArtUrl: String? = null,
     animate: Boolean = true,
+    usePreviewTeaser: Boolean = false,
     contentDescription: String? = bundled.title,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
+    val vaultRevision by SupporterVaultRegistry.bridge.vaultRevision.collectAsState()
 
     if (!remoteArtUrl.isNullOrBlank()) {
         AsyncImage(
@@ -210,11 +174,37 @@ fun PixelBannerBitmapImage(
         return
     }
 
+    val hasCachedVaultSheet = remember(bundled.key, vaultRevision) {
+        PixelArtCatalog.resolveCachedVaultFile(bundled.key) != null
+    }
+    val previewTeaserUrl = remember(bundled.key, usePreviewTeaser, hasCachedVaultSheet) {
+        if (usePreviewTeaser && !hasCachedVaultSheet) {
+            PixelArtCatalog.resolvePreviewTeaserUrl(bundled.key)
+        } else {
+            null
+        }
+    }
+    var previewTeaserFailed by remember(previewTeaserUrl) { mutableStateOf(false) }
+
+    if (previewTeaserUrl != null && !previewTeaserFailed) {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(previewTeaserUrl)
+                .build(),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.None,
+            onError = { previewTeaserFailed = true },
+            modifier = modifier,
+        )
+        return
+    }
+
     val wantsAnimation = animate && !reduceMotion && bundled.frameCount > 1 && !bundled.spriteSheetAssetPath.isNullOrBlank()
 
     // Non-blocking frame loading: static thumbnails decode ONLY frame 0 on a background thread;
     // animated showcases decode full sprite sheets off-thread so navigation transitions stay 60-120 FPS.
-    val initialFrames = remember(bundled.key, wantsAnimation) {
+    val initialFrames = remember(bundled.key, wantsAnimation, vaultRevision) {
         if (wantsAnimation) {
             PixelArtCatalog.peekCachedBannerFrames(bundled.key)
                 ?: PixelArtCatalog.peekCachedBannerFirstFrame(bundled.key)?.let(::listOf)
@@ -227,8 +217,8 @@ fun PixelBannerBitmapImage(
     val frames by produceState(
         initialValue = initialFrames,
         key1 = bundled.key,
-        key2 = bundled.spriteSheetAssetPath,
-        key3 = wantsAnimation,
+        key2 = wantsAnimation,
+        key3 = vaultRevision,
     ) {
         value = if (wantsAnimation) {
             PixelArtCatalog.loadBannerFramesAsync(context, bundled.key)
@@ -239,15 +229,18 @@ fun PixelBannerBitmapImage(
 
     val shouldAnimate = wantsAnimation && frames.size > 1
     val frameIndexState = remember(bundled.key, frames.size) { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     if (shouldAnimate) {
         val frameMs = bundled.frameDurationMs.toLong().coerceAtLeast(32L)
-        LaunchedEffect(bundled.key, frames.size, frameMs) {
-            // Let lateral screen push settle smoothly before starting the 10 FPS frame loop
-            delay(280L)
-            while (isActive) {
-                delay(frameMs)
-                frameIndexState.intValue = (frameIndexState.intValue + 1) % frames.size
+        LaunchedEffect(bundled.key, frames.size, frameMs, lifecycleOwner) {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Let lateral screen push settle smoothly before starting the 10 FPS frame loop
+                delay(280L)
+                while (isActive) {
+                    delay(frameMs)
+                    frameIndexState.intValue = (frameIndexState.intValue + 1) % frames.size
+                }
             }
         }
     }

@@ -24,7 +24,7 @@ enum class CardScaleMode(
     val verticalFactor: Float,
     val horizontalFactor: Float
 ) {
-    FLAGSHIP("flagship", "Large (Default)", "2.0x Vertical, 1.5x Horizontal cards", 2.0f, 1.5f),
+    FLAGSHIP("flagship", "Large (Default)", "1.74x Vertical, 1.38x Horizontal cards", 1.74f, 1.38f),
     BALANCED("balanced", "Balanced", "1.5x Vertical, 1.25x Horizontal cards", 1.5f, 1.25f),
     COMPACT("compact", "Compact (Original)", "1.0x Vertical, 1.0x Horizontal cards", 1.0f, 1.0f);
 
@@ -100,10 +100,23 @@ class PreferencesRepository private constructor(private val context: Context) {
         val AUTO_PLAY_NEXT_EPISODE = booleanPreferencesKey("auto_play_next_episode")
         val SEEK_INTERVAL_SECONDS = intPreferencesKey("seek_interval_seconds")
         val PLAYER_ASPECT_RATIO = stringPreferencesKey("player_aspect_ratio")
+        // 1.9.2 Local-only sliding 2-hour player brightness memory (never cloud-synced)
+        val PLAYER_BRIGHTNESS_OVERRIDE = floatPreferencesKey("player_brightness_override")
+        val PLAYER_BRIGHTNESS_UPDATED_AT_MS = longPreferencesKey("player_brightness_updated_at_ms")
         val SUBTITLE_SIZE_SP = intPreferencesKey("subtitle_size_sp")
         val SUBTITLE_BACKGROUND_ENABLED = booleanPreferencesKey("subtitle_background_enabled")
         val SUBTITLE_COLOR = stringPreferencesKey("subtitle_color")
         val SUBTITLE_OUTLINE = booleanPreferencesKey("subtitle_outline")
+        // 1.9 Caption Style, Animation & Placement Studio
+        val SUBTITLE_FONT_STYLE = stringPreferencesKey("subtitle_font_style")
+        val SUBTITLE_BOLD = booleanPreferencesKey("subtitle_bold")
+        val SUBTITLE_EDGE_STYLE = stringPreferencesKey("subtitle_edge_style")
+        val SUBTITLE_BG_STYLE = stringPreferencesKey("subtitle_bg_style")
+        val SUBTITLE_BG_OPACITY = intPreferencesKey("subtitle_bg_opacity")
+        val SUBTITLE_ANIMATION_STYLE = stringPreferencesKey("subtitle_animation_style")
+        val SUBTITLE_VERTICAL_POSITION = stringPreferencesKey("subtitle_vertical_position")
+        val SUBTITLE_HORIZONTAL_ALIGN = stringPreferencesKey("subtitle_horizontal_align")
+        val SUBTITLE_VERTICAL_OFFSET_PCT = intPreferencesKey("subtitle_vertical_offset_pct")
         val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
         val CUSTOM_DOWNLOAD_DIR = stringPreferencesKey("custom_download_dir")
         val FIRST_DOWNLOAD_ALERT_DISMISSED = booleanPreferencesKey("first_download_alert_dismissed")
@@ -161,6 +174,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val HARDWARE_ACCELERATION_ENABLED = booleanPreferencesKey("hardware_acceleration_enabled")
         val PLAYER_DECODER_MODE = stringPreferencesKey("player_decoder_mode")
         val AMOLED_MODE = booleanPreferencesKey("amoled_mode")
+        val APP_LANGUAGE_TAG = stringPreferencesKey("app_language_tag")
         val UI_BLUR_ENABLED = booleanPreferencesKey("ui_blur_enabled")
         val GLASS_STYLE = stringPreferencesKey("glass_style")
         val LIQUID_GLASS_DEFAULT_V170_MIGRATED = booleanPreferencesKey("liquid_glass_default_v170_migrated")
@@ -468,6 +482,11 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.CONTENT_REGION_PRESET] = normalized.first().id
             preferences[PreferencesKeys.CONTENT_REGION_PRESETS] = ContentRegionPreset.encodeList(normalized)
         }
+        com.primebox.app.pro.core.util.TmdbBridge.activeRegionPresets = normalized
+        com.primebox.app.pro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+            appLanguageTag = AppLocaleManager.readSavedTagSync(context),
+            regionPresets = normalized
+        )
     }
 
     val cardScaleMode: Flow<CardScaleMode> = context.preferencesDataStore.data
@@ -494,6 +513,58 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.SUBTITLE_OUTLINE] ?: true
         }
 
+    val captionStyleConfig: Flow<com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig> =
+        context.preferencesDataStore.data
+            .catch { exception ->
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
+            }
+            .map { preferences ->
+                val legacyBgEnabled = preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] ?: false
+                val legacyOutline = preferences[PreferencesKeys.SUBTITLE_OUTLINE] ?: true
+                val edgeStyle = preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE]
+                    ?.let { com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.fromId(it) }
+                    ?: if (legacyOutline) {
+                        com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.DROP_SHADOW
+                    } else {
+                        com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.NONE
+                    }
+                val bgStyle = preferences[PreferencesKeys.SUBTITLE_BG_STYLE]
+                    ?.let { com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.fromId(it) }
+                    ?: if (legacyBgEnabled) {
+                        com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.SOFT_PILL
+                    } else {
+                        com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.NONE
+                    }
+                com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig(
+                    fontSizeSp = (preferences[PreferencesKeys.SUBTITLE_SIZE_SP] ?: 18)
+                        .coerceIn(
+                            com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig.MIN_FONT_SIZE_SP,
+                            com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig.MAX_FONT_SIZE_SP
+                        ),
+                    color = preferences[PreferencesKeys.SUBTITLE_COLOR] ?: "WHITE",
+                    fontStyle = com.primebox.app.pro.ui.player.subtitles.CaptionFontStyle.fromId(
+                        preferences[PreferencesKeys.SUBTITLE_FONT_STYLE]
+                    ),
+                    isBold = preferences[PreferencesKeys.SUBTITLE_BOLD] ?: true,
+                    edgeStyle = edgeStyle,
+                    backgroundStyle = bgStyle,
+                    backgroundOpacityPercent = (preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] ?: 60)
+                        .coerceIn(0, 100),
+                    animationStyle = com.primebox.app.pro.ui.player.subtitles.CaptionAnimationStyle.fromId(
+                        preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE]
+                    ),
+                    verticalPosition = com.primebox.app.pro.ui.player.subtitles.CaptionVerticalPosition.fromId(
+                        preferences[PreferencesKeys.SUBTITLE_VERTICAL_POSITION]
+                    ),
+                    horizontalAlign = com.primebox.app.pro.ui.player.subtitles.CaptionHorizontalAlign.fromId(
+                        preferences[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN]
+                    ),
+                    verticalOffsetPercent = (preferences[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] ?: 6)
+                        .coerceIn(0, com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig.MAX_VERTICAL_OFFSET_PERCENT)
+                )
+            }
+            .distinctUntilChanged()
+
     val recentSearches: Flow<List<String>> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -512,13 +583,121 @@ class PreferencesRepository private constructor(private val context: Context) {
 
     suspend fun setSubtitleColor(colorName: String) {
         context.preferencesDataStore.edit { preferences ->
-            preferences[PreferencesKeys.SUBTITLE_COLOR] = colorName
+            preferences[PreferencesKeys.SUBTITLE_COLOR] = colorName.trim().uppercase()
         }
     }
 
     suspend fun setSubtitleOutline(enabled: Boolean) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_OUTLINE] = enabled
+            val currentEdge = preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE]
+                ?.let { com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.fromId(it) }
+            preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE] = if (enabled) {
+                if (currentEdge == null || currentEdge == com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.NONE) {
+                    com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.DROP_SHADOW.id
+                } else {
+                    currentEdge.id
+                }
+            } else {
+                com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.NONE.id
+            }
+        }
+    }
+
+    suspend fun setCaptionFontStyle(style: com.primebox.app.pro.ui.player.subtitles.CaptionFontStyle) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = style.id
+        }
+    }
+
+    suspend fun setCaptionBold(bold: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_BOLD] = bold
+        }
+    }
+
+    suspend fun setCaptionEdgeStyle(style: com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE] = style.id
+            preferences[PreferencesKeys.SUBTITLE_OUTLINE] =
+                style != com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.NONE
+        }
+    }
+
+    suspend fun setCaptionBackgroundStyle(style: com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_BG_STYLE] = style.id
+            preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] =
+                style != com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.NONE
+        }
+    }
+
+    suspend fun setCaptionBackgroundOpacity(opacityPercent: Int) {
+        val clamped = opacityPercent.coerceIn(0, 100)
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] = clamped
+        }
+    }
+
+    suspend fun setCaptionAnimationStyle(style: com.primebox.app.pro.ui.player.subtitles.CaptionAnimationStyle) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = style.id
+        }
+    }
+
+    suspend fun setCaptionVerticalPosition(position: com.primebox.app.pro.ui.player.subtitles.CaptionVerticalPosition) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_VERTICAL_POSITION] = position.id
+        }
+    }
+
+    suspend fun setCaptionHorizontalAlign(align: com.primebox.app.pro.ui.player.subtitles.CaptionHorizontalAlign) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN] = align.id
+        }
+    }
+
+    suspend fun setCaptionVerticalOffsetPercent(offsetPercent: Int) {
+        val clamped = offsetPercent.coerceIn(
+            0,
+            com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig.MAX_VERTICAL_OFFSET_PERCENT
+        )
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] = clamped
+        }
+    }
+
+    suspend fun applyCaptionPreset(preset: com.primebox.app.pro.ui.player.subtitles.SubtitlePreset) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = preset.sizeSp
+            preferences[PreferencesKeys.SUBTITLE_COLOR] = preset.color
+            preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = preset.fontStyle.id
+            preferences[PreferencesKeys.SUBTITLE_BOLD] = preset.isBold
+            preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE] = preset.edgeStyle.id
+            preferences[PreferencesKeys.SUBTITLE_OUTLINE] = preset.outline
+            preferences[PreferencesKeys.SUBTITLE_BG_STYLE] = preset.backgroundStyle.id
+            preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = preset.backgroundEnabled
+            preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] = preset.backgroundOpacityPercent
+            preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = preset.animationStyle.id
+        }
+    }
+
+    suspend fun resetCaptionStyleDefaults() {
+        val def = com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig()
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = def.fontSizeSp
+            preferences[PreferencesKeys.SUBTITLE_COLOR] = def.color
+            preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = def.fontStyle.id
+            preferences[PreferencesKeys.SUBTITLE_BOLD] = def.isBold
+            preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE] = def.edgeStyle.id
+            preferences[PreferencesKeys.SUBTITLE_OUTLINE] = def.outlineEnabled
+            preferences[PreferencesKeys.SUBTITLE_BG_STYLE] = def.backgroundStyle.id
+            preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = def.backgroundEnabled
+            preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] = def.backgroundOpacityPercent
+            preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = def.animationStyle.id
+            preferences[PreferencesKeys.SUBTITLE_VERTICAL_POSITION] = def.verticalPosition.id
+            preferences[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN] = def.horizontalAlign.id
+            preferences[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] = def.verticalOffsetPercent
         }
     }
 
@@ -635,14 +814,29 @@ class PreferencesRepository private constructor(private val context: Context) {
     }
 
     suspend fun setSubtitleSizeSp(sizeSp: Int) {
+        val clamped = sizeSp.coerceIn(
+            com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig.MIN_FONT_SIZE_SP,
+            com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig.MAX_FONT_SIZE_SP
+        )
         context.preferencesDataStore.edit { preferences ->
-            preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = sizeSp
+            preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = clamped
         }
     }
 
     suspend fun setSubtitleBackgroundEnabled(enabled: Boolean) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = enabled
+            val currentBg = preferences[PreferencesKeys.SUBTITLE_BG_STYLE]
+                ?.let { com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.fromId(it) }
+            preferences[PreferencesKeys.SUBTITLE_BG_STYLE] = if (enabled) {
+                if (currentBg == null || currentBg == com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.NONE) {
+                    com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.SOFT_PILL.id
+                } else {
+                    currentBg.id
+                }
+            } else {
+                com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.NONE.id
+            }
         }
     }
 
@@ -1254,6 +1448,29 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
     }
 
+    val appLanguageTag: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            val raw = preferences[PreferencesKeys.APP_LANGUAGE_TAG]
+                ?: AppLocaleManager.readSavedTagSync(context)
+            AppLanguage.fromTag(raw).tag
+        }
+        .distinctUntilChanged()
+
+    suspend fun setAppLanguageTag(tag: String) {
+        val clean = AppLanguage.fromTag(tag).tag
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.APP_LANGUAGE_TAG] = clean
+        }
+        AppLocaleManager.saveTagSync(context, clean)
+        com.primebox.app.pro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+            appLanguageTag = clean,
+            regionPresets = com.primebox.app.pro.core.util.TmdbBridge.activeRegionPresets
+        )
+    }
+
     val smartFailoverEnabled: Flow<Boolean> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -1770,6 +1987,8 @@ class PreferencesRepository private constructor(private val context: Context) {
         prefs[PreferencesKeys.CONTENT_REGION_PRESET]?.let { result["content_region_preset"] = it }
         prefs[PreferencesKeys.CONTENT_REGION_PRESETS]?.let { result["content_region_presets"] = it }
         prefs[PreferencesKeys.AMOLED_MODE]?.let { result["amoled_mode"] = it.toString() }
+        val rawLang = prefs[PreferencesKeys.APP_LANGUAGE_TAG] ?: AppLocaleManager.readSavedTagSync(context)
+        result["app_language_tag"] = AppLanguage.fromTag(rawLang).tag
         val migratedV170 = prefs[PreferencesKeys.LIQUID_GLASS_DEFAULT_V170_MIGRATED] == true
         val effectiveUiBlur = resolveUiBlurEnabledPreference(
             storedBlurEnabled = prefs[PreferencesKeys.UI_BLUR_ENABLED],
@@ -1793,6 +2012,15 @@ class PreferencesRepository private constructor(private val context: Context) {
         prefs[PreferencesKeys.SUBTITLE_COLOR]?.let { result["subtitle_color"] = it }
         prefs[PreferencesKeys.SUBTITLE_OUTLINE]?.let { result["subtitle_outline"] = it.toString() }
         prefs[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED]?.let { result["subtitle_background_enabled"] = it.toString() }
+        prefs[PreferencesKeys.SUBTITLE_FONT_STYLE]?.let { result["subtitle_font_style"] = it }
+        prefs[PreferencesKeys.SUBTITLE_BOLD]?.let { result["subtitle_bold"] = it.toString() }
+        prefs[PreferencesKeys.SUBTITLE_EDGE_STYLE]?.let { result["subtitle_edge_style"] = it }
+        prefs[PreferencesKeys.SUBTITLE_BG_STYLE]?.let { result["subtitle_bg_style"] = it }
+        prefs[PreferencesKeys.SUBTITLE_BG_OPACITY]?.let { result["subtitle_bg_opacity"] = it.toString() }
+        prefs[PreferencesKeys.SUBTITLE_ANIMATION_STYLE]?.let { result["subtitle_animation_style"] = it }
+        prefs[PreferencesKeys.SUBTITLE_VERTICAL_POSITION]?.let { result["subtitle_vertical_position"] = it }
+        prefs[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN]?.let { result["subtitle_horizontal_align"] = it }
+        prefs[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT]?.let { result["subtitle_vertical_offset_pct"] = it.toString() }
         prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED]?.let { result["external_subtitles_enabled"] = it.toString() }
         prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED]?.let { result["hardware_acceleration_enabled"] = it.toString() }
         prefs[PreferencesKeys.SMART_FAILOVER_ENABLED]?.let { result["smart_failover_enabled"] = it.toString() }
@@ -1835,6 +2063,15 @@ class PreferencesRepository private constructor(private val context: Context) {
                 com.primebox.app.pro.core.util.TmdbBridge.activeRegionPresets = parsed
             }
             settings["amoled_mode"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AMOLED_MODE] = it }
+            settings["app_language_tag"]?.let { rawTag ->
+                val cleanTag = AppLanguage.fromTag(rawTag).tag
+                prefs[PreferencesKeys.APP_LANGUAGE_TAG] = cleanTag
+                AppLocaleManager.saveTagSync(context, cleanTag)
+            }
+            com.primebox.app.pro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+                appLanguageTag = AppLocaleManager.readSavedTagSync(context),
+                regionPresets = com.primebox.app.pro.core.util.TmdbBridge.activeRegionPresets
+            )
             val resolvedSyncBlur = resolveSyncableUiBlurEnabled(
                 incomingBlurEnabled = settings["ui_blur_enabled"]?.toBooleanStrictOrNull(),
                 incomingEpoch = settings["glass_style_default_epoch"]
@@ -1857,10 +2094,47 @@ class PreferencesRepository private constructor(private val context: Context) {
             settings["skip_intro_duration_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.SKIP_INTRO_DURATION_SECONDS] = it }
             settings["skip_outro_duration_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.SKIP_OUTRO_DURATION_SECONDS] = it }
             settings["countdown_next_episode_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.COUNTDOWN_NEXT_EPISODE_SECONDS] = it }
-            settings["subtitle_size_sp"]?.toIntOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_SIZE_SP] = it }
-            settings["subtitle_color"]?.let { prefs[PreferencesKeys.SUBTITLE_COLOR] = it }
+            settings["subtitle_size_sp"]?.toIntOrNull()?.let {
+                prefs[PreferencesKeys.SUBTITLE_SIZE_SP] = it.coerceIn(
+                    com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig.MIN_FONT_SIZE_SP,
+                    com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig.MAX_FONT_SIZE_SP
+                )
+            }
+            settings["subtitle_color"]?.let { prefs[PreferencesKeys.SUBTITLE_COLOR] = it.trim().uppercase() }
             settings["subtitle_outline"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_OUTLINE] = it }
             settings["subtitle_background_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = it }
+            settings["subtitle_font_style"]?.let {
+                prefs[PreferencesKeys.SUBTITLE_FONT_STYLE] = com.primebox.app.pro.ui.player.subtitles.CaptionFontStyle.fromId(it).id
+            }
+            settings["subtitle_bold"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_BOLD] = it }
+            settings["subtitle_edge_style"]?.let {
+                val edge = com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.fromId(it)
+                prefs[PreferencesKeys.SUBTITLE_EDGE_STYLE] = edge.id
+                prefs[PreferencesKeys.SUBTITLE_OUTLINE] = edge != com.primebox.app.pro.ui.player.subtitles.CaptionEdgeStyle.NONE
+            }
+            settings["subtitle_bg_style"]?.let {
+                val bg = com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.fromId(it)
+                prefs[PreferencesKeys.SUBTITLE_BG_STYLE] = bg.id
+                prefs[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = bg != com.primebox.app.pro.ui.player.subtitles.CaptionBackgroundStyle.NONE
+            }
+            settings["subtitle_bg_opacity"]?.toIntOrNull()?.let {
+                prefs[PreferencesKeys.SUBTITLE_BG_OPACITY] = it.coerceIn(0, 100)
+            }
+            settings["subtitle_animation_style"]?.let {
+                prefs[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = com.primebox.app.pro.ui.player.subtitles.CaptionAnimationStyle.fromId(it).id
+            }
+            settings["subtitle_vertical_position"]?.let {
+                prefs[PreferencesKeys.SUBTITLE_VERTICAL_POSITION] = com.primebox.app.pro.ui.player.subtitles.CaptionVerticalPosition.fromId(it).id
+            }
+            settings["subtitle_horizontal_align"]?.let {
+                prefs[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN] = com.primebox.app.pro.ui.player.subtitles.CaptionHorizontalAlign.fromId(it).id
+            }
+            settings["subtitle_vertical_offset_pct"]?.toIntOrNull()?.let {
+                prefs[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] = it.coerceIn(
+                    0,
+                    com.primebox.app.pro.ui.player.subtitles.CaptionStyleConfig.MAX_VERTICAL_OFFSET_PERCENT
+                )
+            }
             settings["external_subtitles_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] = it }
             settings["hardware_acceleration_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = it }
             settings["smart_failover_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SMART_FAILOVER_ENABLED] = it }
@@ -1932,6 +2206,32 @@ class PreferencesRepository private constructor(private val context: Context) {
                 val hiddenIds = hiddenCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
                 prefs[PreferencesKeys.HIDDEN_DEFAULT_AVATAR_IDS] = hiddenIds
             }
+        }
+    }
+
+    suspend fun getSavedPlayerBrightness(): Pair<Float, Long> {
+        val prefs = context.preferencesDataStore.data
+            .catch { exception ->
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
+            }
+            .first()
+        val level = prefs[PreferencesKeys.PLAYER_BRIGHTNESS_OVERRIDE] ?: -1f
+        val updatedAtMs = prefs[PreferencesKeys.PLAYER_BRIGHTNESS_UPDATED_AT_MS] ?: 0L
+        return level to updatedAtMs
+    }
+
+    suspend fun setSavedPlayerBrightness(brightness: Float, updatedAtMs: Long = System.currentTimeMillis()) {
+        val clamped = brightness.coerceIn(0.01f, 1.0f)
+        context.preferencesDataStore.edit { prefs ->
+            prefs[PreferencesKeys.PLAYER_BRIGHTNESS_OVERRIDE] = clamped
+            prefs[PreferencesKeys.PLAYER_BRIGHTNESS_UPDATED_AT_MS] = updatedAtMs
+        }
+    }
+
+    suspend fun clearSavedPlayerBrightness() {
+        context.preferencesDataStore.edit { prefs ->
+            prefs.remove(PreferencesKeys.PLAYER_BRIGHTNESS_OVERRIDE)
+            prefs.remove(PreferencesKeys.PLAYER_BRIGHTNESS_UPDATED_AT_MS)
         }
     }
 

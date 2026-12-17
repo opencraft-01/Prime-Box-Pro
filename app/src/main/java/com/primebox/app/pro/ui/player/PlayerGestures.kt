@@ -88,6 +88,7 @@ import com.primebox.app.pro.ui.theme.EuthopiarColors
 import com.primebox.app.pro.ui.theme.EuthopiarRadii
 import com.primebox.app.pro.ui.theme.HairlineWidth
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
+import com.primebox.app.pro.ui.util.findActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -122,11 +123,12 @@ fun PlayerGestureOverlay(
     onPinchScaleChanged: (scale: Float) -> Unit = {},
     onPinchGestureActiveChanged: (Boolean) -> Unit = {},
     onLockedScreenTap: () -> Unit = {},
+    onBrightnessAdjusted: (Float) -> Unit = {},
     seekIntervalSeconds: Int = 10,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) { context.findActivity() }
     val haptic = LocalHapticFeedback.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -176,6 +178,7 @@ fun PlayerGestureOverlay(
     val currentOnPinchScaleChanged by rememberUpdatedState(onPinchScaleChanged)
     val currentOnPinchGestureActiveChanged by rememberUpdatedState(onPinchGestureActiveChanged)
     val currentOnLockedScreenTap by rememberUpdatedState(onLockedScreenTap)
+    val currentOnBrightnessAdjusted by rememberUpdatedState(onBrightnessAdjusted)
 
     var lastTapTime by remember { mutableLongStateOf(0L) }
     var lastTapOffset by remember { mutableStateOf(Offset.Zero) }
@@ -590,13 +593,14 @@ fun PlayerGestureOverlay(
                                     val win = activity?.window
                                     val current = win?.attributes?.screenBrightness ?: -1f
                                     dragBrightnessAcc = if (current < 0f) {
-                                        try {
-                                            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
-                                        } catch (_: Exception) {
-                                            0.5f
-                                        }
-                                    } else current
-                                    dragBrightnessAcc = dragBrightnessAcc.coerceIn(0.0f, 1.0f)
+                                        PlayerBrightnessHelper.readCurrentSystemBrightnessFraction(context)
+                                    } else {
+                                        current
+                                    }
+                                    dragBrightnessAcc = dragBrightnessAcc.coerceIn(
+                                        PlayerBrightnessHelper.MIN_OVERRIDE_BRIGHTNESS,
+                                        PlayerBrightnessHelper.MAX_OVERRIDE_BRIGHTNESS,
+                                    )
                                     triggerHud(false, (dragBrightnessAcc * 100).roundToInt())
                                 } else {
                                     val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -616,10 +620,13 @@ fun PlayerGestureOverlay(
                                 val deltaFraction = -dragAmount / (screenHeightPx * 0.9f)
 
                                 if (currentDragMode == DragMode.BRIGHTNESS) {
-                                    dragBrightnessAcc = (dragBrightnessAcc + deltaFraction).coerceIn(0.0f, 1.0f)
+                                    dragBrightnessAcc = (dragBrightnessAcc + deltaFraction).coerceIn(
+                                        PlayerBrightnessHelper.MIN_OVERRIDE_BRIGHTNESS,
+                                        PlayerBrightnessHelper.MAX_OVERRIDE_BRIGHTNESS,
+                                    )
                                     activity?.let { act ->
                                         val lp = act.window.attributes
-                                        lp.screenBrightness = if (dragBrightnessAcc <= 0.001f) 0.001f else dragBrightnessAcc
+                                        lp.screenBrightness = dragBrightnessAcc
                                         act.window.attributes = lp
                                     }
                                     triggerHud(false, (dragBrightnessAcc * 100).roundToInt())
@@ -645,6 +652,9 @@ fun PlayerGestureOverlay(
                         }
                     } finally {
                         holdJob?.cancel()
+                        if (isDragging && currentDragMode == DragMode.BRIGHTNESS) {
+                            currentOnBrightnessAdjusted(dragBrightnessAcc)
+                        }
                         if (isHold2xActive) {
                             isHold2xActive = false
                             currentOnHold2xEnd()

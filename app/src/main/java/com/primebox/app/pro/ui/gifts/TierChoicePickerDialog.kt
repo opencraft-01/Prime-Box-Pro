@@ -184,6 +184,13 @@ fun TierChoicePickerDialog(
         }
     }
 
+    LaunchedEffect(grant.id, optionsBySlot) {
+        val keysToPrefetch = optionsBySlot.values.flatten().map { it.cosmeticKey }.distinct()
+        if (keysToPrefetch.isNotEmpty()) {
+            giftManager.ensureVaultAssetsCached(syncManager.giftClient, keysToPrefetch)
+        }
+    }
+
     val effectiveTargets = remember(requiredBySlot, optionsBySlot) {
         requiredBySlot.mapValues { (slotKey, quota) ->
             val unownedCount = optionsBySlot[slotKey].orEmpty().count { !it.alreadyOwned }
@@ -709,8 +716,8 @@ private fun toggleSelection(
 }
 
 private fun formatSlotTitle(slotKey: String): String = when (slotKey.trim().lowercase()) {
-    "avatar_preset" -> "Avatars"
-    "pixel_banner" -> "Pixel Art Scenes"
+    CosmeticSlot.AVATAR_PRESET.wireName -> "Avatars"
+    CosmeticSlot.PIXEL_BANNER.wireName -> "Pixel Art Scenes"
     else -> slotKey.replace('_', ' ').split(' ').joinToString(" ") { w ->
         w.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
     }

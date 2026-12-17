@@ -365,6 +365,8 @@ data class BmacSupporterEntry(
     @SerialName("badge_key") val badgeKey: String? = null,
     @SerialName("accent_hex") val accentHex: String? = null,
     @SerialName("public_note") val publicNote: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val provider: String = "bmac",
     @SerialName("is_featured") val isFeatured: Boolean = false,
     @SerialName("supported_at_ms") val supportedAtMs: Long = 0L,
     @SerialName("expires_at_ms") val expiresAtMs: Long? = null,
