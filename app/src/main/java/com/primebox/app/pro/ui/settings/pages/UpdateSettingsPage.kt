@@ -45,6 +45,7 @@ fun UpdateSettingsPage(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isAdminUser = com.primebox.app.pro.data.AdminGate.isAdmin(context)
     val scope = rememberCoroutineScope()
     val updateManager = remember(context) { AppUpdateManager.getInstance(context) }
     val updateState by updateManager.updateState.collectAsState()
@@ -273,6 +274,7 @@ fun UpdateSettingsPage(
             hazeState = hazeState
         )
 
+        if (isAdminUser) {
         // Section 2: Latest Release Information
         OpenSettingsSectionHeader(title = "Latest Release Information")
 
@@ -382,5 +384,6 @@ fun UpdateSettingsPage(
                 )
             }
         )
+        }
     }
 }

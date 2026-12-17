@@ -685,7 +685,7 @@ fun UpdateInfoDialog(
                             isReadyToInstall -> "Install Update"
                             release.apkDownloadUrl != null && isNewerUpdate -> "Download Now"
                             release.apkDownloadUrl != null -> "Download APK"
-                            else -> "View on GitHub"
+                            else -> "Open release page"
                         }
 
                         Box(
