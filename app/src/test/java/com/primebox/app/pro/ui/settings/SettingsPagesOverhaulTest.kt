@@ -40,9 +40,9 @@ class SettingsPagesOverhaulTest {
     fun testSettingsPageTitlesReflectConciseRedesign() {
         // Titles moved to string resources; compare the resource ids instead.
         assertEquals(R.string.settings_page_playback_title, SettingsPage.Playback.titleRes)
-        assertEquals(R.string.settings_page_appearance_title, SettingsPage.Appearance.titleRes)
+        assertEquals(R.string.settings_appearance_title, SettingsPage.Appearance.titleRes)
         assertEquals(R.string.settings_page_integrations_title, SettingsPage.Integrations.titleRes)
-        assertEquals(R.string.settings_page_storage_title, SettingsPage.Storage.titleRes)
+        assertEquals(R.string.settings_storage_cache_title, SettingsPage.Storage.titleRes)
         assertEquals(R.string.settings_page_about_title, SettingsPage.About.titleRes)
     }
 
