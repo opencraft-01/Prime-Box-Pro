@@ -1,5 +1,7 @@
 package com.primebox.app.pro.ui.settings
 
+import com.primebox.app.pro.R
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.primebox.app.pro.ui.settings.components.SettingsTokens
@@ -36,11 +38,12 @@ class SettingsPagesOverhaulTest {
 
     @Test
     fun testSettingsPageTitlesReflectConciseRedesign() {
-        assertEquals("Playback", SettingsPage.Playback.title)
-        assertEquals("Appearance", SettingsPage.Appearance.title)
-        assertEquals("Integrations", SettingsPage.Integrations.title)
-        assertEquals("Storage & cache", SettingsPage.Storage.title)
-        assertEquals("About Euthopiar", SettingsPage.About.title)
+        // Titles moved to string resources; compare the resource ids instead.
+        assertEquals(R.string.settings_page_playback_title, SettingsPage.Playback.titleRes)
+        assertEquals(R.string.settings_page_appearance_title, SettingsPage.Appearance.titleRes)
+        assertEquals(R.string.settings_page_integrations_title, SettingsPage.Integrations.titleRes)
+        assertEquals(R.string.settings_page_storage_title, SettingsPage.Storage.titleRes)
+        assertEquals(R.string.settings_page_about_title, SettingsPage.About.titleRes)
     }
 
     @Test

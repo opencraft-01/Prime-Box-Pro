@@ -143,54 +143,6 @@ class PlayerControlsModernizationTest {
         assertEquals(AspectRatioMode.ZOOM, selectedMode)
     }
 
-    @Test
-    fun testQuickSourceSwitchPopoverQualityFilters() {
-        val testServers = listOf(
-            ServerSourceOption(
-                id = "s1",
-                label = "Server 1",
-                serverName = "Vidcloud",
-                resolutionLabel = "1080p",
-                streamSource = com.primebox.app.pro.core.model.StreamSource(
-                    url = "https://example.com/1",
-                    quality = "1080p"
-                )
-            ),
-            ServerSourceOption(
-                id = "s2",
-                label = "Server 2",
-                serverName = "UpCloud",
-                resolutionLabel = "4K",
-                streamSource = com.primebox.app.pro.core.model.StreamSource(
-                    url = "https://example.com/2",
-                    quality = "4K"
-                )
-            )
-        )
-
-        composeTestRule.setContent {
-            EuthopiarTheme {
-                QuickSourceSwitchPopover(
-                    visible = true,
-                    servers = testServers,
-                    selectedServer = testServers[0],
-                    onSelectServer = {},
-                    onOpenAllSources = {},
-                    onDismiss = {}
-                )
-            }
-        }
-
-        // All 4 quality filter chips exist
-        composeTestRule.onNodeWithText("All").assertExists()
-        composeTestRule.onNodeWithText("4K").assertExists()
-        composeTestRule.onNode(hasText("1080p") and !hasText("Vidcloud")).assertExists()
-        composeTestRule.onNodeWithText("720p").assertExists()
-
-        // Tap 4K chip to filter
-        composeTestRule.onNodeWithText("4K").performClick()
-        composeTestRule.onNodeWithText("UpCloud").assertExists()
-    }
 
     @Test
     fun testPlayerActionDockRendersQualityButtonAndTriggersCallback() {

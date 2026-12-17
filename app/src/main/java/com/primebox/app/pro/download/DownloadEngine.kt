@@ -747,6 +747,21 @@ class DownloadEngine(private val context: Context) {
      */
 
     /** Retry-After is either a number of seconds or an HTTP date. */
+    /** "1h 04m", "3m 12s" or "45s" from a remaining byte count and a bytes/sec rate. */
+    private fun formatEta(remainingBytes: Long, bytesPerSecond: Long): String? {
+        if (remainingBytes <= 0L || bytesPerSecond <= 0L) return null
+        val totalSeconds = remainingBytes / bytesPerSecond
+        if (totalSeconds <= 0L) return null
+        val h = totalSeconds / 3600L
+        val m = (totalSeconds % 3600L) / 60L
+        val sec = totalSeconds % 60L
+        return when {
+            h > 0L -> "%dh %02dm".format(h, m)
+            m > 0L -> "%dm %02ds".format(m, sec)
+            else -> "${sec}s"
+        }
+    }
+
     private fun parseRetryAfterMs(value: String?): Long {
         val raw = value?.trim().orEmpty()
         if (raw.isEmpty()) return 0L
@@ -1004,8 +1019,10 @@ class DownloadEngine(private val context: Context) {
                             if (elapsed >= 250L || downloaded >= total) {
                                 val currentTransfer = transferredBytes.get()
                                 val speed = if (elapsed > 0L) ((currentTransfer - lastBytes) * 1000L / elapsed) else 0L
+                                val eta = formatEta(total - downloaded, speed)
                                 onProgress(downloaded.coerceAtMost(total), total,
-                                    downloaded.toFloat() / total * 100f, formatSpeed(speed))
+                                    downloaded.toFloat() / total * 100f,
+                                    if (eta != null) "${formatSpeed(speed)} • $eta left" else formatSpeed(speed))
                                 lastUpdate = now
                                 lastBytes = currentTransfer
                             }
