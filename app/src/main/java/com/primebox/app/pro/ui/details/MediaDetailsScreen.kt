@@ -379,6 +379,8 @@ fun MediaDetailsScreen(
 
     var showSeasonSheet by remember { mutableStateOf(false) }
     var showDownloadSheet by remember { mutableStateOf(false) }
+    var showPlaySheet by remember { mutableStateOf(false) }
+    var playSheetEpisode by remember { mutableStateOf<EpisodeItem?>(null) }
     var showBatchDownloadSheet by remember { mutableStateOf(false) }
     var showWatchlistSheet by remember { mutableStateOf(false) }
     var showAddToPlaylistSheet by remember { mutableStateOf(false) }
@@ -648,7 +650,10 @@ fun MediaDetailsScreen(
                                         isInPlaylist = isInPlaylist,
                                         downloads = downloads,
                                         hasStreamEngine = hasAnyStreamProviders,
-                                        onPlay = { handlePlayRequest(detail, targetEpisodeForPlay) },
+                                        onPlay = {
+                                            playSheetEpisode = targetEpisodeForPlay
+                                            showPlaySheet = true
+                                        },
                                         onWatchlist = { showWatchlistSheet = true },
                                         onDownload = {
                                             episodeToDownload = if (isTv) {
@@ -1081,7 +1086,10 @@ fun MediaDetailsScreen(
                                             episodePlaybackMap = episodePlaybackMap,
                                             downloads = downloads,
                                             onSelectSeason = { showSeasonSheet = true },
-                                            onPlayEpisode = { ep -> handlePlayRequest(detail, ep) },
+                                            onPlayEpisode = { ep ->
+                                                playSheetEpisode = ep
+                                                showPlaySheet = true
+                                            },
                                             onDownloadEpisode = { ep ->
                                                 episodeToDownload = ep
                                                 showDownloadSheet = true
@@ -1443,6 +1451,33 @@ fun MediaDetailsScreen(
                 onDismiss = {
                     showDownloadSheet = false
                     episodeToDownload = null
+                },
+                onDownloadStarted = { msg -> snackbarController.show(msg) }
+            )
+        }
+
+        // Play source picker: the same sheet the download button opens, in play mode
+        if (showPlaySheet && successDetail != null) {
+            com.primebox.app.pro.ui.details.downloads.DownloadSourcesSheet(
+                detail = successDetail,
+                episode = playSheetEpisode,
+                provider = provider,
+                playMode = true,
+                onPlayStream = { stream, _ ->
+                    showPlaySheet = false
+                    val url = stream.playableDirectUrl ?: stream.url
+                    if (url != null) {
+                        safeNavigate {
+                            onPlayMedia(
+                                successDetail,
+                                playSheetEpisode
+                            )
+                        }
+                    }
+                },
+                onDismiss = {
+                    showPlaySheet = false
+                    playSheetEpisode = null
                 },
                 onDownloadStarted = { msg -> snackbarController.show(msg) }
             )

@@ -145,9 +145,15 @@ fun DownloadHeroCard(
         ((stream.seeders ?: 0) * countUpProgress.value).toInt()
     }
 
-    val sourceLabel = stream.sourceName?.takeIf { it.isNotBlank() } ?: stream.addonName
-    val hierarchyTitle = remember(stream.server, stream.subServer, stream.name, stream.sourceName, stream.addonName) {
-        DownloadTokens.formatStreamHierarchyLabel(stream)
+    // Provider names are an administrator detail only.
+    val isAdminUser = com.primebox.app.pro.data.AdminGate.isAdmin(
+        androidx.compose.ui.platform.LocalContext.current
+    )
+    val sourceLabel = if (isAdminUser) {
+        stream.sourceName?.takeIf { it.isNotBlank() } ?: stream.addonName
+    } else ""
+    val hierarchyTitle = remember(stream.server, stream.subServer, stream.name, stream.sourceName, stream.addonName, isAdminUser) {
+        if (isAdminUser) DownloadTokens.formatStreamHierarchyLabel(stream) else ""
     }
     val metadataPills = remember(stream) {
         DownloadTokens.buildStreamMetadataPills(stream, includeResolution = true)

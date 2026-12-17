@@ -115,7 +115,10 @@ fun DownloadSourcesSheet(
     provider: String? = null,
     onDismiss: () -> Unit,
     onDownloadStarted: (message: String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** When set, the sheet is a source picker for playback instead of a downloader. */
+    playMode: Boolean = false,
+    onPlayStream: ((StreamItem, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -805,7 +808,10 @@ fun EditorialDownloadContent(
                                 enabled = activeDownloadStreamId == null,
                                 isInitialEntrance = isInitialEntrance,
                                 fallbackEstimate = rowFallback,
-                                onClick = { onDownloadClick(stream, cleanKey) },
+                                onClick = {
+                                    if (playMode && onPlayStream != null) onPlayStream(stream, cleanKey)
+                                    else onDownloadClick(stream, cleanKey)
+                                },
                                 onLongClick = onLongClick?.let { { it(stream) } }
                             )
                             if (index < keyedRemaining.lastIndex) {

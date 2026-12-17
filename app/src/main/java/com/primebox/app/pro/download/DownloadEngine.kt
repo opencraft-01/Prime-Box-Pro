@@ -592,8 +592,8 @@ class DownloadEngine(private val context: Context) {
                 try {
                     resp.use {
                         body.byteStream().use { input ->
-                            java.io.BufferedOutputStream(FileOutputStream(partFile, appendMode), 256 * 1024).use { output ->
-                                val buffer = ByteArray(128 * 1024)
+                            java.io.BufferedOutputStream(FileOutputStream(partFile, appendMode), 1024 * 1024).use { output ->
+                                val buffer = ByteArray(512 * 1024)
                                 var read: Int
                                 while (input.read(buffer).also { read = it } != -1) {
                                     if (!coroutineContext.isActive) {
