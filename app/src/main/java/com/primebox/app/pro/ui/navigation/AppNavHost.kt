@@ -1728,12 +1728,6 @@ fun AppNavHost(
                 )
             }
 
-            SpotlightWalkthroughOverlay(
-                coordinator = WalkthroughCoordinator.instance,
-                hazeState = overlayHazeState,
-                modifier = Modifier.zIndex(190f)
-            )
-
             GlassOverlayHostLayer(
                 hostState = glassOverlayHostState,
                 hazeState = overlayHazeState,

@@ -105,6 +105,12 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             }
         }
 
+        // The setup guide is retired for good: mark it finished so it can never come back,
+        // even if its overlay is ever wired in again.
+        runCatching {
+            com.primebox.app.pro.ui.walkthrough.WalkthroughCoordinator.instance.complete(this)
+        }
+
         // Initialize 50MB HTTP disk cache and connection pool immediately
         DohDns.initHttpCache(cacheDir)
         com.primebox.app.pro.core.util.TmdbBridge.initDiskCache(cacheDir)
