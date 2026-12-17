@@ -578,7 +578,8 @@ fun DownloadsLedgerTab(
                                 isSelected = ep.id in selectedIds,
                                 onToggleSelect = { onToggleSelect(ep.id) },
                                 onLongClick = { onStartSelect(ep.id) },
-                                onPlay = { onPlayDownload(ep) }
+                                onPlay = { onPlayDownload(ep) },
+                                onTitleClick = { titleActionItem = ep }
                             )
                         }
                     }
@@ -930,7 +931,8 @@ private fun NestedEpisodeRow(
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
     onLongClick: () -> Unit,
-    onPlay: () -> Unit
+    onPlay: () -> Unit,
+    onTitleClick: () -> Unit = {}
 ) {
     val reduceMotion = LocalReduceMotion.current
     val episodeFallbackTitle = stringResource(R.string.library_episode_number, item.episodeNumber ?: 1)
