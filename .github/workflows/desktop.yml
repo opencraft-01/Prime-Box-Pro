@@ -13,13 +13,13 @@ jobs:
         include:
           - os: windows-latest
             name: Windows
-            zip: PrimeBox_Pro_Windows.zip
+            task: packageExe
           - os: macos-latest
             name: macOS
-            zip: PrimeBox_Pro_macOS.zip
+            task: packageDmg
           - os: ubuntu-latest
             name: Linux
-            zip: PrimeBox_Pro_Linux.zip
+            task: packageDeb
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -27,24 +27,30 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Install WiX (Windows installer toolchain)
+        if: runner.os == 'Windows'
+        run: choco install wixtoolset --no-progress -y
+
+      - name: Install packaging tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg
+
       - name: Make the wrapper executable (unix)
         if: runner.os != 'Windows'
         run: chmod +x gradlew
-      - name: Build the app image
-        run: ./gradlew :desktop:createDistributable --no-daemon --stacktrace
-      - name: Zip the app image (unix)
-        if: runner.os != 'Windows'
+
+      - name: Build the installer
+        run: ./gradlew :desktop:${{ matrix.task }} --no-daemon --stacktrace
+
+      - name: Collect the installer
+        shell: bash
         run: |
-          cd desktop/build/compose/binaries/main/app
-          d=$(ls -d */ | head -1)
-          cd "$d" && zip -qr "$GITHUB_WORKSPACE/${{ matrix.zip }}" .
-      - name: Zip the app image (windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $d = Get-ChildItem -Path "desktop/build/compose/binaries/main/app" -Directory | Select-Object -First 1
-          Compress-Archive -Path "$($d.FullName)/*" -DestinationPath "${{ matrix.zip }}"
+          mkdir -p out
+          find desktop/build/compose/binaries/main -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.deb' \) -exec cp {} out/ \;
+          ls -lh out
+
       - uses: actions/upload-artifact@v4
         with:
-          name: PrimeBox-Pro-${{ matrix.name }}
-          path: ${{ matrix.zip }}
+          name: PrimeBox-Pro-${{ matrix.name }}-installer
+          path: out/*

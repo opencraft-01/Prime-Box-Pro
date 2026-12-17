@@ -1,6 +1,9 @@
 package com.primebox.app.pro.ui.library.tabs
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -104,6 +107,9 @@ fun DownloadsLedgerTab(
     val reduceMotion = LocalReduceMotion.current
     val expandedTvSeries = remember { mutableStateMapOf<String, Boolean>() }
     val revealedKeys = remember { mutableSetOf<Any>() }
+    var titleActionItem by remember { mutableStateOf<DownloadItem?>(null) }
+    var galleryMessage by remember { mutableStateOf<String?>(null) }
+    val galleryContext = LocalContext.current
 
     val activeDownloads = remember(downloads) {
         downloads.filter {
@@ -526,7 +532,8 @@ fun DownloadsLedgerTab(
                             isSelected = dl.id in selectedIds,
                             onToggleSelect = { onToggleSelect(dl.id) },
                             onLongClick = { onStartSelect(dl.id) },
-                            onPlay = { onPlayDownload(dl) }
+                            onPlay = { onPlayDownload(dl) },
+                            onTitleClick = { titleActionItem = dl }
                         )
                     }
                 }
@@ -578,6 +585,44 @@ fun DownloadsLedgerTab(
                 }
             }
         }
+    }
+
+    titleActionItem?.let { item ->
+        AlertDialog(
+            onDismissRequest = { titleActionItem = null },
+            title = { Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        titleActionItem = null
+                        onPlayDownload(item)
+                    }) { Text("Play") }
+                    TextButton(onClick = {
+                        val file = item.localFilePath?.let { java.io.File(it) }
+                        val ok = if (file != null) {
+                            com.primebox.app.pro.data.downloads.SaveToGallery.save(
+                                galleryContext, file, item.title
+                            )
+                        } else false
+                        titleActionItem = null
+                        galleryMessage = if (ok) "Saved to gallery" else "Could not save this file"
+                    }) { Text("Save to gallery") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { titleActionItem = null }) { Text("Close") }
+            }
+        )
+    }
+
+    galleryMessage?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { galleryMessage = null },
+            text = { Text(msg) },
+            confirmButton = {
+                TextButton(onClick = { galleryMessage = null }) { Text("OK") }
+            }
+        )
     }
 }
 
@@ -965,7 +1010,11 @@ private fun NestedEpisodeRow(
 
             Spacer(modifier = Modifier.width(Dimens.spacing12))
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .pressable(onClick = onTitleClick)
+            ) {
                 Text(
                     text = cleanEpisodeTitle,
                     style = LibraryTypography.title14.tabularNumbers(),
@@ -1088,7 +1137,8 @@ private fun NestedMovieDownloadRow(
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
     onLongClick: () -> Unit,
-    onPlay: () -> Unit
+    onPlay: () -> Unit,
+    onTitleClick: () -> Unit = {}
 ) {
     val reduceMotion = LocalReduceMotion.current
     val bytes = item.bytesDownloaded.coerceAtLeast(item.totalBytes)
