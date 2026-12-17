@@ -1,0 +1,28 @@
+name: PrimeBox Pro Desktop
+
+on:
+  push:
+    branches: [ desktop-windows, desktop-macos, desktop-linux ]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    if: github.ref_name == 'desktop-windows' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build the Windows app image
+        run: ./gradlew :desktop:createDistributable --no-daemon --stacktrace
+      - name: Zip the app image
+        shell: pwsh
+        run: |
+          $dir = Get-ChildItem -Path "desktop/build/compose/binaries/main/app" -Directory | Select-Object -First 1
+          Compress-Archive -Path "$($dir.FullName)/*" -DestinationPath "PrimeBox_Pro_Windows.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrimeBox-Pro-Windows
+          path: PrimeBox_Pro_Windows.zip
