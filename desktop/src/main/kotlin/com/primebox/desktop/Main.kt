@@ -41,7 +41,7 @@ enum class Tab { Home, Search, Library, Settings }
 
 fun main() = application {
     val state = rememberWindowState(width = 1280.dp, height = 820.dp)
-    Window(onCloseRequest = ::exitApplication, title = "PrimeBox Pro", state = state) {
+    Window(onCloseRequest = ::exitApplication, title = "PrimeBox Pro $DESKTOP_VERSION", state = state) {
         MaterialTheme(colorScheme = darkColorScheme(background = Brand.Background, surface = Brand.Surface)) {
             Surface(color = Brand.Background, modifier = Modifier.fillMaxSize()) { Shell() }
         }
@@ -53,6 +53,12 @@ private fun Shell() {
     var tab by remember { mutableStateOf(Tab.Home) }
     var selected by remember { mutableStateOf<Title?>(null) }
     var playing by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var update by remember { mutableStateOf<UpdateOffer?>(null) }
+    var updateDismissed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        update = runCatching { DesktopUpdater.check() }.getOrNull()
+    }
     val scope = rememberCoroutineScope()
 
     Row(Modifier.fillMaxSize()) {
@@ -95,7 +101,29 @@ private fun Shell() {
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) { Text("PRO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
+
+            val offer = update
+            if (offer != null && !updateDismissed) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(Brand.Glass).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Update ${offer.version} is available", color = Brand.TextPrimary, fontSize = 13.sp)
+                        if (offer.notes.isNotBlank()) {
+                            Text(offer.notes, color = Brand.TextMuted, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                    Button(onClick = {
+                        runCatching { Desktop.getDesktop().browse(URI(offer.url)) }
+                    }) { Text("Download") }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = { updateDismissed = true }) { Text("Later") }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
 
             when {
                 playing != null -> PlayerPane(
