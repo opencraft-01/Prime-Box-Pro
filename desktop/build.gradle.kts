@@ -18,6 +18,14 @@ dependencies {
     implementation(compose.components.resources)
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+
+    // JavaFX gives the desktop app a real in-window video surface (MP4 / H.264).
+    val fx = "21.0.2"
+    implementation("org.openjfx:javafx-base:$fx:win")
+    implementation("org.openjfx:javafx-graphics:$fx:win")
+    implementation("org.openjfx:javafx-media:$fx:win")
+    implementation("org.openjfx:javafx-controls:$fx:win")
+    implementation("org.openjfx:javafx-swing:$fx:win")
 }
 
 compose.desktop {

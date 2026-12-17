@@ -52,6 +52,7 @@ fun main() = application {
 private fun Shell() {
     var tab by remember { mutableStateOf(Tab.Home) }
     var selected by remember { mutableStateOf<Title?>(null) }
+    var playing by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val scope = rememberCoroutineScope()
 
     Row(Modifier.fillMaxSize()) {
@@ -97,10 +98,15 @@ private fun Shell() {
             Spacer(Modifier.height(20.dp))
 
             when {
+                playing != null -> PlayerPane(
+                    source = playing!!.first,
+                    isFile = playing!!.second,
+                    onClose = { playing = null }
+                )
                 selected != null -> DetailsPane(selected!!) { selected = null }
                 tab == Tab.Home -> HomePane(scope) { selected = it }
                 tab == Tab.Search -> SearchPane(scope) { selected = it }
-                tab == Tab.Library -> LibraryPane(scope)
+                tab == Tab.Library -> LibraryPane(scope) { file -> playing = file to true }
                 else -> MessagePane("Settings", "PrimeBox Pro desktop 1.0.0")
             }
         }
@@ -217,13 +223,22 @@ private fun DetailsPane(t: Title, onBack: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         t.overview?.let { Text(it, color = Brand.TextMuted, fontSize = 13.sp) }
         Spacer(Modifier.height(20.dp))
+        var link by remember { mutableStateOf("") }
+        OutlinedTextField(
+            value = link,
+            onValueChange = { link = it },
+            label = { Text("Play a video link (MP4)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(10.dp))
         Row {
             Button(onClick = {
                 // No in-app player on desktop yet: hand the title to the system browser.
                 runCatching {
                     Desktop.getDesktop().browse(URI("https://www.themoviedb.org/search?query=${t.name.replace(" ", "+")}"))
                 }
-            }) { Text("Open") }
+            }) { Text("Open in browser") }
             Spacer(Modifier.width(10.dp))
             OutlinedButton(onClick = onBack) { Text("Back") }
         }
@@ -231,7 +246,10 @@ private fun DetailsPane(t: Title, onBack: () -> Unit) {
 }
 
 @Composable
-private fun LibraryPane(scope: kotlinx.coroutines.CoroutineScope) {
+private fun LibraryPane(
+    scope: kotlinx.coroutines.CoroutineScope,
+    onPlayFile: (String) -> Unit
+) {
     var url by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     val items = remember { mutableStateListOf<DesktopDownload>() }
@@ -306,10 +324,7 @@ private fun LibraryPane(scope: kotlinx.coroutines.CoroutineScope) {
                     }
                     if (d.state == DesktopDownload.State.DONE) {
                         Spacer(Modifier.width(10.dp))
-                        Button(onClick = {
-                            // No embedded player yet: the system's own player opens the file.
-                            runCatching { Desktop.getDesktop().open(d.file) }
-                        }) { Text("Play") }
+                        Button(onClick = { onPlayFile(d.file.absolutePath) }) { Text("Play") }
                     }
                 }
             }
