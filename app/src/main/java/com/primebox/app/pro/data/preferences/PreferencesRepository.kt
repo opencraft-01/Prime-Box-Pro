@@ -223,6 +223,9 @@ class PreferencesRepository private constructor(private val context: Context) {
 
         // 1.7 Stream Source Policy & Smart Cache Management
         val P2P_STREAMS_ENABLED = booleanPreferencesKey("p2p_streams_enabled")
+
+        /** Kill switch: force every download through the single-connection path. */
+        val FORCE_SEQUENTIAL_DOWNLOADS = booleanPreferencesKey("force_sequential_downloads")
         val AUTO_CACHE_CLEANUP_ENABLED = booleanPreferencesKey("auto_cache_cleanup_enabled")
         val MAX_CACHE_LIMIT_MB = intPreferencesKey("max_cache_limit_mb")
         val CACHE_RETENTION_DAYS = intPreferencesKey("cache_retention_days")
@@ -254,6 +257,22 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.P2P_STREAMS_ENABLED] ?: true
         }
         .distinctUntilChanged()
+
+    /** True when the user wants the safe, single-connection download path. */
+    val forceSequentialDownloads: Flow<Boolean> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.FORCE_SEQUENTIAL_DOWNLOADS] ?: false
+        }
+        .distinctUntilChanged()
+
+    suspend fun setForceSequentialDownloads(enabled: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.FORCE_SEQUENTIAL_DOWNLOADS] = enabled
+        }
+    }
 
     suspend fun setP2pStreamsEnabled(enabled: Boolean) {
         context.preferencesDataStore.edit { preferences ->

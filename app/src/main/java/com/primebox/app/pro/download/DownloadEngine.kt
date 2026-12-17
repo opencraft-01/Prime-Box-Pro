@@ -421,8 +421,13 @@ class DownloadEngine(private val context: Context) {
 
             // Prefer parallel byte-range mode for fresh files and resumable chunk sessions.
             // Existing legacy sequential .part files continue through the proven sequential path.
+            // Kill switch: if the user turned parallel mode off, never probe the source.
+            val parallelAllowed = runCatching {
+                !PreferencesRepository.getInstance(context).forceSequentialDownloads.first()
+            }.getOrDefault(true)
+
             val parallelHandled = try {
-                if (!partFile.exists() || partFile.length() == 0L) {
+                if (parallelAllowed && (!partFile.exists() || partFile.length() == 0L)) {
                     downloadParallelRangesIfSupported(
                         item = item,
                         url = cleanUrl,
@@ -863,6 +868,7 @@ class DownloadEngine(private val context: Context) {
         )
         val controller = com.primebox.app.pro.download.ThroughputController(gate)
 
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         onProgress(alreadyComplete, total, alreadyComplete.toFloat() / total * 100f, "Rocket mode • ${gate.current} connections")
         val completedBytes = AtomicLong(alreadyComplete)
         val transferredBytes = AtomicLong(0L)
@@ -1009,6 +1015,16 @@ class DownloadEngine(private val context: Context) {
             }
             jobs.joinAll()
             controllerJob.cancel()
+            runCatching {
+                val secs = ((android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)) / 1000.0
+                val mbps = (transferredBytes.get() / 1_048_576.0) / secs
+                android.util.Log.i(
+                    "DownloadBench",
+                    "BENCH parallel title=${item.title} bytes=${transferredBytes.get()} " +
+                        "seconds=${"%.1f".format(secs)} MBps=${"%.2f".format(mbps)} " +
+                        "workers=${gate.current} ceiling=$ceiling total=$total"
+                )
+            }
         }
 
         val failure = error.get()
