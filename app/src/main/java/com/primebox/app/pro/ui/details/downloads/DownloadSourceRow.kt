@@ -72,15 +72,23 @@ fun DownloadSourceRow(
         DownloadTokens.parseStreamSize(stream.size, fallbackEstimate)
     }
 
-    val hierarchyTitle = remember(stream.server, stream.subServer, stream.name, stream.sourceName, stream.addonName) {
-        DownloadTokens.formatStreamHierarchyLabel(stream)
+    // Where a stream comes from is an administrator detail: a normal user sees only the
+    // file itself, never the provider or scraper name.
+    val isAdminUser = com.primebox.app.pro.data.AdminGate.isAdmin(
+        androidx.compose.ui.platform.LocalContext.current
+    )
+
+    val hierarchyTitle = remember(stream.server, stream.subServer, stream.name, stream.sourceName, stream.addonName, isAdminUser) {
+        if (isAdminUser) DownloadTokens.formatStreamHierarchyLabel(stream) else ""
     }
 
     val metadataPills = remember(stream, showResolution) {
         DownloadTokens.buildStreamMetadataPills(stream, includeResolution = showResolution)
     }
 
-    val sourceLabel = stream.sourceName?.takeIf { it.isNotBlank() } ?: stream.addonName
+    val sourceLabel = if (isAdminUser) {
+        stream.sourceName?.takeIf { it.isNotBlank() } ?: stream.addonName
+    } else ""
     val accessibilityLabel = DownloadTokens.getStreamAccessibilityDescription(
         stream = stream,
         displaySize = "${parsedSize.formattedNumeral} ${parsedSize.unit}"

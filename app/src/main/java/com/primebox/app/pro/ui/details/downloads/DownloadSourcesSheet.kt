@@ -323,9 +323,11 @@ fun DownloadSourcesSheet(
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val isLiquidGlass = LocalGlassStyle.current == com.primebox.app.pro.data.preferences.GlassStyle.LIQUID
     val effectiveBlur = uiBlurEnabled && !dlContext.isLowEndHardware()
+    // The download sheet must be readable over any backdrop: a see-through panel let the
+    // poster behind it bleed into the rows, so this surface is fully opaque.
     val sheetContainerColor = if (isLiquidGlass && effectiveBlur) {
-        if (isAmoled) EuthopiarLiquidGlassTokens.GlazeAmoled.copy(alpha = 0.56f)
-        else EuthopiarLiquidGlassTokens.GlazeDark.copy(alpha = 0.48f)
+        if (isAmoled) EuthopiarLiquidGlassTokens.GlazeAmoled.copy(alpha = 1f)
+        else EuthopiarLiquidGlassTokens.GlazeDark.copy(alpha = 1f)
     } else {
         EuthopiarGlassTokens.sheetWindowFill(
             isAmoled = isAmoled,

@@ -30,8 +30,11 @@ jobs:
       - name: Bump the version
         id: ver
         run: |
-          CODE=$(( 2000 + GITHUB_RUN_NUMBER ))
-          NAME="1.0.$(( GITHUB_RUN_NUMBER - 1 ))"
+          # The build number restarted when this repo was created, so the old 2xxx codes
+          # were higher than the new ones and Android refused the update as a downgrade.
+          # Start well above anything shipped before (2049 was the highest).
+          CODE=$(( 3000 + GITHUB_RUN_NUMBER ))
+          NAME="2.0.$(( GITHUB_RUN_NUMBER - 1 ))"
           sed -i -E "s/versionCode = [0-9]+/versionCode = ${CODE}/" app/build.gradle.kts
           sed -i -E "s/versionName = \"[^\"]*\"/versionName = \"${NAME}\"/" app/build.gradle.kts
           echo "code=${CODE}" >> $GITHUB_OUTPUT
