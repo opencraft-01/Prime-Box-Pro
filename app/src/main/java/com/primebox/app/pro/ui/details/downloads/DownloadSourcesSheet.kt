@@ -377,6 +377,8 @@ fun DownloadSourcesSheet(
             EditorialDownloadContent(
                 title = subtitleText,
                 allStreams = availableStreams,
+                playMode = playMode,
+                onPlayStream = onPlayStream,
                 isLoading = streamsUiState.isAnyLoading && availableStreams.isEmpty(),
                 isError = streamsUiState.emptyStateReason == StreamsEmptyStateReason.StreamFetchFailed && availableStreams.isEmpty(),
                 activeDownloadStreamId = activeDownloadStreamId,
@@ -441,6 +443,8 @@ fun DownloadSourcesSheet(
 fun EditorialDownloadContent(
     title: String,
     allStreams: List<StreamItem>,
+    playMode: Boolean = false,
+    onPlayStream: ((StreamItem, String) -> Unit)? = null,
     isLoading: Boolean,
     isError: Boolean,
     activeDownloadStreamId: String?,
