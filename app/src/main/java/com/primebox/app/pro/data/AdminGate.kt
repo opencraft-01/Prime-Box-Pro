@@ -39,4 +39,23 @@ object AdminGate {
     }
 
     fun isAdminName(name: String?): Boolean = name?.trim() == ADMIN_NAME
+
+    /**
+     * An install that already has a profile never runs onboarding again, so the name would
+     * never be recorded and the administrator would silently become a normal user after an
+     * update. This fills the name in once, from the profile that already exists.
+     */
+    fun backfillIfEmpty(context: Context) {
+        if (prefs(context).getString(KEY_NAME, null) != null) return
+        runCatching {
+            val manager = com.primebox.app.pro.data.profile.ProfileManager.getInstance(context)
+            kotlinx.coroutines.runBlocking {
+                val loaded = kotlinx.coroutines.withTimeoutOrNull(4000) {
+                    manager.profiles.first { it.isNotEmpty() }
+                } ?: return@runBlocking
+                val primary = loaded.firstOrNull { it.id == "default_user" } ?: loaded.first()
+                record(context, primary.name)
+            }
+        }
+    }
 }

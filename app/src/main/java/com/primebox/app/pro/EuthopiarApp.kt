@@ -79,6 +79,9 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             }
         }
 
+        // Upgrades never re-run onboarding: carry the existing profile name into the admin gate.
+        Thread { runCatching { com.primebox.app.pro.data.AdminGate.backfillIfEmpty(this) } }.start()
+
         // The setup guide is retired for good.
         runCatching { com.primebox.app.pro.ui.walkthrough.WalkthroughCoordinator.instance.complete(this) }
 
