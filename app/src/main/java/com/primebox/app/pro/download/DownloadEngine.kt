@@ -11,6 +11,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
@@ -19,6 +21,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 data class DownloadStorageVolume(
@@ -35,9 +40,18 @@ data class DownloadStorageVolume(
  */
 class DownloadEngine(private val context: Context) {
 
+    // Keep download sockets/dispatcher independent from playback so a large download
+    // cannot consume the player's connection budget.
+    private val downloadDispatcher = Dispatcher().apply {
+        maxRequests = 32
+        maxRequestsPerHost = 16
+    }
     private val client = com.primebox.app.pro.core.network.PlayerPlaybackNetworking.playbackHttpClient.newBuilder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+        .dispatcher(downloadDispatcher)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.MILLISECONDS)
         .addInterceptor { chain ->
             val req = chain.request()
             val b = req.newBuilder()
@@ -405,6 +419,29 @@ class DownloadEngine(private val context: Context) {
             }
             val finalFile = File(dir, "$safeFilename-$safeId.$ext")
 
+            // Prefer parallel byte-range mode for fresh files and resumable chunk sessions.
+            // Existing legacy sequential .part files continue through the proven sequential path.
+            val parallelHandled = try {
+                if (!partFile.exists() || partFile.length() == 0L) {
+                    downloadParallelRangesIfSupported(
+                        item = item,
+                        url = cleanUrl,
+                        dir = dir,
+                        safeId = safeId,
+                        finalFile = finalFile,
+                        onProgress = onProgress,
+                        onCompleted = onCompleted,
+                        onError = onError
+                    )
+                } else false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (parallelError: Exception) {
+                android.util.Log.w("DownloadEngine", "Parallel download unavailable; using sequential fallback", parallelError)
+                false
+            }
+            if (parallelHandled) return@withPermit
+
             var currentUrl = cleanUrl
             var retryCount = 0
             val maxRetries = 4
@@ -697,6 +734,285 @@ class DownloadEngine(private val context: Context) {
         }
     }
 
+    /**
+     * Attempts a validated, resumable parallel range download.
+     *
+     * Returns true when the request was handled (success or a user-visible failure),
+     * and false only when the source is not safe/compatible for parallel ranges.
+     */
+
+    /** Retry-After is either a number of seconds or an HTTP date. */
+    private fun parseRetryAfterMs(value: String?): Long {
+        val raw = value?.trim().orEmpty()
+        if (raw.isEmpty()) return 0L
+        raw.toLongOrNull()?.let { return it * 1000L }
+        return try {
+            val whenMs = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US)
+                .parse(raw)?.time ?: return 0L
+            (whenMs - System.currentTimeMillis()).coerceAtLeast(0L)
+        } catch (_: Exception) { 0L }
+    }
+
+    private suspend fun downloadParallelRangesIfSupported(
+        item: DownloadItem,
+        url: String,
+        dir: File,
+        safeId: String,
+        finalFile: File,
+        onProgress: (Long, Long, Float, String) -> Unit,
+        onCompleted: (String, Long) -> Unit,
+        onError: (String) -> Unit
+    ): Boolean = withContext(Dispatchers.IO) {
+        val probeBuilder = Request.Builder().url(url)
+        applyHeaders(probeBuilder, url, item.headers)
+        probeBuilder.header("Accept-Encoding", "identity")
+            .header("Range", "bytes=0-0")
+
+        val probeInfo = try {
+            client.newCall(probeBuilder.build()).execute().use { probe ->
+                if (probe.code != 206) return@withContext false
+                val range = Regex("""bytes\s+0-0/(\d+)""", RegexOption.IGNORE_CASE)
+                    .find(probe.header("Content-Range").orEmpty()) ?: return@withContext false
+                val probedTotal = range.groupValues[1].toLongOrNull()?.takeIf { it > 0L }
+                    ?: return@withContext false
+                val etag = probe.header("ETag")?.takeIf { it.isNotBlank() && !it.startsWith("W/") }
+                val modified = probe.header("Last-Modified")?.takeIf { it.isNotBlank() }
+                // A stable validator is required so chunks from different object versions
+                // can never be assembled into one corrupt media file.
+                if (etag == null && modified == null) return@withContext false
+                val body = probe.body ?: return@withContext false
+                if (body.byteStream().read() < 0) return@withContext false
+                Triple(probedTotal, if (etag != null) "ETag" else "Last-Modified", etag ?: modified!!)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return@withContext false
+        }
+        val total = probeInfo.first
+        val validatorName = probeInfo.second
+        val validatorValue = probeInfo.third
+
+        if (total < 2L * 1024L * 1024L) return@withContext false
+        val available = try { android.os.StatFs(dir.path).availableBytes } catch (_: Exception) { 0L }
+        if (available > 0L && available < total + (8L * 1024L * 1024L)) {
+            onError("Not enough storage space for this download")
+            return@withContext true
+        }
+
+        val sessionKey = try {
+            MessageDigest.getInstance("SHA-256")
+                .digest(url.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) { url.hashCode().toString() }
+        val chunkDir = File(dir, "$safeId.range-download")
+        val manifest = File(chunkDir, "manifest.properties")
+        if (!chunkDir.exists() && !chunkDir.mkdirs()) {
+            return@withContext false
+        }
+
+        val expectedManifest = "url=$sessionKey\ntotal=$total\nvalidator=$validatorName\nvalue=$validatorValue\n"
+        if (manifest.exists() && manifest.readText() != expectedManifest) {
+            chunkDir.listFiles()?.forEach { it.delete() }
+        }
+        if (!manifest.exists() || manifest.readText() != expectedManifest) {
+            val tmpManifest = File(chunkDir, "manifest.tmp")
+            tmpManifest.writeText(expectedManifest)
+            if (manifest.exists()) manifest.delete()
+            if (!tmpManifest.renameTo(manifest)) {
+                tmpManifest.delete()
+                return@withContext false
+            }
+        }
+
+        val chunkSize = 8L * 1024L * 1024L
+        val chunkCountLong = ((total - 1L) / chunkSize) + 1L
+        if (chunkCountLong > Int.MAX_VALUE) {
+            onError("File is too large for parallel download")
+            return@withContext true
+        }
+        val chunkCount = chunkCountLong.toInt()
+        val chunkFiles = ArrayList<File>(chunkCount)
+        val expectedSizes = LongArray(chunkCount)
+        var alreadyComplete = 0L
+        for (index in 0 until chunkCount) {
+            val start = index * chunkSize
+            val end = minOf(total - 1L, start + chunkSize - 1L)
+            val expectedSize = end - start + 1L
+            expectedSizes[index] = expectedSize
+            val chunk = File(chunkDir, "chunk-$index.bin")
+            val temp = File(chunkDir, "chunk-$index.tmp")
+            if (temp.exists()) temp.delete()
+            if (chunk.exists() && chunk.length() == expectedSize) {
+                alreadyComplete += expectedSize
+            } else {
+                if (chunk.exists()) chunk.delete()
+            }
+            chunkFiles.add(chunk)
+        }
+
+        val workers = when {
+            total >= 1024L * 1024L * 1024L -> 16
+            total >= 256L * 1024L * 1024L -> 8
+            else -> 4
+        }.coerceAtMost(chunkCount).coerceAtLeast(1)
+
+        onProgress(alreadyComplete, total, alreadyComplete.toFloat() / total * 100f, "Rocket mode • $workers connections")
+        val completedBytes = AtomicLong(alreadyComplete)
+        val transferredBytes = AtomicLong(0L)
+        val error = AtomicReference<String?>(null)
+        val progressLock = Any()
+        var lastUpdate = android.os.SystemClock.elapsedRealtime()
+        var lastBytes = 0L
+
+        coroutineScope {
+            val channel = kotlinx.coroutines.channels.Channel<Int>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            for (i in 0 until chunkCount) {
+                if (!chunkFiles[i].exists() || chunkFiles[i].length() != expectedSizes[i]) channel.send(i)
+            }
+            channel.close()
+
+            val jobs = List(workers) {
+                launch(Dispatchers.IO) {
+                    for (index in channel) {
+                        if (!isActive || error.get() != null) break
+                        val start = index * chunkSize
+                        val end = start + expectedSizes[index] - 1L
+                        val chunkFile = chunkFiles[index]
+                        val tempFile = File(chunkDir, "chunk-$index.tmp")
+                        var success = false
+                        var lastFailure: Exception? = null
+
+                        for (attempt in 1..3) {
+                            if (!isActive || error.get() != null) break
+                            try {
+                                val requestBuilder = Request.Builder().url(url)
+                                applyHeaders(requestBuilder, url, item.headers)
+                                requestBuilder.header("Accept-Encoding", "identity")
+                                    .header("Range", "bytes=$start-$end")
+                                    .header("If-Range", validatorValue)
+                                client.newCall(requestBuilder.build()).execute().use { response ->
+                                    if (response.code == 429 || response.code == 503) {
+                                        // Respect the server's own back-off instruction.
+                                        val waitMs = parseRetryAfterMs(response.header("Retry-After"))
+                                        if (waitMs > 0L) kotlinx.coroutines.delay(waitMs.coerceAtMost(30_000L))
+                                        throw IOException("Rate limited by source (HTTP ${response.code})")
+                                    }
+                                    if (response.code != 206) throw IOException("Range request returned HTTP ${response.code}")
+                                    val actualRange = response.header("Content-Range").orEmpty()
+                                    val expectedRange = "bytes $start-$end/$total"
+                                    if (!actualRange.equals(expectedRange, ignoreCase = true)) {
+                                        throw IOException("Server returned an invalid byte range")
+                                    }
+                                    val actualValidator = response.header(validatorName)
+                                    if (actualValidator != null && actualValidator != validatorValue) {
+                                        throw IOException("Source file changed during download")
+                                    }
+                                    val body = response.body ?: throw IOException("Empty range response")
+                                    tempFile.outputStream().buffered(256 * 1024).use { output ->
+                                        body.byteStream().use { input ->
+                                            val buffer = ByteArray(256 * 1024)
+                                            var read: Int
+                                            var chunkBytes = 0L
+                                            while (input.read(buffer).also { read = it } != -1) {
+                                                ensureActive()
+                                                output.write(buffer, 0, read)
+                                                chunkBytes += read
+                                                transferredBytes.addAndGet(read.toLong())
+                                                val now = android.os.SystemClock.elapsedRealtime()
+                                                synchronized(progressLock) {
+                                                    val elapsed = now - lastUpdate
+                                                    if (elapsed >= 400L) {
+                                                        val currentTransfer = transferredBytes.get()
+                                                        val speed = if (elapsed > 0L) ((currentTransfer - lastBytes) * 1000L / elapsed) else 0L
+                                                        val downloaded = completedBytes.get() + chunkBytes
+                                                        onProgress(downloaded.coerceAtMost(total), total,
+                                                            downloaded.toFloat() / total * 100f,
+                                                            formatSpeed(speed))
+                                                        lastUpdate = now
+                                                        lastBytes = currentTransfer
+                                                    }
+                                                }
+                                            }
+                                            if (chunkBytes != expectedSizes[index]) {
+                                                throw IOException("Incomplete range: expected ${expectedSizes[index]} bytes, received $chunkBytes")
+                                            }
+                                        }
+                                    }
+                                }
+                                if (chunkFile.exists()) chunkFile.delete()
+                                if (!tempFile.renameTo(chunkFile)) throw IOException("Unable to commit downloaded chunk")
+                                completedBytes.addAndGet(expectedSizes[index])
+                                success = true
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (e: Exception) {
+                                lastFailure = e
+                                tempFile.delete()
+                                if (e.message?.contains("changed during download", true) == true ||
+                                    e.message?.contains("invalid byte range", true) == true) {
+                                    error.compareAndSet(null, e.message)
+                                    break
+                                }
+                                if (attempt < 3) delay(350L * attempt)
+                            }
+                        }
+                        if (!success && error.get() == null) {
+                            error.compareAndSet(null, "Download interrupted: ${lastFailure?.localizedMessage ?: "range request failed"}")
+                        }
+                        val downloaded = completedBytes.get()
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        synchronized(progressLock) {
+                            val elapsed = now - lastUpdate
+                            if (elapsed >= 250L || downloaded >= total) {
+                                val currentTransfer = transferredBytes.get()
+                                val speed = if (elapsed > 0L) ((currentTransfer - lastBytes) * 1000L / elapsed) else 0L
+                                onProgress(downloaded.coerceAtMost(total), total,
+                                    downloaded.toFloat() / total * 100f, formatSpeed(speed))
+                                lastUpdate = now
+                                lastBytes = currentTransfer
+                            }
+                        }
+                    }
+                }
+            }
+            jobs.joinAll()
+        }
+
+        val failure = error.get()
+        if (failure != null) {
+            onError(failure)
+            return@withContext true
+        }
+        if (completedBytes.get() != total || chunkFiles.any { !it.exists() }) {
+            onError("Download interrupted: one or more chunks are incomplete")
+            return@withContext true
+        }
+
+        val merged = File(dir, "$safeId.parallel.tmp")
+        try {
+            merged.outputStream().buffered(1024 * 1024).use { output ->
+                chunkFiles.forEach { chunk ->
+                    chunk.inputStream().buffered(256 * 1024).use { input ->
+                        input.copyTo(output, 256 * 1024)
+                    }
+                }
+            }
+            if (merged.length() != total) throw IOException("Final file size verification failed")
+            if (finalFile.exists() && !finalFile.delete()) throw IOException("Unable to replace existing output file")
+            if (!merged.renameTo(finalFile)) throw IOException("Unable to finalize downloaded file")
+        } catch (e: Exception) {
+            merged.delete()
+            onError("Unable to assemble downloaded file: ${e.localizedMessage ?: "storage error"}")
+            return@withContext true
+        }
+
+        chunkDir.deleteRecursively()
+        onProgress(total, total, 100f, "Completed")
+        onCompleted(finalFile.absolutePath, total)
+        true
+    }
+
     private suspend fun isHlsStream(cleanUrl: String, headers: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
         val lower = cleanUrl.lowercase()
         if (lower.contains(".m3u8") ||
@@ -954,7 +1270,10 @@ class DownloadEngine(private val context: Context) {
         var lastProgressMs = System.currentTimeMillis()
         val errorSignal = java.util.concurrent.atomic.AtomicReference<String?>(null)
 
-        val semaphore = kotlinx.coroutines.sync.Semaphore(5)
+        // Larger VOD playlists can use more parallel segment requests; small playlists
+        // stay conservative to avoid overwhelming the origin.
+        val hlsWorkers = minOf(12, maxOf(3, segmentEntries.size / 8)).coerceAtMost(segmentEntries.size.coerceAtLeast(1))
+        val semaphore = kotlinx.coroutines.sync.Semaphore(hlsWorkers)
 
         coroutineScope {
             val jobs = segmentEntries.mapIndexed { idx, (rawSegUrl, localSegName) ->
