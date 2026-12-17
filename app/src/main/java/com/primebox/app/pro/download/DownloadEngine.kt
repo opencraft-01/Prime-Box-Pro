@@ -851,13 +851,19 @@ class DownloadEngine(private val context: Context) {
             chunkFiles.add(chunk)
         }
 
-        val workers = when {
+        // Phase 3: start conservative and let measured throughput decide how far to climb.
+        val ceiling = when {
             total >= 1024L * 1024L * 1024L -> 16
             total >= 256L * 1024L * 1024L -> 8
             else -> 4
         }.coerceAtMost(chunkCount).coerceAtLeast(1)
+        val gate = com.primebox.app.pro.download.AdaptiveConcurrency(
+            initial = minOf(2, ceiling),
+            ceiling = ceiling
+        )
+        val controller = com.primebox.app.pro.download.ThroughputController(gate)
 
-        onProgress(alreadyComplete, total, alreadyComplete.toFloat() / total * 100f, "Rocket mode • $workers connections")
+        onProgress(alreadyComplete, total, alreadyComplete.toFloat() / total * 100f, "Rocket mode • ${gate.current} connections")
         val completedBytes = AtomicLong(alreadyComplete)
         val transferredBytes = AtomicLong(0L)
         val error = AtomicReference<String?>(null)
@@ -872,10 +878,12 @@ class DownloadEngine(private val context: Context) {
             }
             channel.close()
 
-            val jobs = List(workers) {
+            val jobs = List(ceiling) {
                 launch(Dispatchers.IO) {
                     for (index in channel) {
                         if (!isActive || error.get() != null) break
+                        gate.acquire()
+                        try {
                         val start = index * chunkSize
                         val end = start + expectedSizes[index] - 1L
                         val chunkFile = chunkFiles[index]
@@ -891,10 +899,14 @@ class DownloadEngine(private val context: Context) {
                                 requestBuilder.header("Accept-Encoding", "identity")
                                     .header("Range", "bytes=$start-$end")
                                     .header("If-Range", validatorValue)
-                                client.newCall(requestBuilder.build()).execute().use { response ->
+                                com.primebox.app.pro.download.HostCooldown.awaitIfCooling(url)
+                                val response = com.primebox.app.pro.download.DownloadConnectionBudget
+                                    .withConnection { client.newCall(requestBuilder.build()).execute() }
+                                response.use { response ->
                                     if (response.code == 429 || response.code == 503) {
                                         // Respect the server's own back-off instruction.
                                         val waitMs = parseRetryAfterMs(response.header("Retry-After"))
+                                        com.primebox.app.pro.download.HostCooldown.apply(url, waitMs)
                                         if (waitMs > 0L) kotlinx.coroutines.delay(waitMs.coerceAtMost(30_000L))
                                         throw IOException("Rate limited by source (HTTP ${response.code})")
                                     }
@@ -973,10 +985,30 @@ class DownloadEngine(private val context: Context) {
                                 lastBytes = currentTransfer
                             }
                         }
+                        } finally {
+                            gate.release()
+                        }
                     }
                 }
             }
+            val controllerJob = launch(Dispatchers.IO) {
+                var prevBytes = transferredBytes.get()
+                var prevAt = android.os.SystemClock.elapsedRealtime()
+                while (isActive && error.get() == null) {
+                    delay(2_000L)
+                    val nowAt = android.os.SystemClock.elapsedRealtime()
+                    val nowBytes = transferredBytes.get()
+                    val elapsed = (nowAt - prevAt).coerceAtLeast(1L)
+                    val rate = ((nowBytes - prevBytes) * 1000.0) / elapsed
+                    prevBytes = nowBytes
+                    prevAt = nowAt
+                    val status = controller.onSample(rate, 0)
+                    val done = completedBytes.get()
+                    onProgress(done.coerceAtMost(total), total, done.toFloat() / total * 100f, status)
+                }
+            }
             jobs.joinAll()
+            controllerJob.cancel()
         }
 
         val failure = error.get()
