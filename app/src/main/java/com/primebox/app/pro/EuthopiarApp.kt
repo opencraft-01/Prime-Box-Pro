@@ -36,105 +36,83 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        val prefs = getSharedPreferences("euthopiar_session", Context.MODE_PRIVATE)
-        val lastIndex = prefs.getInt("launch_session_index", 0)
-        val nextIndex = lastIndex + 1
-        prefs.edit().putInt("launch_session_index", nextIndex).apply()
-        AppSessionManager.initialize(nextIndex)
+        com.primebox.app.pro.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
+        // Lightweight non-blocking reference wiring on main thread
+        com.primebox.app.pro.core.util.TmdbBridge.initDiskCache(cacheDir)
+        com.primebox.app.pro.core.util.TmdbBridge.configureStaticCatalog(com.primebox.app.pro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
+        com.primebox.app.pro.core.js.JsPluginStorage.getInstance(this)
+        com.primebox.app.pro.core.addons.AddonRepository.getInstance(this)
+        com.primebox.app.pro.core.p2p.P2pStreamingEngine.initialize(this)
+        com.primebox.app.pro.core.browser.HeadlessWebResolver.getInstance(this)
 
-        // CloudStream extensions: reload what is already installed, then refresh the
-        // repository in the background. Nothing here touches a screen.
+        // CloudStream extensions: reload what is installed, then refresh in the background.
         runCatching {
-            // extensions stay off until the switch is turned on in settings
-            if (!com.lagradost.api.CloudStreamSettings.isEnabled(this)) return@runCatching
             com.lagradost.api.CloudStreamStartup.setRepo(
                 this,
                 com.lagradost.api.CloudStreamStartup.savedRepo(this) ?: DEFAULT_CS_REPO
             )
             com.lagradost.api.CloudStreamStartup.warmUp(this)
-            runCatching {
-                com.primebox.app.pro.data.CloudStreamCatalog.registerLoaded(
-                    com.primebox.app.pro.core.registry.PluginRegistry
-                )
-            }
-            Thread {
-                runCatching { com.lagradost.api.CloudStreamStartup.refresh(this) }
-            }.start()
+            Thread { runCatching { com.lagradost.api.CloudStreamStartup.refresh(this) } }.start()
         }
 
-        // Community providers install themselves on first open, once. This runs the same
-        // steps as Settings -> Plugins & Scrapers -> "Sync official repositories": the
-        // official repository is registered, then every configured repository is installed.
+        // Community providers install themselves once, exactly like the settings sync does.
         runCatching {
-            val prefs = getSharedPreferences("cs_engine", Context.MODE_PRIVATE)
-            if (!prefs.getBoolean("community_preinstalled", false)) {
+            val csPrefs = getSharedPreferences("cs_engine", Context.MODE_PRIVATE)
+            if (!csPrefs.getBoolean("community_preinstalled", false)) {
                 Thread {
                     runCatching {
                         val service = com.primebox.app.pro.app.plugin.PluginRepositoryService(this)
-                        val prefsRepo =
-                            com.primebox.app.pro.data.preferences.PreferencesRepository.getInstance(this)
-
+                        val prefsRepo = com.primebox.app.pro.data.preferences.PreferencesRepository.getInstance(this)
                         val official = com.primebox.app.pro.app.plugin.PluginRepositoryService.OFFICIAL_REPO_URL
-                        val existing = kotlinx.coroutines.runBlocking {
-                            prefsRepo.repositoryUrls.first()
-                        }.filter { it.isNotBlank() }
+                        val existing = kotlinx.coroutines.runBlocking { prefsRepo.repositoryUrls.first() }.filter { it.isNotBlank() }
                         if (existing.none { com.primebox.app.pro.core.js.isOfficialEuthopiarRepo(it) }) {
-                            // suspend: the same call the settings button makes, from a coroutine
                             kotlinx.coroutines.runBlocking { prefsRepo.addRepositoryUrl(official) }
                         }
-
-                        val urls = (listOf(official) + existing).distinct()
                         var installed = 0
-                        for (url in urls) {
-                            runCatching {
-                                installed += kotlinx.coroutines.runBlocking { service.installAllFromRepo(url) }
-                            }
+                        for (url in (listOf(official) + existing).distinct()) {
+                            runCatching { installed += kotlinx.coroutines.runBlocking { service.installAllFromRepo(url) } }
                         }
-                        // Only mark it done when something really landed: a first run with no
-                        // network must try again next launch instead of silently staying empty.
-                        val alreadyHave = runCatching {
-                            kotlinx.coroutines.runBlocking {
-                                service.installedPluginsFlow.value.isNotEmpty()
-                            }
-                        }.getOrDefault(false)
-                        if (installed > 0 || alreadyHave) {
-                            prefs.edit().putBoolean("community_preinstalled", true).apply()
-                        }
+                        val have = runCatching { kotlinx.coroutines.runBlocking { service.installedPluginsFlow.value.isNotEmpty() } }.getOrDefault(false)
+                        if (installed > 0 || have) csPrefs.edit().putBoolean("community_preinstalled", true).apply()
                     }
                 }.start()
             }
         }
 
-        // The setup guide is retired for good: mark it finished so it can never come back,
-        // even if its overlay is ever wired in again.
-        runCatching {
-            com.primebox.app.pro.ui.walkthrough.WalkthroughCoordinator.instance.complete(this)
-        }
-
-        // Initialize 50MB HTTP disk cache and connection pool immediately
-        DohDns.initHttpCache(cacheDir)
-        com.primebox.app.pro.core.util.TmdbBridge.initDiskCache(cacheDir)
-        com.primebox.app.pro.core.util.TmdbBridge.configureStaticCatalog(com.primebox.app.pro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
-
-        // Immediately warm DNS in parallel for all critical media, poster CDN, and metadata hosts
-        // BEFORE any UI, catalog, or Coil image requests fire!
-        DohDns.DEFAULT.prefetch(
-            "euthopiar-vault.sehgalvansh716.workers.dev",
-            "thearcreactorguy.github.io",
-            "image.tmdb.org",
-            "api.themoviedb.org",
-            "graphql.anilist.co"
-        )
-
-        // Synchronously initialize JsPluginStorage, AddonRepository, and P2P engine instances
-        com.primebox.app.pro.core.js.JsPluginStorage.getInstance(this)
-        com.primebox.app.pro.core.addons.AddonRepository.getInstance(this)
-        com.primebox.app.pro.core.p2p.P2pStreamingEngine.initialize(this)
-        com.primebox.app.pro.core.p2p.P2pSettingsRepository.initialize(this)
-        com.primebox.app.pro.core.browser.HeadlessWebResolver.getInstance(this)
-        com.primebox.app.pro.data.tv.TvCompanionManager.getInstance(this)
+        // The setup guide is retired for good.
+        runCatching { com.primebox.app.pro.ui.walkthrough.WalkthroughCoordinator.instance.complete(this) }
 
         val appScope = CoroutineScope(Dispatchers.IO)
+
+        // Offload blocking SharedPreferences, 50MB OkHttp disk cache creation, DNS prefetch,
+        // and companion network callback registration off the cold-start UI thread
+        appScope.launch {
+            try {
+                val prefs = getSharedPreferences("euthopiar_session", Context.MODE_PRIVATE)
+                val nextIndex = prefs.getInt("launch_session_index", 0) + 1
+                prefs.edit().putInt("launch_session_index", nextIndex).apply()
+                AppSessionManager.initialize(nextIndex)
+            } catch (_: Exception) {}
+
+            try {
+                DohDns.initHttpCache(cacheDir)
+                DohDns.DEFAULT.prefetch(
+                    "euthopiar-vault.sehgalvansh716.workers.dev",
+                    "thearcreactorguy.github.io",
+                    "image.tmdb.org",
+                    "api.themoviedb.org",
+                    "graphql.anilist.co"
+                )
+            } catch (_: Exception) {}
+
+            try {
+                com.primebox.app.pro.core.p2p.P2pSettingsRepository.initialize(this@EuthopiarApp)
+            } catch (_: Exception) {}
+
+            try {
+                com.primebox.app.pro.data.tv.TvCompanionManager.getInstance(this@EuthopiarApp)
+            } catch (_: Exception) {}
+        }
 
         // Critical startup path: initialize plugins & restore active provider immediately
         appScope.launch {
@@ -222,6 +200,14 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                         }
                     }.collect { }
                 }
+            } catch (_: Exception) {}
+        }
+
+        // Deferred pre-warm for Discover Sakura/Winter botanical atlas after startup completes
+        CoroutineScope(Dispatchers.Default).launch {
+            delay(2_500L)
+            try {
+                com.primebox.app.pro.ui.recommender.SeasonalBotanicalAtlas.preloadAsync()
             } catch (_: Exception) {}
         }
 

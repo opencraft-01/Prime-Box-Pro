@@ -158,7 +158,7 @@ fun AboutSettingsPage(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "PrimeBox Pro",
+                        text = "Euthopiar",
                         style = AppTypography.titleLarge.copy(
                             fontWeight = FontWeight.Medium,
                             color = EuthopiarColors.TextWhite96
@@ -199,7 +199,7 @@ fun AboutSettingsPage(
 
         OpenSettingsRow(
             title = "Support Euthopiar",
-            subtitle = "Buy me a coffee and help keep the application free",
+            subtitle = "Support via Buy Me a Coffee or Razorpay and help keep the application free",
             onClick = { showSupportSheet = true },
             trailingContent = {
                 Icon(
@@ -213,7 +213,7 @@ fun AboutSettingsPage(
 
         if (onNavigateToSupporters != null) {
             OpenSettingsRow(
-                title = "BMAC Supporters Wall",
+                title = "Supporters Wall",
                 subtitle = "Members and donators supporting Euthopiar",
                 onClick = onNavigateToSupporters,
                 trailingContent = {

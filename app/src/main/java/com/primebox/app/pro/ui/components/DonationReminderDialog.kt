@@ -1,11 +1,5 @@
 package com.primebox.app.pro.ui.components
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -34,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,8 +48,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.primebox.app.pro.R
-import com.primebox.app.pro.data.common.DonationConfig
 import com.primebox.app.pro.data.preferences.GlassStyle
+import com.primebox.app.pro.data.sync.supabase.SupabaseSyncManager
+import com.primebox.app.pro.ui.gifts.SupportProviderChooserDialog
 import com.primebox.app.pro.ui.icons.LucideIcons
 import com.primebox.app.pro.ui.theme.Accent
 import com.primebox.app.pro.ui.theme.AppGlassTypography
@@ -161,23 +157,12 @@ fun DonationReminderDialog(
 
     val maxDialogHeight = windowDims.dialogMaxHeight()
 
+    val syncManager = remember(context) { SupabaseSyncManager.getInstance(context) }
+    val session by syncManager.sessionFlow.collectAsState()
+    var showSupportChooser by remember { mutableStateOf(false) }
+
     val openDonationLink = {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DonationConfig.BUY_ME_A_COFFEE_URL)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            try {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText("Buy Me a Coffee Link", DonationConfig.BUY_ME_A_COFFEE_URL)
-                clipboard.setPrimaryClip(clip)
-                Toast.makeText(context, "No browser found. Link copied to clipboard", Toast.LENGTH_LONG).show()
-            } catch (_: Exception) {
-                Toast.makeText(context, "Unable to open link", Toast.LENGTH_SHORT).show()
-            }
-        }
-        dismissWithAnim()
+        showSupportChooser = true
     }
 
     Box(
@@ -241,7 +226,7 @@ fun DonationReminderDialog(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Enjoying PrimeBox Pro?",
+                        text = "Enjoying Euthopiar?",
                         style = AppGlassTypography.sheetTitle,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
@@ -251,7 +236,7 @@ fun DonationReminderDialog(
                     Spacer(modifier = Modifier.height(Dimens.spacing4))
 
                     Text(
-                        text = "Your support keeps PrimeBox Pro free & open source.",
+                        text = "Your support keeps Euthopiar free & open source.",
                         style = AppGlassTypography.sheetSubtitle,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
@@ -291,7 +276,7 @@ fun DonationReminderDialog(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.qr_donation),
-                            contentDescription = "Buy Me a Coffee QR Code",
+                            contentDescription = "Support Euthopiar QR Code",
                             modifier = Modifier.size(144.dp)
                         )
                     }
@@ -368,5 +353,13 @@ fun DonationReminderDialog(
                 }
             }
         }
+    }
+
+    if (showSupportChooser) {
+        SupportProviderChooserDialog(
+            userEmail = session?.email,
+            onDismiss = { showSupportChooser = false },
+            onProviderOpened = dismissWithAnim,
+        )
     }
 }

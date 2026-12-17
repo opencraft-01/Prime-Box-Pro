@@ -1,123 +1,118 @@
 package com.primebox.app.pro.ui.settings.models
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.primebox.app.pro.R
 import com.primebox.app.pro.data.profile.UserProfile
 
 enum class SettingsCategory(
-    val title: String,
+    @StringRes val titleRes: Int,
     val icon: ImageVector,
-    val description: String
+    @StringRes val descriptionRes: Int
 ) {
     Account(
-        title = "Account & Profile",
+        titleRes = R.string.settings_cat_account_title,
         icon = androidx.compose.material.icons.Icons.Outlined.AccountCircle,
-        description = "Switch active profile and manage account details"
+        descriptionRes = R.string.settings_cat_account_desc
     ),
     General(
-        title = "General",
+        titleRes = R.string.settings_cat_general_title,
         icon = androidx.compose.material.icons.Icons.Outlined.Settings,
-        description = "Playback controls, subtitles, and appearance"
+        descriptionRes = R.string.settings_cat_general_desc
     ),
     Ecosystem(
-        title = "Ecosystem & Plugins",
+        titleRes = R.string.settings_cat_ecosystem_title,
         icon = androidx.compose.material.icons.Icons.Outlined.Extension,
-        description = "External scrapers, stream addons, and sync integrations"
+        descriptionRes = R.string.settings_cat_ecosystem_desc
     ),
     Advanced(
-        title = "Advanced",
+        titleRes = R.string.settings_cat_advanced_title,
         icon = androidx.compose.material.icons.Icons.Outlined.Storage,
-        description = "Storage management, cache clearance, and backup"
+        descriptionRes = R.string.settings_cat_advanced_desc
     ),
     About(
-        title = "About",
+        titleRes = R.string.settings_section_about,
         icon = androidx.compose.material.icons.Icons.Outlined.Info,
-        description = "Version, licenses, GitHub repository, and attributions"
+        descriptionRes = R.string.settings_cat_about_desc
     )
 }
 
 enum class SettingsPage(
     val route: String,
-    val title: String,
-    val subtitle: String,
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
     val category: SettingsCategory,
     val icon: ImageVector
 ) {
     Playback(
         route = "settings/playback",
-        title = "Playback",
-        subtitle = "Quality, auto-skip, buffer and captions",
+        titleRes = R.string.settings_page_playback_title,
+        subtitleRes = R.string.settings_page_playback_subtitle,
         category = SettingsCategory.General,
         icon = androidx.compose.material.icons.Icons.Outlined.PlayArrow
     ),
     Appearance(
         route = "settings/appearance",
-        title = "Appearance",
-        subtitle = "Card scale, top 10 look, long-press sheets",
+        titleRes = R.string.settings_appearance_title,
+        subtitleRes = R.string.settings_page_appearance_subtitle,
         category = SettingsCategory.General,
         icon = androidx.compose.material.icons.Icons.Outlined.Tune
     ),
     Integrations(
         route = "settings/integrations",
-        title = "Integrations",
-        subtitle = "Trakt, Simkl, Real-Debrid, AllDebrid",
+        titleRes = R.string.settings_page_integrations_title,
+        subtitleRes = R.string.settings_page_integrations_subtitle,
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.Cable
     ),
-    CloudStream(
-        route = "settings/cloudstream",
-        title = "Extensions",
-        subtitle = "CloudStream repository and installed plugins",
-        category = SettingsCategory.Ecosystem,
-        icon = androidx.compose.material.icons.Icons.Outlined.Extension
-    ),
     Plugins(
         route = "settings/plugins",
-        title = "Plugins & Scrapers",
-        subtitle = "Repositories, sources, live tester",
+        titleRes = R.string.settings_page_plugins_title,
+        subtitleRes = R.string.settings_page_plugins_subtitle,
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.Extension
     ),
     TvCompanion(
         route = "settings/tv_companion",
-        title = "PrimeBox Pro TV",
-        subtitle = "Pair TV, playback remote & setup push",
+        titleRes = R.string.settings_page_tv_title,
+        subtitleRes = R.string.settings_page_tv_subtitle,
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.Tv
     ),
     Gifts(
         route = "settings/gifts",
-        title = "Creator Gift Box",
-        subtitle = "Unwrap drops, redeem codes & equip pixel art",
+        titleRes = R.string.settings_page_gifts_title,
+        subtitleRes = R.string.settings_page_gifts_subtitle,
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.CardGiftcard
     ),
     Supporters(
         route = "settings/supporters",
-        title = "Supporters Wall",
-        subtitle = "Members & community supporters",
+        titleRes = R.string.settings_page_supporters_title,
+        subtitleRes = R.string.settings_page_supporters_subtitle,
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.Coffee
     ),
     Storage(
         route = "settings/storage",
-        title = "Storage & cache",
-        subtitle = "Caches, downloads and config backup",
+        titleRes = R.string.settings_storage_cache_title,
+        subtitleRes = R.string.settings_page_storage_subtitle,
         category = SettingsCategory.Advanced,
         icon = androidx.compose.material.icons.Icons.Outlined.Storage
     ),
     Updates(
         route = "settings/updates",
-        title = "Application Updates",
-        subtitle = "Check for updates, changelog and release channel",
+        titleRes = R.string.settings_page_updates_title,
+        subtitleRes = R.string.settings_page_updates_subtitle,
         category = SettingsCategory.About,
         icon = androidx.compose.material.icons.Icons.Outlined.SystemUpdateAlt
     ),
     About(
         route = "settings/about",
-        title = "About PrimeBox Pro",
-        subtitle = "Build info, licenses and project links",
+        titleRes = R.string.settings_page_about_title,
+        subtitleRes = R.string.settings_page_about_subtitle,
         category = SettingsCategory.About,
         icon = androidx.compose.material.icons.Icons.Outlined.Info
     );
@@ -145,7 +140,7 @@ data class SettingsSearchEntry(
     val keywords: List<String>,
     val icon: ImageVector
 ) {
-    val searchableText: String = (listOf(title, description, category.title, page.title) + keywords)
+    val searchableText: String = (listOf(title, description, category.name, page.name) + keywords)
         .joinToString(" ")
         .lowercase()
 }

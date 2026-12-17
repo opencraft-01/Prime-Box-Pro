@@ -315,7 +315,7 @@
 <string name="settings_page_storage_subtitle">Caches, downloads and config backup</string>
 <string name="settings_page_updates_title">Application Updates</string>
 <string name="settings_page_updates_subtitle">Check for updates, changelog and release channel</string>
-<string name="settings_page_about_title">About Euthopiar</string>
+<string name="settings_page_about_title">About PrimeBox Pro</string>
 <string name="settings_page_about_subtitle">Build info, licenses and project links</string>
 <string name="settings_gifts_waiting_one">1 gift waiting to unwrap</string>
 <string name="settings_gifts_waiting_many">%1$d gifts waiting to unwrap</string>
