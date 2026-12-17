@@ -256,6 +256,8 @@ fun OnboardingScreen(
     fun finishOnboarding() {
         if (isSubmitting) return
         isSubmitting = true
+        // Who is this? Exactly one name is the administrator; anything else is a normal user.
+        com.primebox.app.pro.data.AdminGate.record(context, profileName)
         coroutineScope.launch {
             profileManager.setInitialPrimaryProfile(
                 name = profileName.trim().ifEmpty { "Cinephile" },
@@ -531,6 +533,7 @@ private fun OnboardingPage1Welcome(
     isSigningIn: Boolean = false,
     signInError: String? = null,
     onGoogleSignIn: () -> Unit = {},
+    showGoogleSignIn: Boolean = false,
     onGetStarted: () -> Unit,
 ) {
     val windowDims = rememberWindowDimensions()
@@ -598,11 +601,13 @@ private fun OnboardingPage1Welcome(
 
                     Spacer(modifier = Modifier.height(if (windowDims.isCompactHeight) Dimens.spacing16 else Dimens.spacing24))
 
-                    OnboardingGoogleSignInButton(
-                        isLoading = isSigningIn,
-                        onClick = onGoogleSignIn,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (showGoogleSignIn) {
+                        OnboardingGoogleSignInButton(
+                            isLoading = isSigningIn,
+                            onClick = onGoogleSignIn,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     if (!signInError.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(Dimens.spacing8))
@@ -672,11 +677,13 @@ private fun OnboardingPage1Welcome(
 
                 Spacer(modifier = Modifier.height(Dimens.spacing24))
 
-                OnboardingGoogleSignInButton(
-                    isLoading = isSigningIn,
-                    onClick = onGoogleSignIn,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (showGoogleSignIn) {
+                    OnboardingGoogleSignInButton(
+                        isLoading = isSigningIn,
+                        onClick = onGoogleSignIn,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 if (!signInError.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(Dimens.spacing8))

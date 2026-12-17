@@ -93,6 +93,7 @@ fun SettingsRootScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isAdminUser = com.primebox.app.pro.data.AdminGate.isAdmin(context)
     val profileManager = remember { ProfileManager.getInstance(context) }
     val activeProfile by profileManager.activeProfile.collectAsState()
     val tvManager = remember { com.primebox.app.pro.data.tv.TvCompanionManager.getInstance(context) }
@@ -435,21 +436,6 @@ fun SettingsRootScreen(
                     }
                 }
 
-                // 3b. Google Cloud Sync Card
-                item(key = "google_cloud_sync_card") {
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = Dimens.spacing20)
-                            .padding(bottom = Dimens.spacing24)
-                            .gpuStaggeredEntrance(
-                                key = "google_cloud_sync_card",
-                                index = 1,
-                                revealedKeys = revealedKeys
-                            )
-                    ) {
-                        GoogleCloudAccountCard()
-                    }
-                }
 
                 // 4. Settings Groups
 
@@ -501,6 +487,7 @@ fun SettingsRootScreen(
                     }
 
                     item(key = "row_integrations") {
+                        if (!isAdminUser) return@item
                         Box(
                             modifier = Modifier.gpuStaggeredEntrance(
                                 key = "row_integrations",
@@ -519,6 +506,7 @@ fun SettingsRootScreen(
                     }
 
                     item(key = "row_cloudstream") {
+                        if (!isAdminUser) return@item
                         Box(
                             modifier = Modifier.gpuStaggeredEntrance(
                                 key = "row_cloudstream",
@@ -537,6 +525,7 @@ fun SettingsRootScreen(
                     }
 
                     item(key = "row_plugins") {
+                        if (!isAdminUser) return@item
                         val rowDensity = LocalDensity.current
                         Box(
                             modifier = Modifier
@@ -599,6 +588,7 @@ fun SettingsRootScreen(
                     }
 
                     item(key = "row_supporters") {
+                        if (!isAdminUser) return@item
                         Box(
                             modifier = Modifier.gpuStaggeredEntrance(
                                 key = "row_supporters",
@@ -691,6 +681,7 @@ fun SettingsRootScreen(
                 }
 
                 item(key = "row_about") {
+                    if (!isAdminUser) return@item
                     Box(
                         modifier = Modifier.gpuStaggeredEntrance(
                             key = "row_about",
