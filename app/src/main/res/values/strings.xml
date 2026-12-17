@@ -245,7 +245,7 @@
 <string name="onboarding_summary_quality">Quality</string>
 <string name="onboarding_summary_language">Language</string>
 <string name="onboarding_summary_edit">Edit</string>
-<string name="onboarding_enter_app">Enter Euthopiar</string>
+<string name="onboarding_enter_app">Enter PrimeBox Pro</string>
 <string name="language_picker_title">App language</string>
 <string name="language_picker_subtitle">Choose your preferred display language</string>
 <string name="language_picker_button_desc">Change app language</string>
@@ -306,7 +306,7 @@
 <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
 <string name="settings_page_plugins_title">Plugins &amp; Scrapers</string>
 <string name="settings_page_plugins_subtitle">Repositories, sources, live tester</string>
-<string name="settings_page_tv_title">Euthopiar TV</string>
+<string name="settings_page_tv_title">PrimeBox Pro TV</string>
 <string name="settings_page_tv_subtitle">Pair TV, playback remote &amp; setup push</string>
 <string name="settings_page_gifts_title">Creator Gift Box</string>
 <string name="settings_page_gifts_subtitle">Unwrap drops, redeem codes &amp; equip pixel art</string>
@@ -322,8 +322,8 @@
 <string name="settings_tv_connected">Connected · %1$s</string>
 <string name="settings_tv_reconnecting">Reconnecting to %1$s…</string>
 <string name="settings_tv_paired">Paired · %1$s</string>
-<string name="settings_version_caption">Euthopiar v%1$s (Production)</string>
-<string name="settings_version_caption_fallback">Euthopiar (Production)</string>
+<string name="settings_version_caption">PrimeBox Pro v%1$s (Production)</string>
+<string name="settings_version_caption_fallback">PrimeBox Pro (Production)</string>
 <string name="playback_watch_live">Watch Live</string>
 <string name="playback_watch_again">Watch again</string>
 <string name="playback_resume_episode">Resume S%1$d E%2$d</string>
@@ -355,7 +355,7 @@
 <string name="home_added_to_watchlist">Added to watchlist</string>
 <string name="home_removed_from_watchlist">Removed from watchlist</string>
 <string name="home_fewer_like_this">We\'ll show fewer recommendations like this</string>
-<string name="home_share_text">Watch %1$s on Euthopiar</string>
+<string name="home_share_text">Watch %1$s on PrimeBox Pro</string>
 <string name="home_share_chooser">Share %1$s</string>
 <string name="home_moved_to_status">Moved to %1$s</string>
 <string name="home_added_to_status">Added to %1$s</string>
@@ -512,7 +512,7 @@
 <string name="library_sort_release_date">Release Date</string>
 <string name="details_episode_number">Episode %1$d</string>
 <string name="details_episode_fallback_short">E%1$d</string>
-<string name="details_share_text">Watch %1$s%2$s on Euthopiar</string>
+<string name="details_share_text">Watch %1$s%2$s on PrimeBox Pro</string>
 <string name="details_share_chooser">Share %1$s</string>
 <string name="details_close_to_root_desc">Close to tab root</string>
 <string name="details_trailer_unavailable">Unable to play trailer right now</string>
@@ -689,7 +689,7 @@
 <string name="search_wider_catalog">Search wider catalog</string>
 <string name="details_ai_similar_title">More like %1$s</string>
 <string name="details_ai_similar_subtitle">Curated mood &amp; tone matches with AI</string>
-<string name="support_chooser_title">Support Euthopiar</string>
+<string name="support_chooser_title">Support PrimeBox Pro</string>
 <string name="support_chooser_subtitle">Choose your preferred payment method. Use your signed-in email so perks link automatically.</string>
 <string name="support_provider_bmac_title">Buy Me a Coffee</string>
 <string name="support_provider_bmac_subtitle">Global · Cards, PayPal, Apple Pay &amp; Memberships</string>
