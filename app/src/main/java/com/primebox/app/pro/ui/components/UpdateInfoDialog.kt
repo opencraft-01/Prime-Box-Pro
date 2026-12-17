@@ -680,12 +680,17 @@ fun UpdateInfoDialog(
                         }
 
                         // Primary Action Button: 48dp Solid White Pill
+                        // A normal user never gets a link that leaves the app for GitHub.
+                        val isAdminUser = com.primebox.app.pro.data.AdminGate.isAdmin(
+                            androidx.compose.ui.platform.LocalContext.current
+                        )
                         val primaryText = when {
                             isDownloading -> "Downloading update"
                             isReadyToInstall -> "Install Update"
                             release.apkDownloadUrl != null && isNewerUpdate -> "Download Now"
                             release.apkDownloadUrl != null -> "Download APK"
-                            else -> "Open release page"
+                            isAdminUser -> "Open release page"
+                            else -> "Close"
                         }
 
                         Box(
