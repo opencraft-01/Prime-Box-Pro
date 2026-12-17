@@ -110,12 +110,12 @@ fun PlayerPane(
             Spacer(Modifier.width(10.dp))
             OutlinedButton(onClick = {
                 val p = playerRef.value ?: return@OutlinedButton
-                p.seek(p.currentTime.subtract(javafx.util.Duration.seconds(10)))
+                p.seek(p.currentTime.subtract(javafx.util.Duration.seconds(10.0)))
             }) { Text("-10s") }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = {
                 val p = playerRef.value ?: return@OutlinedButton
-                p.seek(p.currentTime.add(javafx.util.Duration.seconds(10)))
+                p.seek(p.currentTime.add(javafx.util.Duration.seconds(10.0)))
             }) { Text("+10s") }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = {
