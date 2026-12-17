@@ -1380,14 +1380,17 @@ class DownloadEngine(private val context: Context) {
                                 val speedBytesPerSec = if (elapsed > 0) (bytesSince * 1000L) / elapsed else 0L
                                 val speedStr = formatSpeed(speedBytesPerSec)
                                 val currentTotal = downloadedBytesAtomic.get()
-                                val percent = ((done.toFloat() / totalSegments) * 100f).coerceIn(0f, 100f)
-                                val estimatedTotal = if (done > 0) {
-                                    (currentTotal / done) * totalSegments
-                                } else if (item.totalBytes > 0L) {
-                                    item.totalBytes
-                                } else {
-                                    currentTotal
-                                }
+                                // Byte-based progress: unequal segment sizes made the old
+                                // segment count read wrong, so the total is the average
+                                // segment size scaled up, and the percent comes from bytes.
+                                val estimatedTotal = when {
+                                    done > 0 && currentTotal > 0L -> (currentTotal / done) * totalSegments
+                                    item.totalBytes > 0L -> item.totalBytes
+                                    else -> currentTotal
+                                }.coerceAtLeast(currentTotal)
+                                val percent = if (estimatedTotal > 0L) {
+                                    ((currentTotal.toFloat() / estimatedTotal) * 100f).coerceIn(0f, 100f)
+                                } else 0f
 
                                 onProgress(currentTotal, estimatedTotal, percent, speedStr)
                                 lastProgressMs = now
