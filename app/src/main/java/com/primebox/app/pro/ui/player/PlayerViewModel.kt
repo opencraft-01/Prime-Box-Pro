@@ -1695,6 +1695,32 @@ class PlayerViewModel(
         episode: Int? = null,
         year: Int? = null
     ) {
+        // A source picked in the details play sheet wins over the player's own default.
+        val pending = com.primebox.app.pro.ui.player.PreferredPlayback.take()
+        if (pending != null) {
+            val picked = StreamSource(
+                url = pending.url,
+                serverName = "Selected",
+                resolutionLabel = pending.label ?: "Auto",
+                quality = pending.label ?: "Auto",
+                isM3u8 = pending.url.contains(".m3u8", ignoreCase = true),
+                headers = pending.headers
+            )
+            val option = ServerSourceOption(
+                id = "picked_source",
+                serverName = "Selected",
+                label = pending.label ?: "Selected source",
+                streamSource = picked,
+                latencyMs = 0L,
+                healthCategory = ServerHealthCategory.EXCELLENT
+            )
+            _uiState.update {
+                it.copy(availableServers = listOf(option), selectedServer = option)
+            }
+            playStreamSource(picked, emptyList())
+            return
+        }
+
         val isTv = (type == MediaType.TV_SERIES || type == MediaType.ANIME) && type != MediaType.LIVE_TV
         val isSameShowTransition = isTv && !currentMediaId.isNullOrBlank() && currentMediaId == mediaId
         val nextSessionSpeed = if (isSameShowTransition) pre2xSpeed.coerceIn(0.25f, 3.0f) else 1.0f

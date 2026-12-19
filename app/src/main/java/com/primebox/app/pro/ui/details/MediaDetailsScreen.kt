@@ -1467,6 +1467,12 @@ fun MediaDetailsScreen(
                     showPlaySheet = false
                     val url = stream.playableDirectUrl ?: stream.url
                     if (url != null) {
+                        // Hand the picked source to the player; the route only carries ids.
+                        com.primebox.app.pro.ui.player.PreferredPlayback.set(
+                            url = url,
+                            headers = stream.headers,
+                            label = stream.quality
+                        )
                         safeNavigate {
                             onPlayMedia(
                                 successDetail,
