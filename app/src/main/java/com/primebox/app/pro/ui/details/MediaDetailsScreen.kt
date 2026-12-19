@@ -4658,10 +4658,16 @@ private fun DetailsMetaTabContent(
             )
         }
 
-        MetaRow(
-            label = stringResource(R.string.details_meta_source_provider),
-            value = detail.provider ?: stringResource(R.string.details_provider_default)
+        // Provider names are an administrator detail; a normal user only sees the app brand.
+        val showProviderRow = com.primebox.app.pro.data.AdminGate.isAdmin(
+            androidx.compose.ui.platform.LocalContext.current
         )
+        if (showProviderRow) {
+            MetaRow(
+                label = stringResource(R.string.details_meta_source_provider),
+                value = detail.provider ?: stringResource(R.string.details_provider_default)
+            )
+        }
     }
 }
 

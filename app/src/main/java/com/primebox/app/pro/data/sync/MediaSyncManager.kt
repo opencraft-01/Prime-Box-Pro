@@ -246,7 +246,7 @@ class MediaSyncManager private constructor(
             if (body.isNullOrBlank()) return@withContext null
             val parsed = com.primebox.app.pro.core.addons.AddonMetaParser.parseMeta(
                 payload = body,
-                addonName = "Nuvio Catalog"
+                addonName = "PrimeBox Catalog"
             ) ?: return@withContext null
 
             HydratedMediaMeta(
