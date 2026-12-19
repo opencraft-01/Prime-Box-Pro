@@ -85,13 +85,20 @@ jobs:
                  --title "PrimeBox Pro - latest" --notes "Every platform, newest build."
           gh release upload latest app/build/outputs/apk/**/*.apk --repo "${{ github.repository }}" --clobber || true
 
+      - name: Write the release notes
+        run: |
+          {
+            echo "versionCode: ${{ steps.ver.outputs.code }}"
+            echo "built from: PrimeBox-Pro"
+            echo ""
+            if [ -f CHANGELOG.md ]; then cat CHANGELOG.md; fi
+          } > release_notes.md
+
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: pro-v${{ steps.ver.outputs.name }}
           name: PrimeBox Pro v${{ steps.ver.outputs.name }}
-          body: |
-            versionCode: ${{ steps.ver.outputs.code }}
-            built from: PrimeBox-Pro
+          body_path: release_notes.md
           files: ${{ steps.apk.outputs.file }}
           make_latest: false
