@@ -728,7 +728,10 @@ fun MediaDetailsScreen(
                                         episodePlaybackMap = episodePlaybackMap,
                                         downloads = downloads,
                                         onSelectSeason = { showSeasonSheet = true },
-                                        onPlayEpisode = { ep -> handlePlayRequest(detail, ep) },
+                                        onPlayEpisode = { ep ->
+                                            playSheetEpisode = ep
+                                            showPlaySheet = true
+                                        },
                                         onDownloadEpisode = { ep ->
                                             episodeToDownload = ep
                                             showDownloadSheet = true
@@ -1021,7 +1024,10 @@ fun MediaDetailsScreen(
                                             isInPlaylist = isInPlaylist,
                                             downloads = downloads,
                                             hasStreamEngine = hasAnyStreamProviders,
-                                            onPlay = { handlePlayRequest(detail, targetEpisodeForPlay) },
+                                            onPlay = {
+                                                playSheetEpisode = targetEpisodeForPlay
+                                                showPlaySheet = true
+                                            },
                                             onWatchlist = { showWatchlistSheet = true },
                                             onDownload = {
                                                 episodeToDownload = if (isTv) {
@@ -1189,7 +1195,10 @@ fun MediaDetailsScreen(
                                                     staggerIndex = index,
                                                     hazeState = detailsHazeState,
                                                     onRowClick = { expandedEpisodeId = if (isExpanded) null else episode.id },
-                                                    onPlayClick = { handlePlayRequest(detail, episode) },
+                                                    onPlayClick = {
+                                                        playSheetEpisode = episode
+                                                        showPlaySheet = true
+                                                    },
                                                     onDownloadClick = {
                                                         episodeToDownload = episode
                                                         showDownloadSheet = true
