@@ -87,6 +87,11 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
 
         val appScope = CoroutineScope(Dispatchers.IO)
 
+        // FR-1: seed the bundled providers so the list exists on first launch, offline too.
+        appScope.launch {
+            runCatching { com.primebox.app.pro.app.plugin.BundledProviders.ensureInstalled(this@EuthopiarApp) }
+        }
+
         // Offload blocking SharedPreferences, 50MB OkHttp disk cache creation, DNS prefetch,
         // and companion network callback registration off the cold-start UI thread
         appScope.launch {
