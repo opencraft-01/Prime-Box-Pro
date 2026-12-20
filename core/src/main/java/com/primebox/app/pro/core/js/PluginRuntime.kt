@@ -41,8 +41,8 @@ object PluginRuntime {
     private val scraperHealthMap = java.util.concurrent.ConcurrentHashMap<String, ScraperHealthStats>()
     private const val HEALTH_DECAY_WINDOW_MS = 10 * 60 * 1000L
     private const val OFFICIAL_TIMEOUT_MS = 25_000L
-    private const val THIRD_PARTY_TIMEOUT_MS = 20_000L
-    private const val DEGRADED_TIMEOUT_MS = 12_000L
+    private const val THIRD_PARTY_TIMEOUT_MS = 8_000L
+    private const val DEGRADED_TIMEOUT_MS = 6_000L
 
     fun isScraperDegraded(scraperId: String): Boolean {
         val stats = scraperHealthMap[scraperId] ?: return false
@@ -51,8 +51,9 @@ object PluginRuntime {
         return stats.consecutiveTimeouts >= 2 || stats.consecutiveFailures >= 3
     }
 
-    fun recordScraperSuccess(scraperId: String) {
+    fun recordScraperSuccess(scraperId: String, streams: Int = 1, latencyMs: Long = 0L) {
         if (scraperId.isNotBlank()) scraperHealthMap.remove(scraperId)
+        ProviderHealthStore.recordSuccess(scraperId, streams, latencyMs)
     }
 
     fun recordScraperTimeout(scraperId: String) {
@@ -66,6 +67,7 @@ object PluginRuntime {
                 lastFailureAtMs = now
             )
         }
+        ProviderHealthStore.recordFailure(scraperId, timedOut = true, latencyMs = 0L)
     }
 
     fun recordScraperError(scraperId: String) {
@@ -78,6 +80,7 @@ object PluginRuntime {
                 lastFailureAtMs = now
             )
         }
+        ProviderHealthStore.recordFailure(scraperId, timedOut = false, latencyMs = 0L)
     }
 
     fun effectiveTimeoutMs(scraperId: String, isOfficial: Boolean): Long = when {
