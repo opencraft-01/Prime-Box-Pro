@@ -31,7 +31,7 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
     companion object {
         /** The extension repository installed on first open. */
         const val DEFAULT_CS_REPO =
-            "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/builds/repo.json"
+            "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/quick-js/manifest.json"
     }
 
     override fun onCreate() {
