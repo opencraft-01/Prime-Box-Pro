@@ -1316,7 +1316,7 @@ fun PluginsSettingsPage(
                                     Text(
                                         text = "Export logs",
                                         style = AppGlassTypography.sectionLabel.copy(
-                                            color = EuthopiarColors.TextWhite70
+                                            color = EuthopiarColors.TextWhite72
                                         ),
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
