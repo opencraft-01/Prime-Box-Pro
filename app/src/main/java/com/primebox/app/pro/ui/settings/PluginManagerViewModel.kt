@@ -122,6 +122,70 @@ class PluginManagerViewModel(
     val activePluginName: StateFlow<String> = registry.activePlugin.map { it.name }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), registry.activePlugin.value.name)
 
+    /** One row of the Test All sheet. */
+    data class TestAllRow(
+        val id: String,
+        val name: String,
+        val status: String,
+        val message: String,
+        val latencyMs: Long
+    )
+
+    data class TestAllState(
+        val running: Boolean = false,
+        val total: Int = 0,
+        val done: Int = 0,
+        val rows: List<TestAllRow> = emptyList(),
+        val finished: Boolean = false
+    )
+
+    private val _testAllState = MutableStateFlow(TestAllState())
+    val testAllState: StateFlow<TestAllState> = _testAllState.asStateFlow()
+
+    /**
+     * Runs every installed provider's test one after another and collects the outcome, so the
+     * sheet can show which ones are broken and what their log lines say.
+     */
+    fun testAllProviders() {
+        if (_testAllState.value.running) return
+        viewModelScope.launch {
+            val all = _installedPlugins.value
+            _testAllState.value = TestAllState(running = true, total = all.size)
+            val rows = mutableListOf<TestAllRow>()
+            for (manifest in all) {
+                val started = System.currentTimeMillis()
+                val result = kotlinx.coroutines.CompletableDeferred<Pair<Boolean, String>>()
+                testPlugin(manifest) { ok, msg -> result.complete(ok to msg) }
+                val (ok, msg) = runCatching {
+                    kotlinx.coroutines.withTimeoutOrNull(30_000L) { result.await() }
+                }.getOrNull() ?: (false to "No answer")
+                val status = when {
+                    msg.startsWith("Working", true) -> "OK"
+                    msg.startsWith("Reachable", true) -> "EMPTY"
+                    msg.startsWith("Timed out", true) -> "TIMEOUT"
+                    msg.startsWith("Not installed", true) -> "MISSING"
+                    ok -> "OK"
+                    else -> "ERROR"
+                }
+                rows.add(
+                    TestAllRow(
+                        id = manifest.id,
+                        name = manifest.name,
+                        status = status,
+                        message = msg,
+                        latencyMs = System.currentTimeMillis() - started
+                    )
+                )
+                _testAllState.value = _testAllState.value.copy(done = rows.size, rows = rows.toList())
+            }
+            _testAllState.value = _testAllState.value.copy(running = false, finished = true, rows = rows.toList())
+        }
+    }
+
+    fun resetTestAll() {
+        _testAllState.value = TestAllState()
+    }
+
     fun testPlugin(manifest: PluginManifest, onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch {
             _testingPluginIds.value = _testingPluginIds.value + manifest.id

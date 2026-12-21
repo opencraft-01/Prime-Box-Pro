@@ -1345,6 +1345,7 @@ fun PluginsSettingsPage(
                                 val syncContext = androidx.compose.ui.platform.LocalContext.current
                                 val syncScope = androidx.compose.runtime.rememberCoroutineScope()
                                 var syncing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                                var showTestAllSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                                 var lastSync by androidx.compose.runtime.remember {
                                     androidx.compose.runtime.mutableStateOf(
                                         com.primebox.app.pro.app.plugin.ProviderSyncManager.lastSyncAt(syncContext)
@@ -1379,6 +1380,21 @@ fun PluginsSettingsPage(
                                                 color = EuthopiarColors.TextWhite45
                                             )
                                         )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "Test all",
+                                            style = AppGlassTypography.sectionLabel.copy(
+                                                color = EuthopiarColors.TextWhite72
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .pluginsPressable(scaleDown = 0.97f) {
+                                                    viewModel.resetTestAll()
+                                                    showTestAllSheet = true
+                                                    viewModel.testAllProviders()
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
                                         Text(
                                             text = if (syncing) "Checking…" else "Check for updates",
                                             style = AppGlassTypography.sectionLabel.copy(
@@ -1406,6 +1422,7 @@ fun PluginsSettingsPage(
                                                 }
                                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
+                                        }
                                     }
                                     if (syncError != null) {
                                         Text(
@@ -1414,6 +1431,92 @@ fun PluginsSettingsPage(
                                                 color = EuthopiarColors.TextWhite45
                                             )
                                         )
+                                    }
+                                }
+
+                                // Test All sheet: runs every provider and shows the failures
+                                // plus the full log.
+                                if (showTestAllSheet) {
+                                    val testState by viewModel.testAllState.collectAsState()
+                                    androidx.compose.material3.ModalBottomSheet(
+                                        onDismissRequest = { showTestAllSheet = false },
+                                        containerColor = Color(0xFF14141A),
+                                        dragHandle = null
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 18.dp, vertical = 14.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = if (testState.running) {
+                                                        "Testing ${testState.done}/${testState.total}…"
+                                                    } else if (testState.finished) {
+                                                        "Test complete · ${testState.rows.count { it.status == "OK" }}/${testState.rows.size} working"
+                                                    } else {
+                                                        "Test all providers"
+                                                    },
+                                                    style = AppTypography.titleSmall.copy(color = Color.White)
+                                                )
+                                                Text(
+                                                    text = "Close",
+                                                    style = AppTypography.labelMedium.copy(color = Color.White.copy(alpha = 0.7f)),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .pluginsPressable(scaleDown = 0.97f) { showTestAllSheet = false }
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            androidx.compose.foundation.lazy.LazyColumn(
+                                                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)
+                                            ) {
+                                                val problems = testState.rows.filter { it.status != "OK" }
+                                                if (problems.isNotEmpty()) {
+                                                    item {
+                                                        Text(
+                                                            text = "Problems (${problems.size})",
+                                                            style = AppGlassTypography.sectionLabel.copy(color = Color(0xFFFF8A80))
+                                                        )
+                                                    }
+                                                    items(problems, key = { it.id }) { row ->
+                                                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                                            Text(
+                                                                text = "${row.name} · ${row.status} · ${row.latencyMs}ms",
+                                                                style = AppTypography.bodySmall.copy(color = Color.White.copy(alpha = 0.9f))
+                                                            )
+                                                            Text(
+                                                                text = row.message,
+                                                                style = AppTypography.labelSmall.copy(color = Color.White.copy(alpha = 0.55f))
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                item {
+                                                    Spacer(modifier = Modifier.height(10.dp))
+                                                    Text(
+                                                        text = "Full log",
+                                                        style = AppGlassTypography.sectionLabel.copy(color = Color.White.copy(alpha = 0.6f))
+                                                    )
+                                                }
+                                                item {
+                                                    Text(
+                                                        text = com.primebox.app.pro.core.js.ProviderLogBuffer
+                                                            .snapshot().takeLast(120).joinToString("\n")
+                                                            .ifBlank { "No provider activity yet." },
+                                                        style = AppTypography.labelSmall.copy(
+                                                            color = Color.White.copy(alpha = 0.45f),
+                                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
