@@ -151,7 +151,7 @@ class PluginManagerViewModel(
                                     year = 1999,
                                     imdbId = "tt0133093"
                                 ).collect { emission ->
-                                    if (emission is StreamEmission.SourceFound) count++
+                                    if (emission is com.primebox.app.pro.core.model.StreamEmission.SourceFound) count++
                                 }
                                 count
                             } else {
