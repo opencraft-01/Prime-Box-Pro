@@ -1298,15 +1298,45 @@ fun PluginsSettingsPage(
                                 }
                             }
 
-                            // Section: Installed (X)
+                            // Section: Installed (X) with the provider log export
                             item {
                                 Spacer(modifier = Modifier.height(Dimens.spacing2))
-                                Text(
-                                    text = "Installed (${filteredScrapers.size})",
-                                    style = AppGlassTypography.sectionLabel.copy(
-                                        color = EuthopiarColors.TextWhite45
-                                    ).tabularNumbers()
-                                )
+                                val exportContext = androidx.compose.ui.platform.LocalContext.current
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Installed (${filteredScrapers.size})",
+                                        style = AppGlassTypography.sectionLabel.copy(
+                                            color = EuthopiarColors.TextWhite45
+                                        ).tabularNumbers()
+                                    )
+                                    Text(
+                                        text = "Export logs",
+                                        style = AppGlassTypography.sectionLabel.copy(
+                                            color = EuthopiarColors.TextWhite70
+                                        ),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .pluginsPressable(scaleDown = 0.97f) {
+                                                val body = com.primebox.app.pro.core.js.ProviderLogBuffer.asText()
+                                                val text = if (body.isBlank()) "No provider activity yet." else body
+                                                runCatching {
+                                                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(android.content.Intent.EXTRA_SUBJECT, "PrimeBox Pro provider logs")
+                                                        putExtra(android.content.Intent.EXTRA_TEXT, text)
+                                                    }
+                                                    exportContext.startActivity(
+                                                        android.content.Intent.createChooser(intent, "Export provider logs")
+                                                    )
+                                                }
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
 
                             if (installedPlugins.isEmpty()) {
