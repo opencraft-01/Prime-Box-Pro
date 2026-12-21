@@ -29,9 +29,13 @@ import java.util.concurrent.TimeUnit
 class EuthopiarApp : Application(), SingletonImageLoader.Factory {
 
     companion object {
-        /** The extension repository installed on first open. */
+        /**
+         * The community CloudStream extension repository installed on first open.
+         * RepoPipeline reads repo.json -> plugins.json -> .cs3 files, so this must be a
+         * repo.json, not the JS provider manifest.
+         */
         const val DEFAULT_CS_REPO =
-            "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/quick-js/manifest.json"
+            "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/builds/repo.json"
     }
 
     override fun onCreate() {
