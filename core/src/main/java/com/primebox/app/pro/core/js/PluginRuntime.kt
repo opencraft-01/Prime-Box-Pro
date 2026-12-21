@@ -140,6 +140,7 @@ object PluginRuntime {
                 coroutineContext[Job]?.let { job ->
                     if (repoId.isNotBlank()) registerRepoJob(repoId, job)
                 }
+                val startedAt = System.currentTimeMillis()
                 try {
                     withTimeout(timeoutMs) {
                         val results = executePluginInternal(
@@ -167,13 +168,24 @@ object PluginRuntime {
                             seasonSpecificTitle = seasonSpecificTitle,
                             timeoutMs = timeoutMs
                         )
-                        if (results.isNotEmpty()) {
-                            recordScraperSuccess(scraperId)
-                        }
-                        results
+                        val normalized = ProviderResultNormalizer.normalize(results, scraperId)
+                        val latency = System.currentTimeMillis() - startedAt
+                        recordScraperSuccess(scraperId, normalized.size, latency)
+                        ProviderLogBuffer.record(
+                            providerId = scraperId,
+                            status = if (normalized.isEmpty()) ProviderStatus.EMPTY else ProviderStatus.OK,
+                            elapsedMs = latency,
+                            streams = normalized.size
+                        )
+                        normalized
                     }
                 } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
                     recordScraperTimeout(scraperId)
+                    ProviderLogBuffer.record(
+                        providerId = scraperId,
+                        status = ProviderStatus.TIMEOUT,
+                        elapsedMs = System.currentTimeMillis() - startedAt
+                    )
                     android.util.Log.w("PluginRuntime", "Plugin $scraperId timed out after ${timeoutMs}ms")
                     emptyList()
                 }

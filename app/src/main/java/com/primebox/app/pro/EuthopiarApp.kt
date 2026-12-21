@@ -92,6 +92,12 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             runCatching { com.primebox.app.pro.app.plugin.BundledProviders.ensureInstalled(this@EuthopiarApp) }
         }
 
+        // FR-9: pick up remote domain overrides once per launch; a dead domain should not
+        // need an app update.
+        appScope.launch {
+            runCatching { com.primebox.app.pro.core.js.ProviderDomainConfig.refreshIfStale() }
+        }
+
         // Offload blocking SharedPreferences, 50MB OkHttp disk cache creation, DNS prefetch,
         // and companion network callback registration off the cold-start UI thread
         appScope.launch {
