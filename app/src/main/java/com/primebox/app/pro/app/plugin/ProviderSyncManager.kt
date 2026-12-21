@@ -149,6 +149,16 @@ object ProviderSyncManager {
 
                         // installScraper writes to a temp file and renames, so a half-written
                         // provider can never be loaded.
+                        // The bundled copy is stored as "local:<id>" and the repo copy as
+                        // "repo_x:<id>". Keeping both made every provider run twice and log
+                        // twice, so the older duplicate is removed before installing.
+                        val bare = id.substringAfterLast(":")
+                        runCatching {
+                            storage.scrapersFlow.value
+                                .filter { it.id != id && it.id.substringAfterLast(":") == bare }
+                                .forEach { storage.deleteScraper(it.id) }
+                        }
+
                         val ok = runCatching {
                             storage.installScraper(
                                 id = id,
