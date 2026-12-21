@@ -10,7 +10,7 @@ import kotlin.concurrent.Volatile
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.coroutineContext
 
-const val MAX_CONCURRENT_PLUGINS = 10
+const val MAX_CONCURRENT_PLUGINS = 6
 const val PLUGIN_TIMEOUT_MS = 25_000L
 
 val pluginDispatcher: CoroutineDispatcher =

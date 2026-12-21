@@ -40,8 +40,7 @@ fun computeCanonicalRepoId(repoUrl: String): String {
     return "repo_" + digest.take(16).joinToString("") { "%02x".format(it) }
 }
 
-const val OFFICIAL_EUTHOPIAR_REPO_URL =
-    "https://raw.githubusercontent.com/TheARCreactorGUY/Plugins/main/manifest.json"
+const val OFFICIAL_EUTHOPIAR_REPO_URL = ""
 
 fun isOfficialEuthopiarRepo(repoUrl: String): Boolean {
     val norm = repoUrl.trim().lowercase()

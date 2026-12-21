@@ -233,26 +233,17 @@ class PluginManagerViewModel(
                             isHealthy = false
                             message = "Timed out after ${hostBudget} ms"
                             com.primebox.app.pro.core.js.PluginRuntime.recordScraperTimeout(manifest.id)
-                            com.primebox.app.pro.core.js.ProviderLogBuffer.record(
-                                manifest.id, com.primebox.app.pro.core.js.ProviderStatus.TIMEOUT, latency
-                            )
                         }
                         streamCount > 0 -> {
                             isHealthy = true
                             message = "Working · $streamCount streams · ${latency}ms"
                             com.primebox.app.pro.core.js.PluginRuntime.recordScraperSuccess(manifest.id, streamCount, latency)
-                            com.primebox.app.pro.core.js.ProviderLogBuffer.record(
-                                manifest.id, com.primebox.app.pro.core.js.ProviderStatus.OK, latency, streams = streamCount
-                            )
                         }
                         else -> {
                             // FR-5: an empty result is not a failure — the site answered.
                             isHealthy = true
                             message = "Reachable · 0 streams · ${latency}ms"
                             com.primebox.app.pro.core.js.ProviderHealthStore.recordSuccess(manifest.id, 0, latency)
-                            com.primebox.app.pro.core.js.ProviderLogBuffer.record(
-                                manifest.id, com.primebox.app.pro.core.js.ProviderStatus.EMPTY, latency
-                            )
                         }
                     }
                 } else if (manifest.siteUrl.isNotBlank()) {

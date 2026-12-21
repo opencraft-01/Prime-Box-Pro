@@ -35,7 +35,7 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
          * repo.json, not the JS provider manifest.
          */
         const val DEFAULT_CS_REPO =
-            "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/builds/repo.json"
+            "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/quick-js/manifest.json"
     }
 
     override fun onCreate() {

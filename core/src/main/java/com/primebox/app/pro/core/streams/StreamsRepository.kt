@@ -152,7 +152,7 @@ object StreamsRepository {
         year: Int? = null,
         originalLanguage: String? = null,
         imdbId: String? = null,
-        timeoutMs: Long = 35_000L
+        timeoutMs: Long = 60_000L
     ): List<StreamItem> {
         val prepared = prepareStreamQuery(
             type = type,
