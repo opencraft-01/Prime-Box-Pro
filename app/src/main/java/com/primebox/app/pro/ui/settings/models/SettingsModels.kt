@@ -60,6 +60,20 @@ enum class SettingsPage(
         category = SettingsCategory.General,
         icon = androidx.compose.material.icons.Icons.Outlined.Tune
     ),
+    Typography(
+        route = "settings/typography",
+        titleRes = R.string.settings_typography_title,
+        subtitleRes = R.string.settings_typography_subtitle,
+        category = SettingsCategory.General,
+        icon = androidx.compose.material.icons.Icons.Outlined.TextFields
+    ),
+    HelpAndFeedback(
+        route = "settings/help",
+        titleRes = R.string.settings_help_title,
+        subtitleRes = R.string.settings_help_subtitle,
+        category = SettingsCategory.Advanced,
+        icon = androidx.compose.material.icons.Icons.Outlined.HelpOutline
+    ),
     Integrations(
         route = "settings/integrations",
         titleRes = R.string.settings_page_integrations_title,

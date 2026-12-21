@@ -698,4 +698,8 @@
 <string name="support_provider_razorpay_soon">Coming soon — UPI &amp; Indian cards</string>
 <string name="support_copy_email_hint">Signed-in email: %1$s</string>
 <string name="support_claim_id_hint">Support ID or Razorpay Payment ID (pay_...)</string>
+    <string name="settings_typography_title">Typography</string>
+    <string name="settings_typography_subtitle">Font preset, size and custom fonts</string>
+    <string name="settings_help_title">Help &amp; Feedback</string>
+    <string name="settings_help_subtitle">Report a bug or request a feature</string>
 </resources>

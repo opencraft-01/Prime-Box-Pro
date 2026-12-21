@@ -1452,6 +1452,30 @@ fun AppNavHost(
             }
 
             composable(
+                route = "settings/typography",
+                enterTransition = { EuthopiarNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { EuthopiarNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { EuthopiarNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { EuthopiarNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.primebox.app.pro.ui.settings.pages.TypographySettingsPage(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = "settings/help",
+                enterTransition = { EuthopiarNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { EuthopiarNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { EuthopiarNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { EuthopiarNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.primebox.app.pro.ui.settings.pages.HelpAndFeedbackSettingsPage(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
                 route = "settings/appearance/catalog_regions",
                 enterTransition = { EuthopiarNavTransitions.lateralPushEnter(reduceMotion) },
                 exitTransition = { EuthopiarNavTransitions.lateralPushExit(reduceMotion) },
