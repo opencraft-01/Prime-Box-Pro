@@ -1675,7 +1675,7 @@ fun PluginsSettingsPage(
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Text(
-                                                            text = "Not responding",
+                                                            text = "Not tested yet",
                                                             color = Color.White.copy(alpha = 0.60f),
                                                             fontSize = 11.sp,
                                                             fontWeight = FontWeight.Medium

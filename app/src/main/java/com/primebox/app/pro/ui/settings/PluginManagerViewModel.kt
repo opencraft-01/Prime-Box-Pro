@@ -134,15 +134,65 @@ class PluginManagerViewModel(
                 }
                 val isHealthy: Boolean
                 val message: String
+                // FR-3: the host budget must be the runtime's own value, not a hardcoded 8s.
+                val hostBudget = com.primebox.app.pro.core.js.PluginRuntime
+                    .effectiveTimeoutMs(manifest.id, isOfficial = false)
+
                 if (registered != null) {
-                    kotlinx.coroutines.withTimeout(8000) {
-                        registered.getStreams("603")
+                    var streamCount = 0
+                    val timedOut = try {
+                        kotlinx.coroutines.withTimeout(hostBudget) {
+                            // FR-2/FR-3: a provider searches its site by name, so send a real sample.
+                            streamCount = if (registered is com.primebox.app.pro.core.js.JsUniversalPlugin) {
+                                var count = 0
+                                registered.getStreamFlowWithContext(
+                                    episodeData = "603",
+                                    title = "The Matrix",
+                                    year = 1999,
+                                    imdbId = "tt0133093"
+                                ).collect { emission ->
+                                    if (emission is StreamEmission.SourceFound) count++
+                                }
+                                count
+                            } else {
+                                registered.getStreams("603").streams.size
+                            }
+                        }
+                        false
+                    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                        true
                     }
+
                     val latency = System.currentTimeMillis() - startTime
-                    isHealthy = true
-                    message = "Working · ${latency} ms"
+                    when {
+                        timedOut -> {
+                            isHealthy = false
+                            message = "Timed out after ${hostBudget} ms"
+                            com.primebox.app.pro.core.js.PluginRuntime.recordScraperTimeout(manifest.id)
+                            com.primebox.app.pro.core.js.ProviderLogBuffer.record(
+                                manifest.id, com.primebox.app.pro.core.js.ProviderStatus.TIMEOUT, latency
+                            )
+                        }
+                        streamCount > 0 -> {
+                            isHealthy = true
+                            message = "Working · $streamCount streams · ${latency}ms"
+                            com.primebox.app.pro.core.js.PluginRuntime.recordScraperSuccess(manifest.id, streamCount, latency)
+                            com.primebox.app.pro.core.js.ProviderLogBuffer.record(
+                                manifest.id, com.primebox.app.pro.core.js.ProviderStatus.OK, latency, streams = streamCount
+                            )
+                        }
+                        else -> {
+                            // FR-5: an empty result is not a failure — the site answered.
+                            isHealthy = true
+                            message = "Reachable · 0 streams · ${latency}ms"
+                            com.primebox.app.pro.core.js.ProviderHealthStore.recordSuccess(manifest.id, 0, latency)
+                            com.primebox.app.pro.core.js.ProviderLogBuffer.record(
+                                manifest.id, com.primebox.app.pro.core.js.ProviderStatus.EMPTY, latency
+                            )
+                        }
+                    }
                 } else if (manifest.siteUrl.isNotBlank()) {
-                    val response = kotlinx.coroutines.withTimeout(8000) {
+                    val response = kotlinx.coroutines.withTimeout(hostBudget) {
                         httpRequestRaw("GET", manifest.siteUrl, emptyMap(), "", followRedirects = true)
                     }
                     val latency = System.currentTimeMillis() - startTime
@@ -154,8 +204,9 @@ class PluginManagerViewModel(
                         message = "HTTP ${response.status}"
                     }
                 } else {
+                    // FR-3: say what is actually true instead of a generic status.
                     isHealthy = false
-                    message = "Not responding"
+                    message = "Not installed · run Sync"
                 }
 
                 val health = PluginHealth(isWorking = isHealthy, message = message)
@@ -168,7 +219,7 @@ class PluginManagerViewModel(
                 }
             } catch (e: Exception) {
                 val cleanId = manifest.id.substringAfter(":")
-                val err = e.message?.takeIf { it.isNotBlank() } ?: "Not responding"
+                val err = e.message?.takeIf { it.isNotBlank() } ?: "Error · ${e::class.simpleName}"
                 val health = PluginHealth(isWorking = false, message = err)
                 val newMap = _pluginHealthMap.value.toMutableMap()
                 newMap[manifest.id] = health

@@ -41,8 +41,8 @@ object PluginRuntime {
     private val scraperHealthMap = java.util.concurrent.ConcurrentHashMap<String, ScraperHealthStats>()
     private const val HEALTH_DECAY_WINDOW_MS = 10 * 60 * 1000L
     private const val OFFICIAL_TIMEOUT_MS = 25_000L
-    private const val THIRD_PARTY_TIMEOUT_MS = 8_000L
-    private const val DEGRADED_TIMEOUT_MS = 6_000L
+    private const val THIRD_PARTY_TIMEOUT_MS = 15_000L
+    private const val DEGRADED_TIMEOUT_MS = 10_000L
 
     fun isScraperDegraded(scraperId: String): Boolean {
         val stats = scraperHealthMap[scraperId] ?: return false
@@ -274,6 +274,12 @@ object PluginRuntime {
             throw cancelled
         } catch (e: Exception) {
             recordScraperError(scraperId)
+            ProviderLogBuffer.record(
+                providerId = scraperId,
+                status = ProviderStatus.ERROR,
+                elapsedMs = 0L,
+                detail = e.message ?: e::class.simpleName
+            )
             android.util.Log.e("PluginRuntime", "Error executing plugin $scraperId: ${e.message}", e)
             return emptyList()
         } finally {

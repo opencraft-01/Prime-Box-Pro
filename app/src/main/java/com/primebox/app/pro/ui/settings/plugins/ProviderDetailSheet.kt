@@ -305,7 +305,7 @@ fun ProviderDetailSheet(
                                             modifier = Modifier.size(Dimens.iconS)
                                         )
                                         Text(
-                                            text = "Not responding",
+                                            text = "Not tested yet",
                                             style = AppTypography.bodySmall.copy(
                                                 fontWeight = FontWeight.Normal,
                                                 color = Color.White.copy(alpha = 0.60f)

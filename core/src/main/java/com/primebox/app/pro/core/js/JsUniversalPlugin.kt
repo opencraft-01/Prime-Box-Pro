@@ -53,7 +53,19 @@ class JsUniversalPlugin(
         return StreamResult(streams.distinctBy { it.url }, subtitles.distinctBy { it.url })
     }
 
-    override fun getStreamFlow(episodeData: String): Flow<StreamEmission> = flow {
+    override fun getStreamFlow(episodeData: String): Flow<StreamEmission> =
+        getStreamFlowWithContext(episodeData, title = null, year = null, imdbId = null)
+
+    /**
+     * FR-2: providers that search their site by name need the title and year, not just a
+     * TMDB id. Passing them through is what turns an empty result into a real stream list.
+     */
+    fun getStreamFlowWithContext(
+        episodeData: String,
+        title: String?,
+        year: Int?,
+        imdbId: String?
+    ): Flow<StreamEmission> = flow {
         val parts = episodeData.split(":")
         val tmdbId = parts.getOrNull(0) ?: episodeData
         val season = parts.getOrNull(1)?.toIntOrNull()
@@ -77,7 +89,10 @@ class JsUniversalPlugin(
                 season = season,
                 episode = episode,
                 scraperId = scraper.id,
-                repoId = scraper.canonicalRepoId
+                repoId = scraper.canonicalRepoId,
+                title = title,
+                year = year,
+                imdbId = imdbId
             )
 
             for (res in results) {
