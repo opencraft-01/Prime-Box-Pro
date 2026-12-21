@@ -92,6 +92,21 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             runCatching { com.primebox.app.pro.app.plugin.BundledProviders.ensureInstalled(this@EuthopiarApp) }
         }
 
+        // Manifest sync on every app open: providers refresh in the background while the
+        // cached copies keep serving, so nothing waits on the network.
+        appScope.launch {
+            runCatching {
+                val repos = com.primebox.app.pro.data.preferences.PreferencesRepository
+                    .getInstance(this@EuthopiarApp)
+                    .repositoryUrls.first()
+                    .toList()
+                if (repos.isNotEmpty()) {
+                    com.primebox.app.pro.app.plugin.ProviderSyncManager
+                        .sync(this@EuthopiarApp, repos)
+                }
+            }
+        }
+
         // FR-9: pick up remote domain overrides once per launch; a dead domain should not
         // need an app update.
         appScope.launch {
