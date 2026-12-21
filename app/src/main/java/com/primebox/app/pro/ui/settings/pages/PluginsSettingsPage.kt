@@ -72,6 +72,7 @@ import com.primebox.app.pro.ui.theme.adaptiveHorizontalSafePadding
 import com.primebox.app.pro.ui.theme.rememberCenteredContentPadding
 import com.primebox.app.pro.ui.theme.tabularNumbers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import java.net.URLEncoder
 
 enum class PluginsTab(val label: String) {
@@ -1336,6 +1337,84 @@ fun PluginsSettingsPage(
                                             }
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
+                                }
+                            }
+
+                            // FR-8: last sync time plus a manual check, on its own row.
+                            item {
+                                val syncContext = androidx.compose.ui.platform.LocalContext.current
+                                val syncScope = androidx.compose.runtime.rememberCoroutineScope()
+                                var syncing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                                var lastSync by androidx.compose.runtime.remember {
+                                    androidx.compose.runtime.mutableStateOf(
+                                        com.primebox.app.pro.app.plugin.ProviderSyncManager.lastSyncAt(syncContext)
+                                    )
+                                }
+                                var syncError by androidx.compose.runtime.remember {
+                                    androidx.compose.runtime.mutableStateOf(
+                                        com.primebox.app.pro.app.plugin.ProviderSyncManager.lastError(syncContext)
+                                    )
+                                }
+
+                                val syncLabel = if (lastSync <= 0L) {
+                                    "Last synced: never"
+                                } else {
+                                    val mins = ((System.currentTimeMillis() - lastSync) / 60_000L).coerceAtLeast(0L)
+                                    "Last synced: " + when {
+                                        mins < 1L -> "just now"
+                                        mins < 60L -> "$mins min ago"
+                                        else -> "${mins / 60L} h ago"
+                                    }
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = syncLabel,
+                                            style = AppGlassTypography.sectionLabel.copy(
+                                                color = EuthopiarColors.TextWhite45
+                                            )
+                                        )
+                                        Text(
+                                            text = if (syncing) "Checking…" else "Check for updates",
+                                            style = AppGlassTypography.sectionLabel.copy(
+                                                color = EuthopiarColors.TextWhite72
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .pluginsPressable(enabled = !syncing, scaleDown = 0.97f) {
+                                                    syncing = true
+                                                    syncScope.launch {
+                                                        val repos = runCatching {
+                                                            com.primebox.app.pro.data.preferences.PreferencesRepository
+                                                                .getInstance(syncContext)
+                                                                .repositoryUrls.first()
+                                                                .toList()
+                                                        }.getOrDefault(emptyList())
+                                                        runCatching {
+                                                            com.primebox.app.pro.app.plugin.ProviderSyncManager
+                                                                .sync(syncContext, repos)
+                                                        }
+                                                        lastSync = com.primebox.app.pro.app.plugin.ProviderSyncManager.lastSyncAt(syncContext)
+                                                        syncError = com.primebox.app.pro.app.plugin.ProviderSyncManager.lastError(syncContext)
+                                                        syncing = false
+                                                    }
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    if (syncError != null) {
+                                        Text(
+                                            text = syncError!!,
+                                            style = AppGlassTypography.sectionLabel.copy(
+                                                color = EuthopiarColors.TextWhite45
+                                            )
+                                        )
+                                    }
                                 }
                             }
 
