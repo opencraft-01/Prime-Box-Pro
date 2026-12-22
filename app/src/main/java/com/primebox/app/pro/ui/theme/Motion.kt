@@ -640,7 +640,9 @@ fun Modifier.gpuStaggeredEntrance(
     val startOffsetPx = with(density) { translateY.toPx() }
     val alreadyRevealed = revealedKeys?.contains(key) == true
 
-    if (reduceMotion || alreadyRevealed) {
+    // Rows past the stagger window appear instantly. Animating them made the home feed
+    // stutter whenever a new rail scrolled into view.
+    if (reduceMotion || alreadyRevealed || index > Motion.MaxStaggerIndex) {
         LaunchedEffect(key) { revealedKeys?.add(key) }
         return@composed this
     }
