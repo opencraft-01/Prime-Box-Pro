@@ -819,7 +819,23 @@ fun MediaDetailsScreen(
                         val density = LocalDensity.current
                         val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                         val statusBarInsetPx = with(density) { statusBarInset.toPx() }
-                        val heroHeight = (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
+                        // Opening animation carried over from the main PrimeBox build: the hero
+                        // starts a little taller, as if the card grew into the page, then eases
+                        // down to its resting height after the flight lands.
+                        var heroLanded by remember { androidx.compose.runtime.mutableStateOf(false) }
+                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                            kotlinx.coroutines.delay(420)
+                            heroLanded = true
+                        }
+                        val restingHeroHeight = (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
+                        val heroHeight by androidx.compose.animation.core.animateDpAsState(
+                            targetValue = if (heroLanded) restingHeroHeight else restingHeroHeight + 60.dp,
+                            animationSpec = androidx.compose.animation.core.tween(
+                                durationMillis = if (heroLanded) 460 else 180,
+                                easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                            ),
+                            label = "detailHeroHeight"
+                        )
                         val heroHeightPx = with(density) { heroHeight.toPx() }
                         val barContentHeight = EuthopiarHeaderTokens.barHeight(windowDims.isCompactHeight)
                         val topBarHeight = statusBarInset + barContentHeight
