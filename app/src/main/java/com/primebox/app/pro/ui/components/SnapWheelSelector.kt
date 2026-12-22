@@ -165,7 +165,8 @@ fun SnapWheelSelector(
                 isProgrammaticScroll = true
                 try {
                     lastHapticIndex = selectedIndex
-                    lazyListState.scrollToItem(selectedIndex)
+                    // Animate instead of jumping so the category switch glides.
+                    lazyListState.animateScrollToItem(selectedIndex)
                 } finally {
                     isProgrammaticScroll = false
                 }

@@ -148,6 +148,9 @@ fun Modifier.frostedGlassSurface(
                     } else {
                         EuthopiarGlassTokens.AppleFrostBlurRadius
                     }
+                    // Render the blur at half resolution: a 36dp blur looks the same but costs
+                    // far less GPU, which is what made the long-press sheet stutter.
+                    inputScale = 0.5f
                     tints = if (isLiquidGlass && customTint == GlassDefaults.TintColor) {
                         EuthopiarLiquidGlassTokens.crystalHazeTints(
                             isAmoled = isAmoled,
