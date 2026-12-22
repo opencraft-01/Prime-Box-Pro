@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,8 @@ import com.primebox.app.pro.core.model.MediaType
 import com.primebox.app.pro.data.preferences.CardScaleMode
 import com.primebox.app.pro.ui.library.sanitizeTitle
 import com.primebox.app.pro.ui.theme.AppFontFamily
+import com.primebox.app.pro.ui.theme.AppHeadingFontFamily
+import com.primebox.app.pro.ui.theme.AppSmallFontFamily
 import com.primebox.app.pro.ui.theme.Dimens
 import com.primebox.app.pro.ui.theme.EuthopiarColors
 import com.primebox.app.pro.ui.theme.SurfaceLow
