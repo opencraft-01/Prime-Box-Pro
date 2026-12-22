@@ -22,7 +22,9 @@ internal fun matchesSearchTokens(title: String, query: String): Boolean {
     if (normQuery.isNotBlank() && normTitle.contains(normQuery)) return true
     if (rawQuery.isNotBlank() && rawTitle.contains(rawQuery)) return true
     val tokens = normQuery.split(' ').filter { it.isNotBlank() }
-    return tokens.isNotEmpty() && tokens.all { normTitle.contains(it) }
+    if (tokens.isNotEmpty() && tokens.all { normTitle.contains(it) }) return true
+    // v1.9.7: typo-tolerant fallback, so a misspelled title still finds the right result.
+    return com.primebox.app.pro.core.util.FuzzySearchMatcher.matches(title, query)
 }
 
 private fun parseRecencyScore(item: MediaItem): Int {
