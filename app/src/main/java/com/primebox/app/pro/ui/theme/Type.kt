@@ -17,7 +17,49 @@ val JetBrainsSansFontFamily = FontFamily(
     Font(R.font.jetbrains_sans_bold, FontWeight.Bold)
 )
 
-val AppFontFamily = JetBrainsSansFontFamily
+val InterFontFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold)
+)
+
+val OswaldFontFamily = FontFamily(
+    Font(R.font.oswald_regular, FontWeight.Normal),
+    Font(R.font.oswald_medium, FontWeight.Medium),
+    Font(R.font.oswald_semibold, FontWeight.SemiBold),
+    Font(R.font.oswald_bold, FontWeight.Bold)
+)
+
+/** Live font state so switching a preset updates every screen without a restart. */
+object AppFontRuntime {
+    var headingFontFamily: FontFamily by androidx.compose.runtime.mutableStateOf(FontFamily.SansSerif)
+        private set
+    var primaryFontFamily: FontFamily by androidx.compose.runtime.mutableStateOf(FontFamily.SansSerif)
+        private set
+    var metaFontFamily: FontFamily by androidx.compose.runtime.mutableStateOf(FontFamily.SansSerif)
+        private set
+    var fontGeneration: Int by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    fun apply(heading: FontFamily, primary: FontFamily, meta: FontFamily) {
+        if (headingFontFamily != heading || primaryFontFamily != primary || metaFontFamily != meta) {
+            headingFontFamily = heading
+            primaryFontFamily = primary
+            metaFontFamily = meta
+            fontGeneration++
+        }
+    }
+}
+
+val AppHeadingFontFamily: FontFamily
+    get() = AppFontRuntime.headingFontFamily
+
+val AppFontFamily: FontFamily
+    get() = AppFontRuntime.primaryFontFamily
+
+val AppSmallFontFamily: FontFamily
+    get() = AppFontRuntime.metaFontFamily
 
 object AppTypography {
     val displayHero = TextStyle(
