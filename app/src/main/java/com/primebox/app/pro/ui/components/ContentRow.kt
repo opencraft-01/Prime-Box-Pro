@@ -45,11 +45,13 @@ fun ContentRow(
             .fillMaxWidth()
             .padding(bottom = bottomPadding)
     ) {
+        // v1.9.7: catalog headings follow the app language instead of the raw server string.
+        val localizedHeader = com.primebox.app.pro.ui.home.rememberLocalizedCatalogHeader(row)
         SectionHeader(
-            title = row.title,
+            title = localizedHeader.title,
             style = sectionLabelStyle,
-            subtitle = row.subtitle,
-            eyebrow = row.eyebrow,
+            subtitle = localizedHeader.subtitle ?: row.subtitle,
+            eyebrow = localizedHeader.eyebrow ?: row.eyebrow,
             onSeeAll = onSeeAllClick
         )
 
