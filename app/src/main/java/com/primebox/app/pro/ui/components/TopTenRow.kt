@@ -513,14 +513,19 @@ private fun TopTenRankCardCinemaOutline(
                 .zIndex(2f)
                 .drawBehind {
                     val shadowW = 18.dp.toPx()
+                    // Mirror the shadow for Arabic RTL so the numeral card still reads correctly.
+                    val isRtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                    val startX = if (isRtl) size.width else -shadowW
+                    val endX = if (isRtl) size.width + shadowW else 0f
+                    val topLeftX = if (isRtl) size.width else -shadowW
                     drawRect(
                         brush = Brush.horizontalGradient(
                             0.0f to Color.Transparent,
                             1.0f to Color.Black.copy(alpha = 0.62f),
-                            startX = -shadowW,
-                            endX = 0f
+                            startX = startX,
+                            endX = endX
                         ),
-                        topLeft = Offset(-shadowW, 6.dp.toPx()),
+                        topLeft = Offset(topLeftX, 6.dp.toPx()),
                         size = Size(shadowW, (size.height - 12.dp.toPx()).coerceAtLeast(1f))
                     )
                 }
