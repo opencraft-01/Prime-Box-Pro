@@ -226,6 +226,9 @@ class PreferencesRepository private constructor(private val context: Context) {
 
         /** Kill switch: force every download through the single-connection path. */
         val FORCE_SEQUENTIAL_DOWNLOADS = booleanPreferencesKey("force_sequential_downloads")
+
+        /** Opt-out for the privacy-sanitised crash reports. */
+        val CRASH_REPORTING_ENABLED = booleanPreferencesKey("crash_reporting_enabled")
         val AUTO_CACHE_CLEANUP_ENABLED = booleanPreferencesKey("auto_cache_cleanup_enabled")
         val MAX_CACHE_LIMIT_MB = intPreferencesKey("max_cache_limit_mb")
         val CACHE_RETENTION_DAYS = intPreferencesKey("cache_retention_days")
@@ -257,6 +260,19 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.P2P_STREAMS_ENABLED] ?: true
         }
         .distinctUntilChanged()
+
+    val crashReportingEnabled: Flow<Boolean> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences -> preferences[PreferencesKeys.CRASH_REPORTING_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setCrashReportingEnabled(enabled: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.CRASH_REPORTING_ENABLED] = enabled
+        }
+    }
 
     /** True when the user wants the safe, single-connection download path. */
     val forceSequentialDownloads: Flow<Boolean> = context.preferencesDataStore.data

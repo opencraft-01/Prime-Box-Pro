@@ -81,7 +81,7 @@ import com.primebox.app.pro.ui.theme.AppFontFamily
 import com.primebox.app.pro.ui.theme.AppHeadingFontFamily
 import com.primebox.app.pro.ui.theme.AppSmallFontFamily
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
+import com.primebox.app.pro.ui.theme.EuthopiarColors
 import com.primebox.app.pro.ui.theme.PrimeBoxMotionTokens
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
 import com.primebox.app.pro.ui.theme.Motion
@@ -390,8 +390,8 @@ fun TypographySettingsPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(PrimeBoxColors.Error.copy(alpha = 0.12f))
-                    .border(0.5.dp, PrimeBoxColors.Error.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                    .background(EuthopiarColors.Error.copy(alpha = 0.12f))
+                    .border(0.5.dp, EuthopiarColors.Error.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top
@@ -422,8 +422,8 @@ fun TypographySettingsPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(PrimeBoxColors.Warning.copy(alpha = 0.11f))
-                    .border(0.5.dp, PrimeBoxColors.Warning.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                    .background(EuthopiarColors.Warning.copy(alpha = 0.11f))
+                    .border(0.5.dp, EuthopiarColors.Warning.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top
@@ -657,7 +657,7 @@ private fun TypographyLiveStageCard(state: TypographyPreferencesState) {
                             modifier = Modifier
                                 .width(0.5.dp)
                                 .fillMaxHeight()
-                                .background(PrimeBoxColors.HairlineDivider)
+                                .background(EuthopiarColors.HairlineDivider)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Column(
@@ -1047,8 +1047,8 @@ private fun SavedCustomFontRow(
                 modifier = Modifier
                     .size(26.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(PrimeBoxColors.Error.copy(alpha = 0.10f))
-                    .border(0.5.dp, PrimeBoxColors.Error.copy(alpha = 0.24f), RoundedCornerShape(7.dp))
+                    .background(EuthopiarColors.Error.copy(alpha = 0.10f))
+                    .border(0.5.dp, EuthopiarColors.Error.copy(alpha = 0.24f), RoundedCornerShape(7.dp))
                     .clickable(onClick = onDelete),
                 contentAlignment = Alignment.Center
             ) {

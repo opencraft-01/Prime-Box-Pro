@@ -497,7 +497,7 @@ private fun FeedbackComposerDialog(
                             text = "Submitted · $submittedCode",
                             style = AppTypography.titleMedium.copy(
                                 fontWeight = FontWeight.Medium,
-                                color = PrimeBoxColors.TextWhite96,
+                                color = EuthopiarColors.TextWhite96,
                             ),
                         )
                     }
@@ -531,7 +531,7 @@ private fun FeedbackComposerDialog(
                         style = AppTypography.titleLarge.copy(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Medium,
-                            color = PrimeBoxColors.TextWhite96,
+                            color = EuthopiarColors.TextWhite96,
                         ),
                     )
 
@@ -689,7 +689,7 @@ private fun TicketConversationDialog(
                         text = ticket.title,
                         style = AppTypography.titleMedium.copy(
                             fontWeight = FontWeight.Medium,
-                            color = PrimeBoxColors.TextWhite96,
+                            color = EuthopiarColors.TextWhite96,
                         ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -796,7 +796,7 @@ private fun ConversationBubble(
         )
         Text(
             text = message,
-            style = AppTypography.bodySmall.copy(color = PrimeBoxColors.TextWhite96),
+            style = AppTypography.bodySmall.copy(color = EuthopiarColors.TextWhite96),
         )
     }
 }
@@ -838,7 +838,7 @@ private fun GlassInputField(
                 singleLine = singleLine,
                 minLines = minLines,
                 maxLines = if (singleLine) 1 else 6,
-                textStyle = AppTypography.bodySmall.copy(color = PrimeBoxColors.TextWhite96),
+                textStyle = AppTypography.bodySmall.copy(color = EuthopiarColors.TextWhite96),
                 cursorBrush = SolidColor(Color.White),
                 modifier = Modifier.fillMaxWidth(),
             )
