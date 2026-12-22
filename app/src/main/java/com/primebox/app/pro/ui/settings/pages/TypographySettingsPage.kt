@@ -72,7 +72,7 @@ import com.primebox.app.pro.data.preferences.CustomFontScope
 import com.primebox.app.pro.data.preferences.FontImportResult
 import com.primebox.app.pro.data.preferences.PreferencesRepository
 import com.primebox.app.pro.data.preferences.TypographyPreferencesState
-import com.primebox.app.pro.ui.components.PrimeBoxGlassDialog
+import com.primebox.app.pro.ui.components.EuthopiarGlassDialog
 import com.primebox.app.pro.ui.settings.components.CustomGlassToggle
 import com.primebox.app.pro.ui.settings.components.OpenSettingsSectionHeader
 import com.primebox.app.pro.ui.settings.components.SettingsScaffold
@@ -82,7 +82,7 @@ import com.primebox.app.pro.ui.theme.AppHeadingFontFamily
 import com.primebox.app.pro.ui.theme.AppSmallFontFamily
 import com.primebox.app.pro.ui.theme.Dimens
 import com.primebox.app.pro.ui.theme.EuthopiarColors
-import com.primebox.app.pro.ui.theme.PrimeBoxMotionTokens
+import com.primebox.app.pro.ui.theme.EuthopiarMotionTokens
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
 import com.primebox.app.pro.ui.theme.Motion
 import com.primebox.app.pro.ui.theme.pressable
@@ -288,7 +288,7 @@ fun TypographySettingsPage(
                 .background(Color.White.copy(alpha = 0.035f))
                 .border(0.75.dp, Color.White.copy(alpha = 0.22f), zoneShape)
                 .pressable(
-                    scaleDown = PrimeBoxMotionTokens.PressScaleCard,
+                    scaleDown = EuthopiarMotionTokens.PressScaleCard,
                     onClick = {
                         if (!isImporting) {
                             fontPicker.launch(
@@ -512,7 +512,7 @@ fun TypographySettingsPage(
                 .background(Color.White.copy(alpha = 0.055f))
                 .border(0.5.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                 .pressable(
-                    scaleDown = PrimeBoxMotionTokens.PressScaleCard,
+                    scaleDown = EuthopiarMotionTokens.PressScaleCard,
                     role = Role.Button,
                     onClick = { showResetDialog = true }
                 ),
@@ -530,7 +530,7 @@ fun TypographySettingsPage(
         }
 
         if (showResetDialog) {
-            PrimeBoxGlassDialog(
+            EuthopiarGlassDialog(
                 title = "Reset typography?",
                 message = "Restores Device System font, phone scale normalization, and Standard text size. Imported font files stay saved until deleted.",
                 confirmText = "Reset",

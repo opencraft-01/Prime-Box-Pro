@@ -229,6 +229,13 @@ class PreferencesRepository private constructor(private val context: Context) {
 
         /** Opt-out for the privacy-sanitised crash reports. */
         val CRASH_REPORTING_ENABLED = booleanPreferencesKey("crash_reporting_enabled")
+
+        val APP_FONT_ID = stringPreferencesKey("app_font_id")
+        val APP_TEXT_SCALE = stringPreferencesKey("app_text_scale")
+        val CUSTOM_FONT_SCOPE = stringPreferencesKey("custom_font_scope")
+        val CUSTOM_FONTS_JSON = stringPreferencesKey("custom_fonts_json")
+        val USE_CONDENSED_METADATA = booleanPreferencesKey("use_condensed_metadata")
+        val DISPLAY_NORMALIZE_ENABLED = booleanPreferencesKey("display_normalize_enabled")
         val AUTO_CACHE_CLEANUP_ENABLED = booleanPreferencesKey("auto_cache_cleanup_enabled")
         val MAX_CACHE_LIMIT_MB = intPreferencesKey("max_cache_limit_mb")
         val CACHE_RETENTION_DAYS = intPreferencesKey("cache_retention_days")
@@ -260,6 +267,36 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.P2P_STREAMS_ENABLED] ?: true
         }
         .distinctUntilChanged()
+
+    val typographyState: Flow<TypographyPreferencesState> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            val sync = AppFontManager.readSyncState(context)
+            TypographyPreferencesState(
+                selectedFontId = preferences[PreferencesKeys.APP_FONT_ID] ?: sync.selectedFontId,
+                useCondensedMetadata = preferences[PreferencesKeys.USE_CONDENSED_METADATA] ?: sync.useCondensedMetadata,
+                textScale = AppTextScale.fromId(preferences[PreferencesKeys.APP_TEXT_SCALE] ?: sync.textScale.id),
+                customFontScope = CustomFontScope.fromId(preferences[PreferencesKeys.CUSTOM_FONT_SCOPE] ?: sync.customFontScope.id),
+                customFonts = AppFontManager.decodeRecords(preferences[PreferencesKeys.CUSTOM_FONTS_JSON] ?: AppFontManager.encodeRecords(sync.customFonts)),
+                displayNormalizeEnabled = preferences[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] ?: sync.displayNormalizeEnabled
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun setTypographyState(state: TypographyPreferencesState) {
+        AppFontManager.saveSyncState(context, state)
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.APP_FONT_ID] = state.selectedFontId
+            preferences[PreferencesKeys.USE_CONDENSED_METADATA] = state.useCondensedMetadata
+            preferences[PreferencesKeys.APP_TEXT_SCALE] = state.textScale.id
+            preferences[PreferencesKeys.CUSTOM_FONT_SCOPE] = state.customFontScope.id
+            preferences[PreferencesKeys.CUSTOM_FONTS_JSON] = AppFontManager.encodeRecords(state.customFonts)
+            preferences[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] = state.displayNormalizeEnabled
+        }
+        AppFontManager.applyTypography(context, state)
+    }
 
     val crashReportingEnabled: Flow<Boolean> = context.preferencesDataStore.data
         .catch { exception ->
