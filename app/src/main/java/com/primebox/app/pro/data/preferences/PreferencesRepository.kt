@@ -93,6 +93,41 @@ enum class GlassStyle(
 /**
  * Thread-safe preferences repository backed by Jetpack DataStore Preferences.
  */
+enum class MediaDetailsLayoutStyle(
+    val id: String,
+    val label: String,
+    val description: String
+) {
+    CLASSIC("classic", "Classic", "Current title header, metadata chips, and 5 action tiles"),
+    MONOGRAPH("monograph", "Monograph", "Centered editorial rhythm with open ghost actions"),
+    POSTER_LEDGER("poster_ledger", "Poster", "Flush 2:3 key art beside the title with a quiet utility strip"),
+    SCREENING_ROOM("screening_room", "Screening", "Synopsis hook above Play with tonal Save and bare utility row"),
+    KEY_ART_STAGE("key_art_stage", "Key-Art", "Poster hero that transitions to backdrop for trailers");
+
+    companion object {
+        fun fromId(id: String?): MediaDetailsLayoutStyle = when (id) {
+            "centered_cinema" -> MONOGRAPH
+            "poster_lockup" -> POSTER_LEDGER
+            "glass_rail" -> SCREENING_ROOM
+            else -> entries.firstOrNull { it.id == id } ?: MONOGRAPH
+        }
+    }
+}
+
+enum class EpisodeLayoutStyle(
+    val id: String,
+    val label: String,
+    val description: String
+) {
+    HORIZONTAL("horizontal", "Horizontal", "Wide cards with inline See all transition"),
+    VERTICAL("vertical", "Vertical", "Classic stacked episode rows with descriptions");
+
+    companion object {
+        fun fromId(id: String?): EpisodeLayoutStyle =
+            entries.firstOrNull { it.id == id } ?: HORIZONTAL
+    }
+}
+
 class PreferencesRepository private constructor(private val context: Context) {
 
     private object PreferencesKeys {
@@ -236,6 +271,8 @@ class PreferencesRepository private constructor(private val context: Context) {
         val CUSTOM_FONTS_JSON = stringPreferencesKey("custom_fonts_json")
         val USE_CONDENSED_METADATA = booleanPreferencesKey("use_condensed_metadata")
         val DISPLAY_NORMALIZE_ENABLED = booleanPreferencesKey("display_normalize_enabled")
+        val MEDIA_DETAILS_LAYOUT_STYLE = stringPreferencesKey("media_details_layout_style")
+        val EPISODE_LAYOUT_STYLE = stringPreferencesKey("episode_layout_style")
         val AUTO_CACHE_CLEANUP_ENABLED = booleanPreferencesKey("auto_cache_cleanup_enabled")
         val MAX_CACHE_LIMIT_MB = intPreferencesKey("max_cache_limit_mb")
         val CACHE_RETENTION_DAYS = intPreferencesKey("cache_retention_days")
@@ -267,6 +304,44 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.P2P_STREAMS_ENABLED] ?: true
         }
         .distinctUntilChanged()
+
+    @Volatile
+    var cachedMediaDetailsLayoutStyle: MediaDetailsLayoutStyle = MediaDetailsLayoutStyle.MONOGRAPH
+
+    val mediaDetailsLayoutStyle: Flow<MediaDetailsLayoutStyle> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            MediaDetailsLayoutStyle.fromId(preferences[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE]).also {
+                cachedMediaDetailsLayoutStyle = it
+            }
+        }
+        .distinctUntilChanged()
+
+    suspend fun setMediaDetailsLayoutStyle(style: MediaDetailsLayoutStyle) {
+        cachedMediaDetailsLayoutStyle = style
+        context.preferencesDataStore.edit { it[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE] = style.id }
+    }
+
+    @Volatile
+    var cachedEpisodeLayoutStyle: EpisodeLayoutStyle = EpisodeLayoutStyle.HORIZONTAL
+
+    val episodeLayoutStyle: Flow<EpisodeLayoutStyle> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            EpisodeLayoutStyle.fromId(preferences[PreferencesKeys.EPISODE_LAYOUT_STYLE]).also {
+                cachedEpisodeLayoutStyle = it
+            }
+        }
+        .distinctUntilChanged()
+
+    suspend fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
+        cachedEpisodeLayoutStyle = style
+        context.preferencesDataStore.edit { it[PreferencesKeys.EPISODE_LAYOUT_STYLE] = style.id }
+    }
 
     val typographyState: Flow<TypographyPreferencesState> = context.preferencesDataStore.data
         .catch { exception ->
