@@ -702,6 +702,7 @@ fun AppNavHost(
                             .fillMaxSize()
                             .then(if (needsOverlayHaze) Modifier.hazeSource(state = overlayHazeState, zIndex = 0f) else Modifier)
                     ) {
+                    androidx.compose.animation.SharedTransitionLayout {
                     NavHost(
                         navController = navController,
                         startDestination = NavTab.HOME.route,
@@ -1713,6 +1714,7 @@ fun AppNavHost(
                         .then(ignitionNavModifier)
                 )
             }
+                    }
                     }
 
             val snackbarLiftTarget = if (showBottomNav && navbarVisible.value) 1f else 0f
