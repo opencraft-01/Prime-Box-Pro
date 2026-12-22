@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -63,13 +64,9 @@ fun formatImdbScoreValue(rawRating: String?): String? {
 }
 
 /**
- * High-craft single-line caption row rendered below content cards across all 3 card sizes:
- * `Title · [IMDb] x.x/10`
- *
- * Uses `Modifier.weight(1f, fill = false)` on the title and unweighted measurement on the
- * `· [IMDb] x.x/10` metadata cluster so Compose measures the IMDb badge and rating first,
- * guaranteeing that both the IMDb logo and `"x.x/10"` score remain 100% visible even on
- * long movie/series titles while keeping short titles snugly paired beside the dot.
+ * Split Ledger caption: title on the left (up to 2 lines), IMDb badge stacked above the
+ * tabular score on the right, split by a hairline divider. Long titles no longer get
+ * squeezed into fragments like "The Hun...".
  */
 @Composable
 fun MediaCardTitleAndRatingRow(
@@ -83,88 +80,76 @@ fun MediaCardTitleAndRatingRow(
     val titleLineHeight = CardDimensions.titleLineHeight(scaleMode)
     val ratingFontSize = CardDimensions.ratingFontSize(scaleMode)
     val imdbLogoHeight = CardDimensions.imdbLogoHeight(scaleMode)
+    val dividerGap = when (scaleMode) {
+        CardScaleMode.COMPACT -> 6.dp
+        CardScaleMode.BALANCED -> 7.dp
+        CardScaleMode.FLAGSHIP -> 8.dp
+    }
 
     Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = modifier
+            .fillMaxWidth()
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+        verticalAlignment = Alignment.Top
     ) {
         Text(
             text = title,
             style = TextStyle(
-                fontFamily = AppFontFamily,
+                fontFamily = AppHeadingFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = titleFontSize,
                 lineHeight = titleLineHeight,
-                letterSpacing = (-0.01).em,
+                letterSpacing = (-0.015).em,
                 color = TextPrimary,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             ),
-            maxLines = 1,
+            minLines = 2,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier.weight(1f)
         )
 
         if (scoreValue != null) {
-            Text(
-                text = " \u00B7 ",
-                style = TextStyle(
-                    fontFamily = AppFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = titleFontSize,
-                    lineHeight = titleLineHeight,
-                    color = Color.White.copy(alpha = 0.46f),
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                maxLines = 1,
-                softWrap = false
-            )
-
-            Image(
-                painter = painterResource(id = R.drawable.ic_imdb_logo_badge),
-                contentDescription = "IMDb",
-                contentScale = ContentScale.Fit,
+            Spacer(modifier = Modifier.width(dividerGap))
+            Box(
                 modifier = Modifier
-                    .height(imdbLogoHeight)
-                    .aspectRatio(256f / 129f)
-                    .clip(RoundedCornerShape(2.5.dp))
+                    .width(Dimens.HairlineWidth)
+                    .fillMaxHeight()
+                    .padding(vertical = 1.dp)
+                    .background(EuthopiarColors.HairlineDivider)
             )
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            val annotatedScore = remember(scoreValue) {
-                buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            color = Color.White.copy(alpha = 0.95f),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    ) {
-                        append(scoreValue)
-                    }
-                    withStyle(
-                        SpanStyle(
-                            color = Color.White.copy(alpha = 0.58f),
-                            fontWeight = FontWeight.Medium
-                        )
-                    ) {
-                        append("/10")
-                    }
-                }
+            Spacer(modifier = Modifier.width(dividerGap))
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxHeight()
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_imdb_logo_badge),
+                    contentDescription = "IMDb",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .height(imdbLogoHeight)
+                        .aspectRatio(256f / 129f)
+                        .clip(RoundedCornerShape(2.dp))
+                )
+                Spacer(modifier = Modifier.height(2.5.dp))
+                Text(
+                    text = scoreValue,
+                    style = TextStyle(
+                        fontFamily = AppSmallFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = ratingFontSize,
+                        lineHeight = ratingFontSize,
+                        letterSpacing = 0.01.em,
+                        color = Color.White.copy(alpha = 0.96f),
+                        fontFeatureSettings = "tnum",
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
-
-            Text(
-                text = annotatedScore,
-                style = TextStyle(
-                    fontFamily = AppFontFamily,
-                    fontSize = ratingFontSize,
-                    lineHeight = titleLineHeight,
-                    letterSpacing = (-0.01).em,
-                    fontFeatureSettings = "tnum",
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                maxLines = 1,
-                softWrap = false
-            )
         }
     }
 }
