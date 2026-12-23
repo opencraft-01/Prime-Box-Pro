@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.primebox.app.pro.core.model.ContentRegionPreset
 import com.primebox.app.pro.core.sync.supabase.SupabaseSession
