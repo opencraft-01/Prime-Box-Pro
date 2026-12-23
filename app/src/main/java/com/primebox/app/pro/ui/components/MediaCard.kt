@@ -41,6 +41,7 @@ import com.primebox.app.pro.core.model.MediaItem
 import com.primebox.app.pro.core.model.MediaType
 import com.primebox.app.pro.data.preferences.CardScaleMode
 import com.primebox.app.pro.ui.library.sanitizeTitle
+import com.primebox.app.pro.ui.navigation.detailTransformSource
 import com.primebox.app.pro.ui.theme.AppFontFamily
 import com.primebox.app.pro.ui.theme.AppHeadingFontFamily
 import com.primebox.app.pro.ui.theme.AppSmallFontFamily
@@ -197,7 +198,8 @@ fun MediaCard(
             .pressable(onClick = onClick, onLongClick = onLongClick)
             .tvFocusable(shape = cardShape)
     ) {
-        // 2:3 Poster
+        // 2:3 Poster — source of the container transform into the details page.
+        val sharedCtx = com.primebox.app.pro.ui.navigation.LocalSharedCtx.current
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -205,6 +207,13 @@ fun MediaCard(
                 .clip(cardShape)
                 .background(SurfaceLow)
                 .border(Dimens.HairlineWidth, EuthopiarColors.HairlineDividerSubtle, cardShape)
+                .let { base ->
+                    base.detailTransformSource(
+                        ctx = sharedCtx,
+                        key = "detail|${item.id}",
+                        cornerRadius = CardDimensions.posterCornerRadius(scaleMode)
+                    )
+                }
         ) {
             AppAsyncImage(
                 model = item.posterUrl ?: item.backdropUrl,

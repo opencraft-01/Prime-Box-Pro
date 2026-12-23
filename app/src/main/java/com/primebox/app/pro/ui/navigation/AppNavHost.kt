@@ -704,6 +704,7 @@ fun AppNavHost(
                             .fillMaxSize()
                             .then(if (needsOverlayHaze) Modifier.hazeSource(state = overlayHazeState, zIndex = 0f) else Modifier)
                     ) {
+                    androidx.compose.animation.SharedTransitionLayout {
                     NavHost(
                         navController = navController,
                         startDestination = NavTab.HOME.route,
@@ -786,6 +787,11 @@ fun AppNavHost(
                     )
                 }
             ) {
+                // Shared element scope: the thumbnail grows into the details page and back.
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.primebox.app.pro.ui.navigation.LocalSharedCtx provides
+                        com.primebox.app.pro.ui.navigation.SharedCtx(this@SharedTransitionLayout, this)
+                ) {
                 HomeScreen(
                     registry = registry,
                     liquidBackdropController = if (captureLiquidBackdrop && isHomeActiveRoute) liquidBackdropController else null,
@@ -855,6 +861,7 @@ fun AppNavHost(
                         navController.navigateSafely("settings/plugins")
                     }
                 )
+                }
             }
 
             composable(
@@ -970,6 +977,11 @@ fun AppNavHost(
                 val initialLogoUrl = rawLogoUrl?.takeIf { it.isNotBlank() }?.let { url ->
                     if (url.contains("%3A", ignoreCase = true)) safeDecode(url) else url
                 }
+                // Shared element scope: the thumbnail grows into the details page and back.
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.primebox.app.pro.ui.navigation.LocalSharedCtx provides
+                        com.primebox.app.pro.ui.navigation.SharedCtx(this@SharedTransitionLayout, this)
+                ) {
                 MediaDetailsScreen(
                     mediaId = mediaId,
                     provider = provider,
@@ -1043,6 +1055,7 @@ fun AppNavHost(
                         navController.navigateSafely("recommender")
                     }
                 )
+                }
             }
 
             composable(
@@ -1674,6 +1687,7 @@ fun AppNavHost(
                 )
             }
                 }
+                    }
 
             val isIgnitionActive by com.primebox.app.pro.ui.splash.AppLaunchCoordinator.isIgnitionActive.collectAsState()
             val ignitionNavModifier = if (isIgnitionActive && !reduceMotion) {
