@@ -65,7 +65,8 @@ fun ContentRow(
             modifier = Modifier.fillMaxWidth()
         ) {
             itemsIndexed(
-                items = row.items,
+                // Duplicate ids inside one rail used to crash LazyColumn; collapse them first.
+                items = com.primebox.app.pro.ui.home.deduplicateRowItems(row.items),
                 key = { _, item -> "${item.id}_${item.provider ?: ""}" },
                 contentType = { _, _ -> "media_card" }
             ) { _, item ->

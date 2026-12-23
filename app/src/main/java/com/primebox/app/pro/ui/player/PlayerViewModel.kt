@@ -679,16 +679,20 @@ class PlayerViewModel(
             }
         }
 
-        // Clamp buffer size based on user setting and device memory to prevent OOM on lower-RAM devices
+        // Clamp strictly by the app's Java heap limit (memoryClass), not total system RAM.
+        // A 12 GB phone still has a 256 MB ART heap, and allocating 128 MB of byte[] buffers
+        // there is what got the player killed.
         val actManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val memInfo = ActivityManager.MemoryInfo()
-        actManager?.getMemoryInfo(memInfo)
-        val totalRamMb = (memInfo.totalMem / (1024 * 1024)).toInt()
-        val isHighRam = (actManager?.memoryClass ?: 192) >= 384 || totalRamMb > 4500
-        val maxRamBytes = if (isHighRam) 128 * 1024 * 1024 else 64 * 1024 * 1024
-        val requestedBytes = bufferMb.coerceIn(25, 100) * 1024 * 1024
+        val heapClassMb = actManager?.memoryClass ?: 192
+        val maxRamBytes = when {
+            heapClassMb >= 512 -> 64 * 1024 * 1024
+            heapClassMb >= 384 -> 48 * 1024 * 1024
+            heapClassMb >= 256 -> 32 * 1024 * 1024
+            else -> 20 * 1024 * 1024
+        }
+        val requestedBytes = bufferMb.coerceIn(16, 100) * 1024 * 1024
         val targetBytes = requestedBytes.coerceAtMost(maxRamBytes)
-        val bufferScale = bufferMb.coerceIn(25, 100) / 50f
+        val bufferScale = bufferMb.coerceIn(16, 100) / 50f
         val minBufferMs = (20_000 * bufferScale).toInt().coerceIn(10_000, 45_000)
         val maxBufferMs = (50_000 * bufferScale).toInt().coerceIn(25_000, 100_000)
 

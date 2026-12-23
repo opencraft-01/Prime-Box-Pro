@@ -1039,6 +1039,16 @@ internal fun classifyCatalogItem(item: MediaItem, rowTitle: String): HomeFilterT
 
 internal const val MAX_HERO_EPISODE_COUNT = 100
 
+/**
+ * Duplicate ids inside one rail crashed LazyColumn ("83121_tmdb" appearing twice).
+ * tmdb: prefixes are stripped so the same title arriving from two sources collapses.
+ */
+internal fun deduplicateRowItems(items: List<MediaItem>): List<MediaItem> =
+    items.distinctBy { item ->
+        val normId = item.id.trim().removePrefix("tmdb:").removePrefix("tmdb/").lowercase(java.util.Locale.US)
+        "${item.type.name}|$normId"
+    }
+
 internal fun isHeroEligible(
     item: MediaItem,
     isSoapCheck: (MediaItem) -> Boolean = { com.primebox.app.pro.core.util.TmdbBridge.isIndianTvSerial(it) }
