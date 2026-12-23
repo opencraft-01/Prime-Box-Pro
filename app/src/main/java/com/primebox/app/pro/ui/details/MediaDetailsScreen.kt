@@ -194,6 +194,7 @@ import com.primebox.app.pro.data.preferences.GlassStyle
 import com.primebox.app.pro.ui.components.AnchoredInWindowGlassPopup
 import com.primebox.app.pro.ui.components.AppAsyncImage
 import com.primebox.app.pro.ui.components.AppTabRow
+import com.primebox.app.pro.ui.navigation.detailTransformTarget
 import com.primebox.app.pro.ui.components.EuthopiarHeaderBackdrop
 import com.primebox.app.pro.ui.components.EuthopiarStickyHeaderBar
 import com.primebox.app.pro.ui.components.HeaderGlassActionButton
@@ -478,12 +479,12 @@ fun MediaDetailsScreen(
                 .fillMaxSize()
                 .background(screenBg)
                 // Target side of the container transform: the thumbnail grows into this page.
-                .then(
-                    com.primebox.app.pro.ui.navigation.detailTransformTarget(
+                .let { base ->
+                    base.detailTransformTarget(
                         ctx = sharedCtx,
                         key = "detail|$mediaId"
                     )
-                )
+                }
         ) {
             Crossfade(
                 targetState = uiState,
