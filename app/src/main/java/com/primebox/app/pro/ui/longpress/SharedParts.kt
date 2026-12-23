@@ -194,7 +194,15 @@ fun Modifier.longPressOpticalGlassSurface(
 ): Modifier {
     val context = LocalContext.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
-    val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
+    val glassStyle = LocalGlassStyle.current
+    if (glassStyle == GlassStyle.DEFAULT) {
+        val solidColor = if (isAmoled) Color.Black else EuthopiarColors.SurfaceLow
+        return this
+            .clip(shape)
+            .background(solidColor, shape)
+            .border(0.75.dp, EuthopiarColors.HairlineDividerSubtle, shape)
+    }
+    val isLiquidGlass = glassStyle == GlassStyle.LIQUID
     val lightState = LocalLiquidLightState.current
     val resolvedHaze = hazeState ?: com.primebox.app.pro.ui.components.LocalActiveHazeState.current
     val canBlur = uiBlurEnabled &&

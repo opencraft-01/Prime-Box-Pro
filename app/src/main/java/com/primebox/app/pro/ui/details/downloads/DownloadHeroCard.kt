@@ -73,7 +73,8 @@ fun DownloadHeroCard(
     isInitialEntrance: Boolean,
     onDownloadClick: () -> Unit,
     modifier: Modifier = Modifier,
-    fallbackEstimate: String = "2.00 GB"
+    fallbackEstimate: String = "2.00 GB",
+    playMode: Boolean = false
 ) {
     val reduceMotion = isReduceMotion()
     val density = LocalDensity.current
@@ -429,9 +430,9 @@ fun DownloadHeroCard(
                             label = "heroPillLabel"
                         ) { state ->
                             val labelText = when (state) {
-                                StreamDownloadState.IDLE -> "Download"
-                                StreamDownloadState.STARTING -> "Starting…"
-                                StreamDownloadState.ADDED -> "Added"
+                                StreamDownloadState.IDLE -> if (playMode) "Play" else "Download"
+                                StreamDownloadState.STARTING -> if (playMode) "Loading…" else "Starting…"
+                                StreamDownloadState.ADDED -> if (playMode) "Ready" else "Added"
                             }
                             Text(
                                 text = labelText,

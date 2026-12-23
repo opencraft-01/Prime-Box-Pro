@@ -143,10 +143,11 @@ fun EuthopiarTheme(
 
     val windowDimensions = rememberWindowDimensions()
 
+    val effectiveUiBlur = preferenceUiBlur && preferenceGlassStyle != com.primebox.app.pro.data.preferences.GlassStyle.DEFAULT
     CompositionLocalProvider(
         LocalReduceMotion provides reduceMotion,
         LocalAmoledMode provides isAmoled,
-        LocalUiBlurEnabled provides preferenceUiBlur,
+        LocalUiBlurEnabled provides effectiveUiBlur,
         LocalGlassStyle provides preferenceGlassStyle,
         LocalAppSurfaces provides surfaces
     ) {

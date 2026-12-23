@@ -82,6 +82,7 @@ enum class GlassStyle(
     val label: String,
     val description: String
 ) {
+    DEFAULT("default", "Default", "Solid opaque surfaces with no glass or transparency"),
     FROSTED("frosted", "Frosted Glass", "Subtle 24dp frosted acrylic backdrop blur"),
     LIQUID("liquid", "Liquid Glass", "Optical light bending, edge refraction, and fluid lens morphing");
 

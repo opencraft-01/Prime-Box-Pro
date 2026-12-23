@@ -2178,6 +2178,7 @@ private fun cardScaleDisplayLabel(mode: CardScaleMode): String = when (mode) {
 
 @Composable
 private fun glassStyleDisplayLabel(style: GlassStyle): String = when (style) {
+    GlassStyle.DEFAULT -> GlassStyle.DEFAULT.label
     GlassStyle.LIQUID -> stringResource(R.string.onboarding_glass_liquid)
     GlassStyle.FROSTED -> stringResource(R.string.onboarding_glass_frosted)
 }
@@ -2682,6 +2683,7 @@ private fun OnboardingPage4Appearance(
         stringResource(R.string.onboarding_theme_desc_dark)
     }
     val glassDescription = when (selectedGlassStyle) {
+        GlassStyle.DEFAULT -> GlassStyle.DEFAULT.description
         GlassStyle.LIQUID -> stringResource(R.string.onboarding_glass_desc_liquid)
         GlassStyle.FROSTED -> stringResource(R.string.onboarding_glass_desc_frosted)
     }
@@ -2797,11 +2799,12 @@ private fun OnboardingPage4Appearance(
                 val liquidLabel = stringResource(R.string.onboarding_glass_liquid)
                 val frostedLabel = stringResource(R.string.onboarding_glass_frosted)
                 OnboardingSegmentedControl(
-                    options = listOf(GlassStyle.LIQUID, GlassStyle.FROSTED),
+                    options = listOf(GlassStyle.DEFAULT, GlassStyle.LIQUID, GlassStyle.FROSTED),
                     selectedOption = selectedGlassStyle,
                     onOptionSelected = onGlassStyleChanged,
                     labelProvider = { style ->
                         when (style) {
+                            GlassStyle.DEFAULT -> GlassStyle.DEFAULT.label
                             GlassStyle.LIQUID -> liquidLabel
                             GlassStyle.FROSTED -> frostedLabel
                         }

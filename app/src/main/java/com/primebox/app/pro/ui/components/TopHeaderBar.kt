@@ -117,16 +117,21 @@ fun BoxScope.EuthopiarHeaderBackdrop(
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val reduceMotion = LocalReduceMotion.current
     val glassStyle = LocalGlassStyle.current
+    val isDefaultSolid = glassStyle == GlassStyle.DEFAULT
     val isLiquidGlass = glassStyle == GlassStyle.LIQUID
     val isLowEnd = remember(context) { context.isLowEndHardware() }
-    val fallbackColor = EuthopiarHeaderHazeTokens.fallbackColor(isAmoled)
+    val fallbackColor = if (isDefaultSolid) {
+        if (isAmoled) Color.Black else com.primebox.app.pro.ui.theme.EuthopiarColors.SurfaceLow
+    } else {
+        EuthopiarHeaderHazeTokens.fallbackColor(isAmoled)
+    }
 
     val canUseHeaderLiquidGpu = isLiquidGlass &&
         uiBlurEnabled &&
         !isLowEnd &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         liquidBackdropController != null
-    val isUsingHaze = uiBlurEnabled && !isLowEnd && hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val isUsingHaze = !isDefaultSolid && uiBlurEnabled && !isLowEnd && hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     val isBarGlassActive by remember(glassFraction) {
         derivedStateOf { glassFraction().coerceIn(0f, 1f) > EuthopiarHeaderTokens.GlassActivationThreshold }

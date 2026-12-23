@@ -194,7 +194,6 @@ import com.primebox.app.pro.data.preferences.GlassStyle
 import com.primebox.app.pro.ui.components.AnchoredInWindowGlassPopup
 import com.primebox.app.pro.ui.components.AppAsyncImage
 import com.primebox.app.pro.ui.components.AppTabRow
-import com.primebox.app.pro.ui.navigation.detailTransformTarget
 import com.primebox.app.pro.ui.components.EuthopiarHeaderBackdrop
 import com.primebox.app.pro.ui.components.EuthopiarStickyHeaderBar
 import com.primebox.app.pro.ui.components.HeaderGlassActionButton
@@ -472,19 +471,11 @@ fun MediaDetailsScreen(
 
     val rootReduceMotion = LocalReduceMotion.current
 
-    val sharedCtx = com.primebox.app.pro.ui.navigation.LocalSharedCtx.current
     CompositionLocalProvider(LocalLongPressHazeState provides detailsHazeState) {
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .background(screenBg)
-                // Target side of the container transform: the thumbnail grows into this page.
-                .let { base ->
-                    base.detailTransformTarget(
-                        ctx = sharedCtx,
-                        key = "detail|$mediaId"
-                    )
-                }
         ) {
             Crossfade(
                 targetState = uiState,
@@ -828,23 +819,7 @@ fun MediaDetailsScreen(
                         val density = LocalDensity.current
                         val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                         val statusBarInsetPx = with(density) { statusBarInset.toPx() }
-                        // Opening animation carried over from the main PrimeBox build: the hero
-                        // starts a little taller, as if the card grew into the page, then eases
-                        // down to its resting height after the flight lands.
-                        var heroLanded by remember { androidx.compose.runtime.mutableStateOf(false) }
-                        androidx.compose.runtime.LaunchedEffect(Unit) {
-                            kotlinx.coroutines.delay(420)
-                            heroLanded = true
-                        }
-                        val restingHeroHeight = (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
-                        val heroHeight by androidx.compose.animation.core.animateDpAsState(
-                            targetValue = if (heroLanded) restingHeroHeight else restingHeroHeight + 60.dp,
-                            animationSpec = androidx.compose.animation.core.tween(
-                                durationMillis = if (heroLanded) 460 else 180,
-                                easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
-                            ),
-                            label = "detailHeroHeight"
-                        )
+                        val heroHeight = (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
                         val heroHeightPx = with(density) { heroHeight.toPx() }
                         val barContentHeight = EuthopiarHeaderTokens.barHeight(windowDims.isCompactHeight)
                         val topBarHeight = statusBarInset + barContentHeight

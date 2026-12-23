@@ -100,14 +100,20 @@ fun AppBottomSheet(
     val context = LocalContext.current
     val isAmoled = LocalAmoledMode.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
-    val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
+    val glassStyle = LocalGlassStyle.current
+    val isDefaultSolid = glassStyle == GlassStyle.DEFAULT
+    val isLiquidGlass = glassStyle == GlassStyle.LIQUID
     val isLowEnd = remember(context) { context.isLowEndHardware() }
-    val effectiveBlur = uiBlurEnabled && !isLowEnd
-    val containerColor = EuthopiarGlassTokens.resolveSheetContainerColor(
-        isLiquidGlass = isLiquidGlass,
-        isAmoled = isAmoled,
-        blurEnabled = effectiveBlur
-    )
+    val effectiveBlur = uiBlurEnabled && !isLowEnd && !isDefaultSolid
+    val containerColor = if (isDefaultSolid) {
+        if (isAmoled) Color.Black else com.primebox.app.pro.ui.theme.EuthopiarColors.SurfaceLow
+    } else {
+        EuthopiarGlassTokens.resolveSheetContainerColor(
+            isLiquidGlass = isLiquidGlass,
+            isAmoled = isAmoled,
+            blurEnabled = effectiveBlur
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -117,7 +123,11 @@ fun AppBottomSheet(
         shape = ShapeL,
         containerColor = containerColor,
         tonalElevation = 0.dp,
-        scrimColor = if (isLiquidGlass) Color.Black.copy(alpha = 0.42f) else OverlayScrim,
+        scrimColor = when {
+            isDefaultSolid -> Color.Black.copy(alpha = 0.65f)
+            isLiquidGlass -> Color.Black.copy(alpha = 0.42f)
+            else -> OverlayScrim
+        },
         dragHandle = {
             EuthopiarSheetDragHandle(
                 isLiquidGlass = isLiquidGlass,

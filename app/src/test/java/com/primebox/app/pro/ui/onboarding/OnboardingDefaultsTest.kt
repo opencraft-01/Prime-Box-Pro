@@ -27,7 +27,8 @@ class OnboardingDefaultsTest {
     fun `glass style and card scale defaults match look and feel controls`() {
         assertEquals(GlassStyle.LIQUID, GlassStyle.fromId(null))
         assertEquals(GlassStyle.FROSTED, GlassStyle.fromId(GlassStyle.FROSTED.id))
-        assertEquals(setOf(GlassStyle.LIQUID, GlassStyle.FROSTED), GlassStyle.entries.toSet())
+        assertEquals(GlassStyle.DEFAULT, GlassStyle.fromId(GlassStyle.DEFAULT.id))
+        assertEquals(setOf(GlassStyle.DEFAULT, GlassStyle.LIQUID, GlassStyle.FROSTED), GlassStyle.entries.toSet())
         assertEquals(CardScaleMode.FLAGSHIP, CardScaleMode.fromId(null))
     }
 }

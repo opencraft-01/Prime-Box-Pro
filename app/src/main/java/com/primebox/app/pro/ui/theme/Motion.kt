@@ -487,6 +487,9 @@ object EuthopiarNavTransitions {
     ): EnterTransition {
         val fromTab = navbarTabIdForRoute(fromRoute)
         val toTab = navbarTabIdForRoute(toRoute)
+        if (fromTab == null && toTab != null && fromRoute?.startsWith("details/") == true) {
+            return detailsPopEnter(reduceMotion)
+        }
         if (fromTab == null && toTab != null && isLateralChildRoute(fromRoute)) {
             return lateralPopEnter(reduceMotion, isRtl = isRtl)
         }
@@ -528,6 +531,9 @@ object EuthopiarNavTransitions {
     ): ExitTransition {
         val fromTab = navbarTabIdForRoute(fromRoute)
         val toTab = navbarTabIdForRoute(toRoute)
+        if (fromTab != null && toTab == null && toRoute?.startsWith("details/") == true) {
+            return detailsExit(reduceMotion)
+        }
         if (fromTab != null && toTab == null && isLateralChildRoute(toRoute)) {
             return lateralPushExit(reduceMotion, isRtl = isRtl)
         }
@@ -593,6 +599,46 @@ object EuthopiarNavTransitions {
             animationSpec = tween(250, easing = Motion.DrawerCurve),
             targetOffsetX = { fullWidth -> if (isRtl) -fullWidth else fullWidth }
         ) + fadeOut(tween(210, delayMillis = 30, easing = Motion.EaseOutQuint))
+
+    fun detailsEnter(reduceMotion: Boolean): EnterTransition =
+        if (reduceMotion) fadeIn(snap())
+        else fadeIn(tween(260, easing = Motion.EaseOutQuint)) +
+            scaleIn(
+                initialScale = 0.96f,
+                animationSpec = tween(300, easing = Motion.EaseOutQuint)
+            ) +
+            slideInVertically(
+                animationSpec = tween(300, easing = Motion.EaseOutQuint),
+                initialOffsetY = { (it * 0.035f).toInt() }
+            )
+
+    fun detailsExit(reduceMotion: Boolean): ExitTransition =
+        if (reduceMotion) fadeOut(snap())
+        else fadeOut(tween(200, easing = Motion.EaseOutQuint)) +
+            scaleOut(
+                targetScale = 0.965f,
+                animationSpec = tween(240, easing = Motion.EaseOutQuint)
+            )
+
+    fun detailsPopEnter(reduceMotion: Boolean): EnterTransition =
+        if (reduceMotion) fadeIn(snap())
+        else fadeIn(tween(240, easing = Motion.EaseOutQuint)) +
+            scaleIn(
+                initialScale = 0.965f,
+                animationSpec = tween(280, easing = Motion.EaseOutQuint)
+            )
+
+    fun detailsPopExit(reduceMotion: Boolean): ExitTransition =
+        if (reduceMotion) fadeOut(snap())
+        else fadeOut(tween(200, easing = Motion.EaseOutQuint)) +
+            scaleOut(
+                targetScale = 0.96f,
+                animationSpec = tween(240, easing = Motion.EaseOutQuint)
+            ) +
+            slideOutVertically(
+                animationSpec = tween(240, easing = Motion.EaseOutQuint),
+                targetOffsetY = { (it * 0.035f).toInt() }
+            )
 
     fun fadeThroughEnter(reduceMotion: Boolean): EnterTransition =
         if (reduceMotion) fadeIn(snap())
@@ -746,7 +792,8 @@ fun Modifier.pressable(
 ): Modifier = composed {
     val reduceMotion = LocalReduceMotion.current
     val haptic = LocalHapticFeedback.current
-    var isPressed by remember { mutableStateOf(false) }
+    val actualInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isPressed by actualInteractionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled && !reduceMotion) scaleDown else 1f,
@@ -760,27 +807,39 @@ fun Modifier.pressable(
         label = "pressAlpha"
     )
 
-    val actualInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-
     val lastClickTime = remember { longArrayOf(-100000L) }
-    val debouncedOnClick = remember(onClick, debounceIntervalMs) {
+    val debouncedOnClick = remember(onClick, debounceIntervalMs, haptic) {
         {
             val now = SystemClock.elapsedRealtime()
             if (debounceIntervalMs <= 0L || now - lastClickTime[0] >= debounceIntervalMs) {
                 lastClickTime[0] = now
+                try {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                } catch (_: Throwable) {}
                 onClick()
             }
         }
     }
 
-    val clickModifier = if (onLongClick != null) {
+    val hapticOnLongClick = remember(onLongClick, haptic) {
+        onLongClick?.let { callback ->
+            {
+                try {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                } catch (_: Throwable) {}
+                callback()
+            }
+        }
+    }
+
+    val clickModifier = if (hapticOnLongClick != null) {
         Modifier.combinedClickable(
             interactionSource = actualInteractionSource,
             indication = null,
             enabled = enabled,
             role = role,
             onClickLabel = onClickLabel,
-            onLongClick = onLongClick,
+            onLongClick = hapticOnLongClick,
             onClick = debouncedOnClick
         )
     } else {
@@ -801,18 +860,6 @@ fun Modifier.pressable(
             this.alpha = alpha
         }
         .then(clickModifier)
-        .pointerInput(enabled) {
-            if (!enabled) return@pointerInput
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                isPressed = true
-                try {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                } catch (_: Throwable) {}
-                waitForUpOrCancellation()
-                isPressed = false
-            }
-        }
 }
 
 /**

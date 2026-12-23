@@ -576,7 +576,7 @@ fun EditorialDownloadContent(
             Spacer(modifier = Modifier.height(Dimens.spacing8))
 
             Text(
-                text = "Downloads",
+                text = if (playMode) "Play" else "Downloads",
                 style = TextStyle(
                     fontFamily = AppFontFamily,
                     fontWeight = FontWeight.Medium,
@@ -763,7 +763,7 @@ fun EditorialDownloadContent(
                     // Best Match Hero Card with stable slot key
                     if (heroStream != null) {
                         item(key = "editorial_hero_slot") {
-                            val heroFallback = DownloadTokens.calculateEstimatedStreamSize(runtimeMinutes, heroStream.quality)
+                            val heroFallback = DownloadRepository.UNKNOWN_SIZE
 
                             AnimatedContent(
                                 targetState = heroStream,
@@ -786,7 +786,11 @@ fun EditorialDownloadContent(
                                     enabled = activeDownloadStreamId == null,
                                     isInitialEntrance = isInitialEntrance,
                                     fallbackEstimate = heroFallback,
-                                    onDownloadClick = { onDownloadClick(targetHero, cleanKey) }
+                                    playMode = playMode,
+                                    onDownloadClick = {
+                                        if (playMode && onPlayStream != null) onPlayStream(targetHero, cleanKey)
+                                        else onDownloadClick(targetHero, cleanKey)
+                                    }
                                 )
                             }
                             Spacer(modifier = Modifier.height(DownloadTokens.heroGapBottom))
@@ -801,7 +805,7 @@ fun EditorialDownloadContent(
                         val stream = item.stream
                         val cleanKey = DownloadTokens.getStableStreamKey(stream)
                         val itemState = if (activeDownloadStreamId == cleanKey || activeDownloadStreamId == item.key) activeDownloadState else StreamDownloadState.IDLE
-                        val rowFallback = DownloadTokens.calculateEstimatedStreamSize(runtimeMinutes, stream.quality)
+                        val rowFallback = DownloadRepository.UNKNOWN_SIZE
 
                         Column(modifier = Modifier.fillMaxWidth()) {
                             DownloadSourceRow(

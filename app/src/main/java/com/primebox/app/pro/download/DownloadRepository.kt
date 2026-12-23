@@ -363,7 +363,7 @@ class DownloadRepository private constructor(private val context: Context) {
         val option = DownloadOption(
             title = stream.name ?: detail.title,
             quality = stream.quality ?: if (stream.isTorrentStream) "Torrent P2P" else "Direct Stream",
-            size = stream.size ?: "~2.0 GB",
+            size = stream.size?.takeIf { it.isNotBlank() } ?: UNKNOWN_SIZE,
             url = downloadUrl,
             source = stream.sourceName ?: stream.addonName,
             provider = stream.addonName,
@@ -596,7 +596,7 @@ class DownloadRepository private constructor(private val context: Context) {
         val option = DownloadOption(
             title = detail.title,
             quality = qualityLabel,
-            size = streamSource.size ?: "~1.5 GB",
+            size = streamSource.size?.takeIf { it.isNotBlank() } ?: UNKNOWN_SIZE,
             url = streamSource.url,
             source = streamSource.serverName.ifBlank { "Stream Mirror" },
             headers = streamSource.headers,
@@ -886,6 +886,9 @@ class DownloadRepository private constructor(private val context: Context) {
     }
 
     companion object {
+        /** Shown when the provider gives no size. We never invent a number. */
+        const val UNKNOWN_SIZE = "Size unknown"
+
         const val SAFETY_STORAGE_BUFFER_BYTES = 500L * 1024L * 1024L // 500 MB
         @Volatile
         private var instance: DownloadRepository? = null

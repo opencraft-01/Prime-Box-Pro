@@ -9,6 +9,7 @@ import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
@@ -1344,7 +1345,19 @@ fun LiquidGlassBackdropLayer(
     val context = LocalContext.current
     val density = LocalDensity.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
+    val glassStyle = LocalGlassStyle.current
     val isAmoled = LocalAmoledMode.current
+    if (glassStyle == GlassStyle.DEFAULT) {
+        val solidColor = if (isAmoled) Color.Black else EuthopiarColors.SurfaceLow
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(solidColor, shape)
+                .border(0.75.dp, EuthopiarColors.HairlineDividerSubtle, shape)
+        )
+        return
+    }
+
     val reduceMotion = LocalReduceMotion.current
     val backdropController = backdropControllerOverride ?: LocalLiquidBackdropController.current
     val lightState = LocalLiquidLightState.current
@@ -1571,8 +1584,20 @@ fun Modifier.adaptiveGlassSurface(
     val context = LocalContext.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val isLowEnd = remember(context) { context.isLowEndHardware() }
-    val canBlur = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
     val activePress = pressProgress.coerceIn(0f, 1f)
+
+    if (glassStyle == GlassStyle.DEFAULT) {
+        val solidColor = when (variant) {
+            LiquidGlassVariant.PROMINENT_LIGHT -> Color.White
+            LiquidGlassVariant.DARK_CRYSTAL -> if (isAmoled) Color.Black else EuthopiarColors.SurfaceLow
+        }
+        return this
+            .clip(shape)
+            .background(solidColor, shape)
+            .border(0.75.dp, EuthopiarColors.HairlineDividerSubtle, shape)
+    }
+
+    val canBlur = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
 
     val fallbackColor = when (variant) {
         LiquidGlassVariant.PROMINENT_LIGHT -> Color.White.copy(alpha = 0.88f + 0.10f * activePress)

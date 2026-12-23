@@ -366,10 +366,12 @@ object DownloadTokens {
     /**
      * Parsed size components for typography layout and count-up animation.
      */
-    fun parseStreamSize(raw: String?, fallbackEstimate: String = "2.00 GB"): ParsedStreamSize {
+    fun parseStreamSize(raw: String?, fallbackEstimate: String = "Size unknown"): ParsedStreamSize {
         val input = raw?.takeIf { it.isNotBlank() } ?: fallbackEstimate
         val cleaned = input.replace(",", "").trim().removePrefix("~").trim()
-        val regex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]+)?""")
+        // Only accept a number that carries a real size unit, so a resolution such as
+        // "1080p" or a year in the title is never mistaken for the file size.
+        val regex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)""", RegexOption.IGNORE_CASE)
         val match = regex.find(cleaned)
 
         if (match != null) {

@@ -384,7 +384,7 @@ fun AppearanceSettingsPage(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (!uiBlurEnabled) {
+                    text = if (!uiBlurEnabled && glassStyle != GlassStyle.DEFAULT) {
                         stringResource(R.string.settings_glass_blur_off_hint)
                     } else {
                         glassStyle.description

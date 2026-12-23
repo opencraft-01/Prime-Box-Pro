@@ -1403,7 +1403,15 @@ private fun Modifier.frostedGlassSurface(
     hazeState: HazeState?
 ): Modifier = composed {
     val uiBlurEnabled = LocalUiBlurEnabled.current
+    val glassStyle = LocalGlassStyle.current
     val isAmoled = LocalAmoledMode.current
+    if (glassStyle == GlassStyle.DEFAULT) {
+        val solidColor = if (isAmoled) Color.Black else EuthopiarColors.SurfaceLow
+        return@composed this
+            .clip(shape)
+            .background(solidColor, shape)
+            .border(0.75.dp, EuthopiarColors.HairlineDividerSubtle, shape)
+    }
     val isLowEnd = LocalContext.current.isLowEndHardware()
     val fallbackColor = GlassDefaults.navbarFallback(isAmoled)
     val canBlur = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null

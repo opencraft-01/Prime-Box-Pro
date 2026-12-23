@@ -84,7 +84,7 @@ object EuthopiarHeaderTokens {
      */
     fun motionFor(glassStyle: GlassStyle): HeaderMotionSpec = when (glassStyle) {
         GlassStyle.LIQUID -> LiquidMotion
-        GlassStyle.FROSTED -> FrostedMotion
+        GlassStyle.FROSTED, GlassStyle.DEFAULT -> FrostedMotion
     }
 
     /**

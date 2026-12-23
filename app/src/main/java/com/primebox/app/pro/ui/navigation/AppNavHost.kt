@@ -369,7 +369,7 @@ fun AppNavHost(
         LocalSnackbarController provides snackbarController,
         LocalTabReselection provides tabReselectionEvents,
         com.primebox.app.pro.ui.theme.LocalAmoledMode provides isAmoledMode,
-        com.primebox.app.pro.ui.theme.LocalUiBlurEnabled provides isUiBlurEnabled,
+        com.primebox.app.pro.ui.theme.LocalUiBlurEnabled provides (isUiBlurEnabled && glassStyle != com.primebox.app.pro.data.preferences.GlassStyle.DEFAULT),
         com.primebox.app.pro.ui.theme.LocalGlassStyle provides glassStyle,
         com.primebox.app.pro.data.gifts.LocalEntitlements provides giftEntitlements
     ) {
@@ -686,10 +686,12 @@ fun AppNavHost(
                     !currentRoute.startsWith("player") &&
                     currentRoute != "settings/tv_companion" &&
                     dismissedPillForTvId != activeConnectedTvEarly.id
-                val needsOverlayHaze = glassOverlayHostState.hasEntries ||
-                    snackbarHostState.currentSnackbarData != null ||
-                    showTvQuickPillEarly ||
-                    WalkthroughCoordinator.instance.isActive
+                val needsOverlayHaze = isUiBlurEnabled && !isLowEndDevice && (
+                    glassOverlayHostState.hasEntries ||
+                        snackbarHostState.currentSnackbarData != null ||
+                        showTvQuickPillEarly ||
+                        WalkthroughCoordinator.instance.isActive
+                    )
                 val needsNavbarHaze = isUiBlurEnabled &&
                     !isLowEndDevice &&
                     !captureLiquidBackdrop &&
@@ -702,7 +704,6 @@ fun AppNavHost(
                             .fillMaxSize()
                             .then(if (needsOverlayHaze) Modifier.hazeSource(state = overlayHazeState, zIndex = 0f) else Modifier)
                     ) {
-                    androidx.compose.animation.SharedTransitionLayout {
                     NavHost(
                         navController = navController,
                         startDestination = NavTab.HOME.route,
@@ -949,10 +950,10 @@ fun AppNavHost(
                     navArgument("posterUrl") { type = NavType.StringType; nullable = true; defaultValue = null },
                     navArgument("logoUrl") { type = NavType.StringType; nullable = true; defaultValue = null }
                 ),
-                enterTransition = { EuthopiarNavTransitions.lateralPushEnter(reduceMotion) },
-                exitTransition = { EuthopiarNavTransitions.lateralPushExit(reduceMotion) },
-                popEnterTransition = { EuthopiarNavTransitions.lateralPopEnter(reduceMotion) },
-                popExitTransition = { EuthopiarNavTransitions.lateralPopExit(reduceMotion) }
+                enterTransition = { EuthopiarNavTransitions.detailsEnter(reduceMotion) },
+                exitTransition = { EuthopiarNavTransitions.detailsExit(reduceMotion) },
+                popEnterTransition = { EuthopiarNavTransitions.detailsPopEnter(reduceMotion) },
+                popExitTransition = { EuthopiarNavTransitions.detailsPopExit(reduceMotion) }
             ) { backStackEntry ->
                 val rawMediaId = backStackEntry.arguments?.getString("mediaId") ?: return@composable
                 val mediaId = safeDecode(rawMediaId)
@@ -969,11 +970,6 @@ fun AppNavHost(
                 val initialLogoUrl = rawLogoUrl?.takeIf { it.isNotBlank() }?.let { url ->
                     if (url.contains("%3A", ignoreCase = true)) safeDecode(url) else url
                 }
-                // The details page is the target of the container transform: the thumbnail
-                // grows into it and shrinks back on the way home.
-                androidx.compose.runtime.CompositionLocalProvider(
-                    LocalSharedCtx provides SharedCtx(this@SharedTransitionLayout, this)
-                ) {
                 MediaDetailsScreen(
                     mediaId = mediaId,
                     provider = provider,
@@ -1047,7 +1043,6 @@ fun AppNavHost(
                         navController.navigateSafely("recommender")
                     }
                 )
-                }
             }
 
             composable(
@@ -1720,7 +1715,6 @@ fun AppNavHost(
                         .then(ignitionNavModifier)
                 )
             }
-                    }
                     }
 
             val snackbarLiftTarget = if (showBottomNav && navbarVisible.value) 1f else 0f
