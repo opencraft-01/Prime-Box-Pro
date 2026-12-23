@@ -6753,7 +6753,10 @@ class PlayerViewModel(
             sourceType = parsedSourceType,
             technicalTags = mergedTags,
             languageBadge = compactLanguageBadge,
-            description = s.description?.trim()?.takeIf { it.isNotBlank() }
+            description = s.description?.trim()?.takeIf { it.isNotBlank() },
+            // Feed the audio match scoring: without these the preference score is always 0.
+            audioLanguages = parsedLangs,
+            isMultiAudio = parsedLangs.size > 1
         )
     }
 
