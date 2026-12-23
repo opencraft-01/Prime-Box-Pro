@@ -453,10 +453,21 @@ object AppCacheManager {
         var deletedCount = 0
         val staleApkCutoff = nowMs - DAY_MS
 
+        // File.toPath() is missing on some Android 10 builds and throws NoSuchMethodError.
+        fun isSymbolicLinkSafe(file: File): Boolean = try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                java.nio.file.Files.isSymbolicLink(file.toPath())
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
+        }
+
         val updatesDir = File(cacheRoot, DIR_UPDATES)
         if (updatesDir.exists() && updatesDir.isDirectory) {
             updatesDir.listFiles()?.forEach { file ->
-                if (file.isFile && !Files.isSymbolicLink(file.toPath()) &&
+                if (file.isFile && !isSymbolicLinkSafe(file) &&
                     !isExcludedCanonical(file, excludedCanonicalPaths) &&
                     file.lastModified() < staleApkCutoff
                 ) {

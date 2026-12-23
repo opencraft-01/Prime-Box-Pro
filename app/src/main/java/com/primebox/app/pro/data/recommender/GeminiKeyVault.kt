@@ -31,7 +31,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 private val Context.geminiVaultDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "euthopiar_ai_vault"
+    name = "euthopiar_ai_vault",
+    corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
 /**

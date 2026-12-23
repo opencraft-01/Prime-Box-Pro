@@ -45,7 +45,10 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.IOException
 
-private val Context.giftsDataStore: DataStore<Preferences> by preferencesDataStore(name = "euthopiar_gifts")
+private val Context.giftsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "euthopiar_gifts",
+    corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 val LocalEntitlements = staticCompositionLocalOf { EntitlementSnapshot.EMPTY }
 

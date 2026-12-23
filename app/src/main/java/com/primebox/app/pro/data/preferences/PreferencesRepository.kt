@@ -15,7 +15,45 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
-val Context.preferencesDataStore: DataStore<Preferences> by preferencesDataStore(name = "euthopiar_settings")
+/**
+ * A stored value can be a different numeric type after an upgrade, which used to throw
+ * ClassCastException on read. These coerce instead of crashing.
+ */
+internal fun Preferences.getLongSafe(key: Preferences.Key<Long>, default: Long = 0L): Long {
+    val raw = asMap()[key] ?: asMap().entries.firstOrNull { it.key.name == key.name }?.value
+    return when (raw) {
+        is Long -> raw
+        is Number -> raw.toLong()
+        is String -> raw.toLongOrNull() ?: default
+        else -> default
+    }
+}
+
+internal fun Preferences.getFloatSafe(key: Preferences.Key<Float>, default: Float = 0f): Float {
+    val raw = asMap()[key] ?: asMap().entries.firstOrNull { it.key.name == key.name }?.value
+    return when (raw) {
+        is Float -> raw
+        is Number -> raw.toFloat()
+        is String -> raw.toFloatOrNull() ?: default
+        else -> default
+    }
+}
+
+internal fun Preferences.getIntSafe(key: Preferences.Key<Int>, default: Int = 0): Int {
+    val raw = asMap()[key] ?: asMap().entries.firstOrNull { it.key.name == key.name }?.value
+    return when (raw) {
+        is Int -> raw
+        is Number -> raw.toInt()
+        is String -> raw.toIntOrNull() ?: default
+        else -> default
+    }
+}
+
+val Context.preferencesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "euthopiar_settings",
+    // A corrupt file used to crash the app on startup; reset it instead.
+    corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 enum class CardScaleMode(
     val id: String,
