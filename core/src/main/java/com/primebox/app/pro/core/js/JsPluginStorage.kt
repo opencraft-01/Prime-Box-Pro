@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.decodeToSequence
 import kotlinx.serialization.json.Json
 import java.io.File
 
@@ -89,32 +90,51 @@ class JsPluginStorage(private val context: Context) {
             } catch (_: Exception) {}
         }
 
-        val scrapers = if (scrapersMetadataFile.exists()) {
-            runCatching {
-                json.decodeFromString<List<PluginScraper>>(scrapersMetadataFile.readText())
-            }.getOrElse { emptyList() }
-        } else emptyList()
+        // v1.9.8: decode the metadata file as a stream instead of readText() + one big list.
+        // The old path held the whole JSON plus every scraper's JS source in memory at once
+        // (137 MB peak) and took the app down with an OOM.
+        var rawCount = 0
+        var hadInlineCode = false
+        val populatedList = mutableListOf<PluginScraper>()
 
-        val populated = scrapers.map { scraper ->
-            val rId = scraper.canonicalRepoId
-            val cleanId = scraper.id.substringAfter(":")
-            val namespacedId = if (scraper.id.contains(":")) scraper.id else getStorageKey(rId, cleanId)
-            val namespacedFile = getPluginScriptFile(rId, cleanId)
-            val legacyFile = File(legacyPluginsDir, "$cleanId.js")
-            val code = when {
-                namespacedFile.exists() -> namespacedFile.readText()
-                legacyFile.exists() -> {
-                    val content = legacyFile.readText()
-                    try { namespacedFile.writeText(content) } catch (_: Exception) {}
-                    content
+        if (scrapersMetadataFile.exists()) {
+            try {
+                java.io.FileInputStream(scrapersMetadataFile).buffered().use { input ->
+                    for (scraper in json.decodeToSequence<PluginScraper>(input)) {
+                        rawCount++
+                        if (scraper.code.isNotBlank()) hadInlineCode = true
+                        val rId = scraper.canonicalRepoId
+                        val cleanId = scraper.id.substringAfter(":")
+                        val namespacedId = if (scraper.id.contains(":")) scraper.id else getStorageKey(rId, cleanId)
+                        val namespacedFile = getPluginScriptFile(rId, cleanId)
+                        val legacyFile = File(legacyPluginsDir, "$cleanId.js")
+                        val code = when {
+                            namespacedFile.exists() -> namespacedFile.readText()
+                            legacyFile.exists() -> {
+                                val content = legacyFile.readText()
+                                try { writeTextAtomically(namespacedFile, content) } catch (_: Exception) {}
+                                content
+                            }
+                            else -> {
+                                if (scraper.code.isNotBlank()) {
+                                    try { writeTextAtomically(namespacedFile, scraper.code) } catch (_: Exception) {}
+                                }
+                                scraper.code
+                            }
+                        }
+                        val supported = if (scraper.supportedTypes.isEmpty()) listOf("movie", "tv") else scraper.supportedTypes
+                        populatedList.add(scraper.copy(id = namespacedId, code = code, supportedTypes = supported, repoId = rId))
+                    }
                 }
-                else -> scraper.code
+            } catch (_: OutOfMemoryError) {
+                android.util.Log.e("JsPluginStorage", "scrapers.json exceeded heap while loading; keeping entries decoded so far")
+            } catch (_: Exception) {
             }
-            val supported = if (scraper.supportedTypes.isEmpty()) listOf("movie", "tv") else scraper.supportedTypes
-            scraper.copy(id = namespacedId, code = code, supportedTypes = supported, repoId = rId)
-        }.distinctBy { it.id }
+        }
 
-        if (populated.size != scrapers.size) {
+        val populated = populatedList.distinctBy { it.id }
+
+        if (populated.size != rawCount || hadInlineCode) {
             try { writeTextAtomically(scrapersMetadataFile, json.encodeToString(populated)) } catch (_: Exception) {}
         }
         _scrapersFlow.value = populated
