@@ -138,7 +138,10 @@ data class ServerSourceOption(
     val sourceType: String? = null,
     val technicalTags: List<String> = emptyList(),
     val languageBadge: String? = null,
-    val description: String? = null
+    val description: String? = null,
+    // v1.9.8: needed for the audio auto-match scoring.
+    val audioLanguages: List<String> = emptyList(),
+    val isMultiAudio: Boolean = false
 )
 
 data class VideoQualityOption(
@@ -4094,7 +4097,8 @@ class PlayerViewModel(
     fun scoreServerForInitialAutoPlay(
         option: ServerSourceOption,
         hasDebrid: Boolean,
-        preferredQualityHeight: Int = 1080
+        preferredQualityHeight: Int = 1080,
+        preferredAudioLanguage: String? = userPreferredAudioLanguage
     ): Double {
         var score = 0.0
         val src = option.streamSource
@@ -4196,6 +4200,13 @@ class PlayerViewModel(
         if (isDvOnly) {
             score -= 30.0
         }
+
+        // 4. Audio language preference tier (exact > multi+preferred > multi generic > unknown > mismatch)
+        score += SmartStreamSelection.audioPreferenceScore(
+            audioLanguages = option.audioLanguages,
+            isMultiAudio = option.isMultiAudio,
+            preferredAudioCode = preferredAudioLanguage
+        )
 
         return score
     }
