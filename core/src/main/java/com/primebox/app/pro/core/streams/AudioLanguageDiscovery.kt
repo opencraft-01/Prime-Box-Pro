@@ -301,6 +301,26 @@ object AudioLanguageDiscovery {
      * Formats discovered languages into clean text badge notation:
      * e.g. [ENG · JPN] or [MULTI] or [ENG] • [MULTI]
      */
+    fun normalizeLanguageCode(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val cleaned = raw
+            .trim()
+            .removePrefix("[").removeSuffix("]")
+            .removePrefix("(").removeSuffix(")")
+            .substringBefore('-').substringBefore('_')
+            .trim()
+            .lowercase()
+        if (cleaned.isBlank() || cleaned == "und" || cleaned == "unknown" || cleaned == "auto") return null
+        iso2ToIso3[cleaned]?.let { return it }
+        // Handle phrases like "Multi Audio", "Hindi Dub", "English (Original)"
+        val strippedParen = raw.trim().lowercase()
+        iso2ToIso3[strippedParen]?.let { return it }
+        if (strippedParen.contains("multi")) return "MULTI"
+        if (strippedParen.contains("dual")) return "DUAL"
+        val firstWord = strippedParen.split(Regex("""[\s(\[,/]+""")).firstOrNull()?.trim().orEmpty()
+        return iso2ToIso3[firstWord]
+    }
+
     fun formatLanguageBadges(languages: List<String>): String? {
         if (languages.isEmpty()) return null
         val distinct = languages.distinct()
