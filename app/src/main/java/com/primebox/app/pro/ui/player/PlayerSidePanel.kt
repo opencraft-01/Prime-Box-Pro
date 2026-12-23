@@ -189,11 +189,33 @@ fun PlayerSidePanel(
     onToggleSmartFailover: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
     onInteraction: () -> Unit = {},
+    preferredAudioLanguage: String = "",
+    preferredQualityLabel: String = "",
+    onlyCloudStreamsFound: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (activePanel == PlayerSidePanelType.NONE) return
 
     val reduceMotion = LocalReduceMotion.current
+
+    // Sources filter state, hoisted so the count and Clear sit in the existing header.
+    var sourcesCategory by remember { mutableStateOf(StreamCategoryFilter.ALL) }
+    var sourcesAudioChip by remember { mutableStateOf("ALL") }
+    var sourcesQualityChip by remember { mutableStateOf("ALL") }
+    var sourcesSort by remember { mutableStateOf(SourceSortOption.BEST_MATCH) }
+    val sourcesHasActiveDebrid = remember { com.primebox.app.pro.core.debrid.DebridManager.hasActiveDebrid() }
+    val sourcesAudioChips = remember(servers, preferredAudioLanguage) {
+        SmartStreamSelection.buildAudioFilterChips(
+            options = servers.map { it.audioLanguages to it.isMultiAudio },
+            preferredAudioCode = preferredAudioLanguage
+        )
+    }
+    val sourcesQualityChips = remember(servers) {
+        SmartStreamSelection.buildQualityFilterChips(servers.map { it.resolutionLabel })
+    }
+    val effectiveSourcesAudio = if (sourcesAudioChip == "ALL" || sourcesAudioChip in sourcesAudioChips) sourcesAudioChip else "ALL"
+    val effectiveSourcesQuality = if (sourcesQualityChip == "ALL" || sourcesQualityChip in sourcesQualityChips) sourcesQualityChip else "ALL"
+
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val screenWidthDp = configuration.screenWidthDp.toFloat()
@@ -408,13 +430,29 @@ fun PlayerSidePanel(
                                 )
                             }
                             PlayerSidePanelType.SOURCES -> {
-                                SourcesListContent(
+                                SmartSourcesPanelContent(
                                     servers = servers,
                                     selectedServer = selectedServer,
                                     isSearching = isSearchingStreams,
+                                    preferredAudioLanguage = preferredAudioLanguage,
+                                    preferredQualityLabel = preferredQualityLabel,
+                                    onlyCloudStreamsFound = onlyCloudStreamsFound,
+                                    selectedCategory = sourcesCategory,
+                                    onSelectCategory = { sourcesCategory = it },
+                                    selectedAudioChip = effectiveSourcesAudio,
+                                    onSelectAudioChip = { sourcesAudioChip = it },
+                                    selectedQualityChip = effectiveSourcesQuality,
+                                    onSelectQualityChip = { sourcesQualityChip = it },
+                                    selectedSort = sourcesSort,
+                                    onSelectSort = { sourcesSort = it },
+                                    audioChips = sourcesAudioChips,
+                                    qualityChips = sourcesQualityChips,
+                                    hasActiveDebrid = sourcesHasActiveDebrid,
                                     onSelectServer = { server ->
                                         onSelectServer(server)
-                                        onDismiss()
+                                        if (!server.isCloudStream) {
+                                            onDismiss()
+                                        }
                                     }
                                 )
                             }
@@ -2150,6 +2188,635 @@ fun ResponsiveDialogueBoostControl(
                                 ),
                                 maxLines = 1,
                                 softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun SmartSourcesPanelContent(
+    servers: List<ServerSourceOption>,
+    selectedServer: ServerSourceOption?,
+    isSearching: Boolean,
+    preferredAudioLanguage: String,
+    preferredQualityLabel: String,
+    onlyCloudStreamsFound: Boolean,
+    selectedCategory: StreamCategoryFilter,
+    onSelectCategory: (StreamCategoryFilter) -> Unit,
+    selectedAudioChip: String,
+    onSelectAudioChip: (String) -> Unit,
+    selectedQualityChip: String,
+    onSelectQualityChip: (String) -> Unit,
+    selectedSort: SourceSortOption,
+    onSelectSort: (SourceSortOption) -> Unit,
+    audioChips: List<String>,
+    qualityChips: List<String>,
+    hasActiveDebrid: Boolean,
+    onSelectServer: (ServerSourceOption) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val filteredServers = remember(servers, selectedCategory, selectedAudioChip, selectedQualityChip, hasActiveDebrid) {
+        servers.filter { opt ->
+            matchesCategory(opt, selectedCategory, hasActiveDebrid) &&
+                SmartStreamSelection.matchesAudioChipFilter(opt.audioLanguages, opt.isMultiAudio, selectedAudioChip) &&
+                SmartStreamSelection.matchesQualityChipFilter(opt.resolutionLabel, selectedQualityChip)
+        }
+    }
+
+    // Cross-filtered counts per dimension so users see live results before tapping into a dead end
+    val availableTransportOptions = remember(servers, hasActiveDebrid, selectedAudioChip, selectedQualityChip) {
+        val candidates = buildList {
+            add(StreamCategoryFilter.ALL)
+            if (hasActiveDebrid) add(StreamCategoryFilter.DEBRID)
+            add(StreamCategoryFilter.P2P)
+        }
+        val counts = candidates.associateWith { filter ->
+            servers.count { opt ->
+                matchesCategory(opt, filter, hasActiveDebrid) &&
+                    SmartStreamSelection.matchesAudioChipFilter(opt.audioLanguages, opt.isMultiAudio, selectedAudioChip) &&
+                    SmartStreamSelection.matchesQualityChipFilter(opt.resolutionLabel, selectedQualityChip)
+            }
+        }
+        val nonAllPresent = candidates.filter { it != StreamCategoryFilter.ALL && (counts[it] ?: 0) > 0 }
+        if (nonAllPresent.isEmpty() && selectedCategory == StreamCategoryFilter.ALL) {
+            emptyList()
+        } else {
+            candidates.filter { it == StreamCategoryFilter.ALL || (counts[it] ?: 0) > 0 || it == selectedCategory }
+                .map { filter -> SourcesDropdownItem(filter, filter.label, counts[filter] ?: 0) }
+        }
+    }
+
+    val audioDropdownItems = remember(servers, audioChips, selectedCategory, selectedQualityChip, hasActiveDebrid) {
+        if (audioChips.size <= 1) emptyList()
+        else audioChips.map { code ->
+            val count = servers.count { opt ->
+                matchesCategory(opt, selectedCategory, hasActiveDebrid) &&
+                    SmartStreamSelection.matchesQualityChipFilter(opt.resolutionLabel, selectedQualityChip) &&
+                    SmartStreamSelection.matchesAudioChipFilter(opt.audioLanguages, opt.isMultiAudio, code)
+            }
+            SourcesDropdownItem(code, SmartStreamSelection.audioChipLabel(code), count)
+        }
+    }
+
+    val qualityDropdownItems = remember(servers, qualityChips, selectedCategory, selectedAudioChip, hasActiveDebrid) {
+        if (qualityChips.size <= 1) emptyList()
+        else qualityChips.map { qChip ->
+            val count = servers.count { opt ->
+                matchesCategory(opt, selectedCategory, hasActiveDebrid) &&
+                    SmartStreamSelection.matchesAudioChipFilter(opt.audioLanguages, opt.isMultiAudio, selectedAudioChip) &&
+                    SmartStreamSelection.matchesQualityChipFilter(opt.resolutionLabel, qChip)
+            }
+            val label = if (qChip == "ALL") "All qualities" else qChip
+            SourcesDropdownItem(qChip, label, count)
+        }
+    }
+
+    val sortedServers = remember(filteredServers, selectedSort) {
+        when (selectedSort) {
+            SourceSortOption.BEST_MATCH -> filteredServers
+            SourceSortOption.SIZE_DESC -> filteredServers.sortedWith(
+                compareBy<ServerSourceOption> { if (it.isCloudStream) 1 else 0 }
+                    .thenByDescending { parseSizeToBytes(it.size) }
+            )
+            SourceSortOption.SIZE_ASC -> filteredServers.sortedWith(
+                compareBy<ServerSourceOption> { if (it.isCloudStream) 1 else 0 }
+                    .thenBy {
+                        val b = parseSizeToBytes(it.size)
+                        if (b <= 0L) Long.MAX_VALUE else b
+                    }
+            )
+            SourceSortOption.SEEDERS -> filteredServers.sortedWith(
+                compareBy<ServerSourceOption> { if (it.isCloudStream) 1 else 0 }
+                    .thenByDescending { it.seeders ?: it.streamSource.seeders ?: 0 }
+                    .thenByDescending { parseSizeToBytes(it.size) }
+            )
+            SourceSortOption.LATENCY -> filteredServers.sortedWith(
+                compareBy<ServerSourceOption> { if (it.isCloudStream) 1 else 0 }
+                    .thenBy {
+                        val lat = it.latencyMs
+                        if (lat != null && lat > 0L) lat else Long.MAX_VALUE
+                    }.thenByDescending { it.seeders ?: it.streamSource.seeders ?: 0 }
+            )
+        }
+    }
+
+    val regularServers = remember(sortedServers) { sortedServers.filterNot { it.isCloudStream } }
+    val cloudServers = remember(sortedServers) { sortedServers.filter { it.isCloudStream } }
+    val heroServer = regularServers.firstOrNull()
+    val remainingRegularServers = remember(regularServers) {
+        if (regularServers.size > 1) regularServers.drop(1).distinctBy { it.id } else emptyList()
+    }
+
+    val reduceMotion = LocalReduceMotion.current
+    val fontScale = LocalDensity.current.fontScale
+    val showBar = availableTransportOptions.isNotEmpty() || audioDropdownItems.isNotEmpty() ||
+        qualityDropdownItems.isNotEmpty() || servers.size > 1
+    val audioFooterHint = remember(preferredAudioLanguage, preferredQualityLabel) {
+        if (preferredAudioLanguage.isNotBlank() && preferredAudioLanguage != "auto") {
+            val prefLabel = PlaybackLanguageOptions.labelForAudio(preferredAudioLanguage)
+            val qHint = if (preferredQualityLabel.isNotBlank() && !preferredQualityLabel.equals("Auto", ignoreCase = true)) {
+                " · $preferredQualityLabel"
+            } else ""
+            "Auto-play prefers $prefLabel$qHint"
+        } else null
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Pinned single-row quiet filter & sort bar (48dp total — reclaims ~176dp on landscape phones)
+        if (showBar) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .padding(horizontal = Dimens.spacing12),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
+            ) {
+                val filterRowMod = if (fontScale >= 1.4f) {
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState())
+                } else {
+                    Modifier.weight(1f)
+                }
+                Row(
+                    modifier = filterRowMod,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
+                ) {
+                    if (availableTransportOptions.isNotEmpty()) {
+                        SourcesFilterDropdown(
+                            label = if (selectedCategory == StreamCategoryFilter.ALL) "All" else selectedCategory.label,
+                            isActive = selectedCategory != StreamCategoryFilter.ALL,
+                            items = availableTransportOptions,
+                            selectedValue = selectedCategory,
+                            onSelect = onSelectCategory,
+                            alignEnd = false
+                        )
+                    }
+                    if (audioDropdownItems.isNotEmpty()) {
+                        SourcesFilterDropdown(
+                            label = if (selectedAudioChip == "ALL") "Audio" else SmartStreamSelection.audioChipLabel(selectedAudioChip),
+                            isActive = selectedAudioChip != "ALL",
+                            items = audioDropdownItems,
+                            selectedValue = selectedAudioChip,
+                            onSelect = onSelectAudioChip,
+                            alignEnd = false,
+                            footerHint = audioFooterHint,
+                            modifier = Modifier.widthIn(max = 108.dp)
+                        )
+                    }
+                    if (qualityDropdownItems.isNotEmpty()) {
+                        val alignQualityEnd = availableTransportOptions.isEmpty() && audioDropdownItems.isEmpty()
+                        SourcesFilterDropdown(
+                            label = if (selectedQualityChip == "ALL") "Quality" else selectedQualityChip,
+                            isActive = selectedQualityChip != "ALL",
+                            items = qualityDropdownItems,
+                            selectedValue = selectedQualityChip,
+                            onSelect = onSelectQualityChip,
+                            alignEnd = alignQualityEnd
+                        )
+                    }
+                }
+
+                if (servers.size > 1) {
+                    SourceSortDropdown(
+                        selectedSort = selectedSort,
+                        onSelectSort = onSelectSort,
+                        compactIconOnly = true
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(HairlineWidth)
+                    .background(PrimeBoxColors.HairlineDivider)
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacing4),
+            contentPadding = PaddingValues(top = Dimens.spacing8, bottom = Dimens.spacing24)
+        ) {
+            // Only-cloud notice banner
+            if (onlyCloudStreamsFound || (regularServers.isEmpty() && cloudServers.isNotEmpty())) {
+                item(key = "only_cloud_banner") {
+                    val bannerShape = RoundedCornerShape(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing4)
+                            .clip(bannerShape)
+                            .background(Color(0xFFFFB74D).copy(alpha = 0.12f))
+                            .border(HairlineWidth, Color(0xFFFFB74D).copy(alpha = 0.36f), bannerShape)
+                            .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing12),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WarningAmber,
+                            contentDescription = null,
+                            tint = Color(0xFFFFCC80),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Only cloud download streams found. Tap one below to play (seeking may be limited).",
+                            style = PlayerTokens.RowMeta.copy(color = Color(0xFFFFE0B2)),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Empty state
+            if (regularServers.isEmpty() && cloudServers.isEmpty()) {
+                item(key = "empty_sources_state") {
+                    val activeSummary = buildList {
+                        if (selectedQualityChip != "ALL") add(selectedQualityChip)
+                        if (selectedAudioChip != "ALL") add(SmartStreamSelection.audioChipLabel(selectedAudioChip))
+                        if (selectedCategory != StreamCategoryFilter.ALL) add(selectedCategory.label)
+                    }.joinToString(" · ")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Dimens.spacing40, horizontal = Dimens.spacing24),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+                    ) {
+                        Text(
+                            text = "No matching sources",
+                            style = PlayerTokens.SheetSubtitle,
+                            color = PrimeBoxColors.TextWhite82
+                        )
+                        if (activeSummary.isNotBlank()) {
+                            Text(
+                                text = activeSummary,
+                                style = PlayerTokens.RowMeta.copy(fontSize = 12.sp),
+                                color = PrimeBoxColors.TextWhite54
+                            )
+                        }
+                        if (activeSummary.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = Dimens.minTouchTarget)
+                                    .playerPressable(
+                                        isWhiteElement = true,
+                                        role = Role.Button,
+                                        onClickLabel = "Clear filters",
+                                        onClick = {
+                                            onSelectCategory(StreamCategoryFilter.ALL)
+                                            onSelectAudioChip("ALL")
+                                            onSelectQualityChip("ALL")
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .clip(PlayerTokens.RadiusSmall)
+                                        .background(Color.White)
+                                        .tvFocusable(shape = PlayerTokens.RadiusSmall)
+                                        .padding(horizontal = Dimens.spacing16),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Clear filters",
+                                        style = PlayerTokens.PillText,
+                                        color = PlayerTokens.LabelDark,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Hero / Recommended seekable stream
+                if (heroServer != null) {
+                    item(key = "hero_stream_${heroServer.id}") {
+                        val isSelected = heroServer.id == selectedServer?.id
+                        Box(modifier = Modifier.padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing4)) {
+                            StreamHeroCard(
+                                server = heroServer,
+                                isSelected = isSelected,
+                                badgeLabel = if (selectedSort == SourceSortOption.BEST_MATCH) "Recommended" else "Top match",
+                                onClick = { onSelectServer(heroServer) }
+                            )
+                        }
+                    }
+                }
+
+                // Remaining seekable streams
+                items(remainingRegularServers, key = { it.id }) { server ->
+                    val isSelected = server.id == selectedServer?.id
+                    SourceItemRow(
+                        server = server,
+                        isSelected = isSelected,
+                        onClick = { onSelectServer(server) }
+                    )
+                }
+
+                // Separated Cloud Download Streams section (never auto-played; tap shows warning dialog)
+                if (cloudServers.isNotEmpty()) {
+                    item(key = "cloud_streams_header") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = Dimens.spacing12, end = Dimens.spacing12, top = Dimens.spacing16, bottom = Dimens.spacing4)
+                        ) {
+                            Text(
+                                text = "Cloud streams · limited seek",
+                                style = PlayerTokens.SectionLabel.copy(color = Color(0xFFFFCC80)),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Download-style servers · excluded from auto-play",
+                                style = PlayerTokens.RowMeta.copy(fontSize = 11.sp),
+                                color = Color.White.copy(alpha = 0.60f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    items(cloudServers, key = { "cloud_${it.id}" }) { server ->
+                        val isSelected = server.id == selectedServer?.id
+                        val cardShape = RoundedCornerShape(14.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Dimens.spacing12, vertical = 2.dp)
+                                .clip(cardShape)
+                                .border(HairlineWidth, Color(0xFFFFB74D).copy(alpha = 0.24f), cardShape)
+                                .background(Color(0xFFFFB74D).copy(alpha = 0.04f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = Dimens.spacing12, end = Dimens.spacing12, top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WarningAmber,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFCC80),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "Cloud · limited seek",
+                                    style = PlayerTokens.PillText.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
+                                    color = Color(0xFFFFCC80),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            SourceItemRow(
+                                server = server,
+                                isSelected = isSelected,
+                                onClick = { onSelectServer(server) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // STILL SEARCHING Footer
+            item(key = "searching_footer") {
+                AnimatedVisibility(
+                    visible = isSearching,
+                    enter = fadeIn(tween(if (reduceMotion) PlayerTokens.ReduceMotionFadeInMs else 150)),
+                    exit = if (reduceMotion) {
+                        fadeOut(tween(PlayerTokens.ReduceMotionFadeOutMs))
+                    } else {
+                        fadeOut(tween(PlayerTokens.SourcesFooterFadeMs)) +
+                            androidx.compose.animation.shrinkVertically(tween(PlayerTokens.SourcesFooterCollapseMs, easing = PlayerTokens.EaseIn))
+                    }
+                ) {
+                    SearchingFooter(count = servers.size)
+                }
+            }
+        }
+    }
+}
+
+private data class SourcesDropdownItem<T>(
+    val value: T,
+    val label: String,
+    val count: Int
+)
+
+@Composable
+private fun <T> SourcesFilterDropdown(
+    label: String,
+    isActive: Boolean,
+    items: List<SourcesDropdownItem<T>>,
+    selectedValue: T,
+    onSelect: (T) -> Unit,
+    alignEnd: Boolean,
+    footerHint: String? = null,
+    modifier: Modifier = Modifier
+) {
+    var isExpanded by remember { mutableStateOf(false) }
+    var keepPopupMounted by remember { mutableStateOf(false) }
+    var popupRevealed by remember { mutableStateOf(false) }
+    val reduceMotion = LocalReduceMotion.current
+
+    LaunchedEffect(isExpanded) {
+        if (isExpanded) {
+            keepPopupMounted = true
+            popupRevealed = true
+        } else {
+            popupRevealed = false
+            if (keepPopupMounted) {
+                kotlinx.coroutines.delay(if (reduceMotion) 100L else Motion.DurationPopoverExit.toLong())
+                keepPopupMounted = false
+            }
+        }
+    }
+
+    val chevronAngle by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationPopoverEnter, easing = Motion.EaseOutQuint),
+        label = "filterChevronAngle"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            isActive -> Color.White
+            isExpanded -> PrimeBoxColors.SurfacePressed
+            else -> PrimeBoxColors.SurfaceSubtle
+        },
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast, easing = Motion.EaseOutQuint),
+        label = "filterBgColor"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) Color.White else PrimeBoxColors.HairlineBorder,
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast, easing = Motion.EaseOutQuint),
+        label = "filterBorderColor"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (isActive) PlayerTokens.LabelDark else PrimeBoxColors.TextWhite82,
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast, easing = Motion.EaseOutQuint),
+        label = "filterTextColor"
+    )
+    val chevronColor by animateColorAsState(
+        targetValue = if (isActive) PlayerTokens.LabelDark else PrimeBoxColors.TextWhite54,
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast, easing = Motion.EaseOutQuint),
+        label = "filterChevronColor"
+    )
+
+    Box(modifier = modifier.wrapContentSize()) {
+        Box(
+            modifier = Modifier
+                .wrapContentWidth()
+                .heightIn(min = Dimens.minTouchTarget)
+                .playerPressable(
+                    isWhiteElement = isActive,
+                    role = Role.DropdownList,
+                    onClickLabel = label,
+                    onClick = { isExpanded = !isExpanded }
+                ),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Row(
+                modifier = Modifier
+                    .wrapContentWidth()
+                    .height(32.dp)
+                    .clip(PlayerTokens.RadiusSmall)
+                    .background(bgColor)
+                    .border(HairlineWidth, borderColor, PlayerTokens.RadiusSmall)
+                    .tvFocusable(shape = PlayerTokens.RadiusSmall)
+                    .padding(horizontal = Dimens.spacing8),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
+            ) {
+                Text(
+                    text = label,
+                    style = PlayerTokens.PillText.tabularNumbers(),
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = chevronColor,
+                    modifier = Modifier
+                        .size(Dimens.iconS)
+                        .graphicsLayer { rotationZ = chevronAngle }
+                )
+            }
+        }
+
+        if (keepPopupMounted) {
+            val density = LocalDensity.current
+            Popup(
+                alignment = if (alignEnd) Alignment.TopEnd else Alignment.TopStart,
+                offset = IntOffset(0, with(density) { 44.dp.roundToPx() }),
+                onDismissRequest = { isExpanded = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .originPopoverReveal(
+                            visible = popupRevealed,
+                            pivotFractionX = if (alignEnd) 1f else 0f,
+                            pivotFractionY = 0f
+                        )
+                        .widthIn(min = 176.dp, max = 240.dp)
+                        .heightIn(max = 264.dp)
+                        .sheetGlass(PlayerTokens.RadiusMedium)
+                        .padding(Dimens.spacing4)
+                ) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spacing2)
+                    ) {
+                        items.forEach { item ->
+                            val isSelected = item.value == selectedValue
+                            val isZero = item.count == 0 && !isSelected
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Dimens.minTouchTarget)
+                                    .clip(PlayerTokens.RadiusSmall)
+                                    .background(if (isSelected) PrimeBoxColors.SurfacePressed else Color.Transparent)
+                                    .tvFocusable(shape = PlayerTokens.RadiusSmall)
+                                    .playerPressable(
+                                        role = Role.Button,
+                                        onClickLabel = "${item.label} (${item.count})"
+                                    ) {
+                                        onSelect(item.value)
+                                        isExpanded = false
+                                    }
+                                    .padding(horizontal = Dimens.spacing12),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = item.label,
+                                    color = if (isZero) PrimeBoxColors.TextWhite38 else Color.White,
+                                    style = PlayerTokens.RowTitle.copy(fontSize = 13.sp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(Dimens.spacing8))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+                                ) {
+                                    Text(
+                                        text = "${item.count}",
+                                        style = PlayerTokens.RowMeta.copy(fontSize = 12.sp).tabularNumbers(),
+                                        color = if (isZero) PrimeBoxColors.TextWhite38 else PrimeBoxColors.TextWhite54,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(Dimens.iconS)
+                                                .clip(PlayerTokens.RadiusCircle)
+                                                .background(Color.White),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = "Selected",
+                                                tint = PlayerTokens.LabelDark,
+                                                modifier = Modifier.size(Dimens.iconXS)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!footerHint.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(Dimens.spacing2))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = Dimens.spacing8)
+                                    .height(HairlineWidth)
+                                    .background(PrimeBoxColors.HairlineDivider)
+                            )
+                            Text(
+                                text = footerHint,
+                                style = PlayerTokens.RowMeta.copy(fontSize = 11.sp),
+                                color = PrimeBoxColors.TextWhite54,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing8)
                             )
                         }
                     }
