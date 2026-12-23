@@ -969,6 +969,11 @@ fun AppNavHost(
                 val initialLogoUrl = rawLogoUrl?.takeIf { it.isNotBlank() }?.let { url ->
                     if (url.contains("%3A", ignoreCase = true)) safeDecode(url) else url
                 }
+                // The details page is the target of the container transform: the thumbnail
+                // grows into it and shrinks back on the way home.
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalSharedCtx provides SharedCtx(this@SharedTransitionLayout, this)
+                ) {
                 MediaDetailsScreen(
                     mediaId = mediaId,
                     provider = provider,
@@ -1042,6 +1047,7 @@ fun AppNavHost(
                         navController.navigateSafely("recommender")
                     }
                 )
+                }
             }
 
             composable(

@@ -471,11 +471,19 @@ fun MediaDetailsScreen(
 
     val rootReduceMotion = LocalReduceMotion.current
 
+    val sharedCtx = com.primebox.app.pro.ui.navigation.LocalSharedCtx.current
     CompositionLocalProvider(LocalLongPressHazeState provides detailsHazeState) {
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .background(screenBg)
+                // Target side of the container transform: the thumbnail grows into this page.
+                .then(
+                    com.primebox.app.pro.ui.navigation.detailTransformTarget(
+                        ctx = sharedCtx,
+                        key = "detail|$mediaId"
+                    )
+                )
         ) {
             Crossfade(
                 targetState = uiState,
