@@ -100,6 +100,17 @@ data class AudioTrackDescriptor(
 
 @Immutable
 @Serializable
+data class MediaTrailer(
+    val id: String,
+    val url: String,
+    val title: String,
+    val type: String? = null,
+    val thumbnailUrl: String? = null,
+    val youtubeKey: String? = null
+)
+
+@Immutable
+@Serializable
 data class MediaDetail(
     val id: String,
     val title: String,

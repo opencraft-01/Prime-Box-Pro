@@ -6,7 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.primebox.app.pro.core.model.CastMember
 import com.primebox.app.pro.core.model.EpisodeItem
 import com.primebox.app.pro.core.model.MediaDetail
+import com.primebox.app.pro.core.model.MediaTrailer
 import com.primebox.app.pro.core.model.MediaType
+import com.primebox.app.pro.core.util.MediaProviderBranding
+import com.primebox.app.pro.core.util.PersonProfile
+import com.primebox.app.pro.core.util.TmdbMediaExtrasClient
 import com.primebox.app.pro.core.repository.ProviderRepository
 import com.primebox.app.pro.data.local.PlaybackHistoryEntity
 import com.primebox.app.pro.data.repository.LibraryRepository
@@ -16,6 +20,7 @@ import com.primebox.app.pro.ui.details.downloads.BatchPreferredQuality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,6 +36,13 @@ import kotlinx.coroutines.launch
 
 import com.primebox.app.pro.ui.util.UserError
 import com.primebox.app.pro.ui.util.toUserError
+
+sealed interface CastDialogState {
+    data object Hidden : CastDialogState
+    data class Loading(val cast: CastMember) : CastDialogState
+    data class Loaded(val cast: CastMember, val profile: PersonProfile) : CastDialogState
+    data class Unavailable(val cast: CastMember) : CastDialogState
+}
 
 sealed interface MediaDetailsUiState {
     data class Loading(
@@ -92,6 +104,23 @@ class MediaDetailsViewModel(
     private val _cast = MutableStateFlow<List<CastMember>>(emptyList())
     val cast: StateFlow<List<CastMember>> = _cast.asStateFlow()
 
+    private val _trailers = MutableStateFlow<List<MediaTrailer>>(emptyList())
+    val trailers: StateFlow<List<MediaTrailer>> = _trailers.asStateFlow()
+
+    private val _providerBranding = MutableStateFlow<MediaProviderBranding?>(null)
+    val providerBranding: StateFlow<MediaProviderBranding?> = _providerBranding.asStateFlow()
+
+    private val _castDialogState = MutableStateFlow<CastDialogState>(CastDialogState.Hidden)
+    val castDialogState: StateFlow<CastDialogState> = _castDialogState.asStateFlow()
+
+    private var castProfileJob: Job? = null
+    private var trailerEnrichJob: Job? = null
+    private var brandingEnrichJob: Job? = null
+    private var seasonExtrasEnrichJob: Job? = null
+    private var brandingLoadedKey: String? = null
+    private val enrichedSeasonExtrasKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private var castRequestSeq: Long = 0L
+
     private val batchCoordinator = BatchDownloadCoordinator.getInstance(application)
     private val observedMediaIds = MutableStateFlow<Pair<String?, String?>>(null to null)
 
@@ -131,6 +160,7 @@ class MediaDetailsViewModel(
         fallbackLogoUrl: String? = initialLogoUrl
     ) {
         hasUserManuallySelectedSeason = false
+        enrichedSeasonExtrasKeys.clear()
         val existingDetailId = (_uiState.value as? MediaDetailsUiState.Success)
             ?.detail
             ?.id
@@ -186,10 +216,17 @@ class MediaDetailsViewModel(
         currentFallbackTitle = fallbackTitle
         currentFallbackPosterUrl = fallbackPosterUrl
         currentFallbackLogoUrl = fallbackLogoUrl
+        _trailers.value = emptyList()
+        _providerBranding.value = null
+        brandingEnrichJob?.cancel()
+        seasonExtrasEnrichJob?.cancel()
+        brandingLoadedKey = null
+        dismissCastDialog()
 
         val isTv = type == MediaType.TV_SERIES || type == MediaType.ANIME
         val preloadedLogo = fallbackLogoUrl?.takeIf { it.isNotBlank() }
             ?: com.primebox.app.pro.core.util.TmdbBridge.getCachedLogo(mediaId, isTv)
+            ?: com.primebox.app.pro.core.addons.CatalogMetadataMediator.getCachedLogoUrl(mediaId)
         _uiState.value = MediaDetailsUiState.Loading(
             title = fallbackTitle,
             posterUrl = fallbackPosterUrl,
@@ -248,17 +285,25 @@ class MediaDetailsViewModel(
 
                 // 1. Immediately reveal the screen with core details and existing cast
                 _cast.value = detail.cast
+                val initialTrailers = TmdbMediaExtrasClient.resolveTrailers(detail)
+                _trailers.value = initialTrailers
+                enrichTrailerTitlesIfNeeded(detail.id, initialTrailers)
                 observedMediaIds.value = mediaId to detail.id
                 _uiState.value = MediaDetailsUiState.Success(detail)
 
                 if ((detail.type == MediaType.TV_SERIES || detail.type == MediaType.ANIME) &&
-                    detail.episodes.isNotEmpty() &&
-                    !repository.isSeasonLoaded(detail, _selectedSeason.value)
+                    detail.episodes.isNotEmpty()
                 ) {
-                    ensureSeasonEpisodesLoaded(_selectedSeason.value)
+                    if (!repository.isSeasonLoaded(detail, _selectedSeason.value)) {
+                        ensureSeasonEpisodesLoaded(_selectedSeason.value)
+                    }
+                    enrichSeasonExtras(detail, _selectedSeason.value)
                 }
 
-                // 2. Asynchronously enrich cast members in the background without gating the UI
+                // 2. Asynchronously fetch studio/network & OTT platform logos once per tab
+                enrichMediaBranding(detail)
+
+                // 3. Asynchronously enrich cast members in the background without gating the UI
                 launch {
                     try {
                         val castList = repository.getCast(
@@ -287,6 +332,118 @@ class MediaDetailsViewModel(
         hasUserManuallySelectedSeason = true
         _selectedSeason.value = season
         ensureSeasonEpisodesLoaded(season)
+        (_uiState.value as? MediaDetailsUiState.Success)?.detail?.let { detail ->
+            enrichSeasonExtras(detail, season)
+        }
+    }
+
+    private fun enrichMediaBranding(detail: MediaDetail) {
+        if (detail.type == MediaType.LIVE_TV) return
+        val region = java.util.Locale.getDefault().country
+            .uppercase(java.util.Locale.US)
+            .takeIf { it.length == 2 }
+            ?: com.primebox.app.pro.core.addons.CatalogMetadataMediator.activeRegionCode
+        val key = "${detail.type.name}:${detail.id}:$region"
+        if (brandingLoadedKey == key) return
+        brandingLoadedKey = key
+        brandingEnrichJob?.cancel()
+        brandingEnrichJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                // 1) Serve immediately from memory/7-day disk cache with zero network calls
+                val cached = TmdbMediaExtrasClient.loadCachedMediaBranding(
+                    mediaId = detail.id,
+                    imdbId = detail.imdbId,
+                    type = detail.type,
+                    region = region
+                )
+                if (cached != null) {
+                    val latest = _uiState.value
+                    if (latest is MediaDetailsUiState.Success && latest.detail.id == detail.id) {
+                        _providerBranding.value = cached
+                    }
+                    return@launch
+                }
+
+                // 2) Short dwell timer so quick back-outs / instant Play taps don't hit Cloudflare
+                delay(1_200L)
+                val stillCurrent = _uiState.value
+                if (stillCurrent !is MediaDetailsUiState.Success || stillCurrent.detail.id != detail.id) {
+                    return@launch
+                }
+
+                val branding = TmdbMediaExtrasClient.fetchMediaBranding(
+                    mediaId = detail.id,
+                    imdbId = detail.imdbId,
+                    type = detail.type,
+                    region = region
+                )
+                val latest = _uiState.value
+                if (latest is MediaDetailsUiState.Success && latest.detail.id == detail.id && branding != null) {
+                    _providerBranding.value = branding
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (brandingLoadedKey == key) brandingLoadedKey = null
+            }
+        }
+    }
+
+    private fun enrichSeasonExtras(detail: MediaDetail, season: Int) {
+        if (season <= 0) return
+        if (detail.type != MediaType.TV_SERIES && detail.type != MediaType.ANIME) return
+        val seasonEps = detail.episodes.filter { it.seasonNumber == season }
+        val hasSeasonPoster = detail.seasonPosters.containsKey(season)
+        val hasEpisodeRatings = seasonEps.any { !it.rating.isNullOrBlank() }
+        // Skip Cloudflare completely when Nuvio / primary addon already populated season poster & ratings.
+        if (hasSeasonPoster && (hasEpisodeRatings || seasonEps.isEmpty())) return
+
+        val key = "${detail.id}:$season"
+        if (!enrichedSeasonExtrasKeys.add(key)) return
+
+        seasonExtrasEnrichJob?.cancel()
+        seasonExtrasEnrichJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                // Short dwell delay so rapid season tab switching doesn't spam Cloudflare
+                delay(600L)
+                val extras = TmdbMediaExtrasClient.fetchSeasonExtras(
+                    mediaId = detail.id,
+                    imdbId = detail.imdbId,
+                    seasonNumber = season
+                ) ?: return@launch
+
+                val latest = _uiState.value
+                if (latest !is MediaDetailsUiState.Success || latest.detail.id != detail.id) return@launch
+                val current = latest.detail
+                val seasonPosterUrl = extras.seasonPosterUrl
+                val updatedPosters = if (seasonPosterUrl != null && !current.seasonPosters.containsKey(season)) {
+                    current.seasonPosters + (season to seasonPosterUrl)
+                } else {
+                    current.seasonPosters
+                }
+                val updatedEpisodes = if (extras.episodeRatings.isNotEmpty()) {
+                    current.episodes.map { ep ->
+                        if (ep.seasonNumber == season && ep.rating.isNullOrBlank()) {
+                            extras.episodeRatings[ep.episodeNumber]?.let { ep.copy(rating = it) } ?: ep
+                        } else {
+                            ep
+                        }
+                    }
+                } else {
+                    current.episodes
+                }
+                if (updatedPosters !== current.seasonPosters || updatedEpisodes !== current.episodes) {
+                    _uiState.value = latest.copy(
+                        detail = current.copy(
+                            seasonPosters = updatedPosters,
+                            episodes = updatedEpisodes
+                        )
+                    )
+                }
+            } catch (t: Throwable) {
+                enrichedSeasonExtrasKeys.remove(key)
+                if (t is kotlinx.coroutines.CancellationException) throw t
+            }
+        }
     }
 
     private fun ensureSeasonEpisodesLoaded(season: Int) {
@@ -309,6 +466,8 @@ class MediaDetailsViewModel(
                         val merged = (latest.detail.episodes.filter { it.seasonNumber != season } + loadedSeasonEps)
                             .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
                         _uiState.value = latest.copy(detail = latest.detail.copy(episodes = merged))
+                        enrichedSeasonExtrasKeys.remove(key)
+                        enrichSeasonExtras(latest.detail.copy(episodes = merged), season)
                     }
                 }
             } catch (_: Throwable) {
@@ -417,6 +576,78 @@ class MediaDetailsViewModel(
         val (navId, detailId) = observedMediaIds.value
         val primary = detailId ?: navId ?: currentMediaId ?: return
         batchCoordinator.cancelBatch(primaryId = primary, aliasId = navId ?: currentMediaId)
+    }
+
+    fun openCastMember(member: CastMember) {
+        val requestId = ++castRequestSeq
+        castProfileJob?.cancel()
+        _castDialogState.value = CastDialogState.Loading(member)
+        castProfileJob = viewModelScope.launch(Dispatchers.IO) {
+            val profile = try {
+                TmdbMediaExtrasClient.fetchPersonProfile(member)
+            } catch (_: Throwable) {
+                null
+            }
+            if (requestId != castRequestSeq) return@launch
+            _castDialogState.value = if (profile != null) {
+                CastDialogState.Loaded(member, profile)
+            } else {
+                CastDialogState.Unavailable(member)
+            }
+        }
+    }
+
+    fun retryCastMember() {
+        val current = _castDialogState.value
+        val target = when (current) {
+            is CastDialogState.Unavailable -> current.cast
+            is CastDialogState.Loading -> current.cast
+            is CastDialogState.Loaded -> current.cast
+            CastDialogState.Hidden -> null
+        } ?: return
+        openCastMember(target)
+    }
+
+    fun dismissCastDialog() {
+        castRequestSeq++
+        castProfileJob?.cancel()
+        castProfileJob = null
+        _castDialogState.value = CastDialogState.Hidden
+    }
+
+    private fun enrichTrailerTitlesIfNeeded(detailId: String, initial: List<MediaTrailer>) {
+        trailerEnrichJob?.cancel()
+        if (initial.isEmpty()) return
+        val needsTitle = initial.filter { t ->
+            t.youtubeKey != null && isGenericTrailerTitle(t.title, t.type)
+        }
+        if (needsTitle.isEmpty()) return
+
+        trailerEnrichJob = viewModelScope.launch(Dispatchers.IO) {
+            var currentList = initial
+            for (trailer in needsTitle.take(10)) {
+                val key = trailer.youtubeKey ?: continue
+                val realTitle = TmdbMediaExtrasClient.fetchYoutubeTitle(key) ?: continue
+                if (currentList.isEmpty()) break
+                val latestDetailId = (_uiState.value as? MediaDetailsUiState.Success)?.detail?.id
+                if (latestDetailId != null && latestDetailId != detailId) return@launch
+                currentList = currentList.map { existing ->
+                    if (existing.id == trailer.id) existing.copy(title = realTitle) else existing
+                }
+                _trailers.value = currentList
+            }
+        }
+    }
+
+    private fun isGenericTrailerTitle(title: String, type: String?): Boolean {
+        val clean = title.trim().lowercase()
+        val cleanType = type?.trim()?.lowercase().orEmpty()
+        return clean.isBlank() ||
+            clean == "official trailer" ||
+            clean == "trailer" ||
+            clean == "teaser" ||
+            clean == cleanType ||
+            clean.matches(Regex("""^(trailer|teaser|preview|clip|featurette)\s+\d+$"""))
     }
 
     fun retry() {
