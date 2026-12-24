@@ -509,8 +509,8 @@ fun SettingsRootScreen(
                             onClick = { onNavigateToPage(SettingsPage.Appearance.route) }
                         )
                     }
+                    SettingsRowHairline()
                 }
-                SettingsRowHairline()
 
                 item(key = "row_typography") {
                     Box(
@@ -527,6 +527,7 @@ fun SettingsRootScreen(
                             onClick = { onNavigateToPage(SettingsPage.Typography.route) }
                         )
                     }
+                    SettingsRowHairline()
                     Spacer(modifier = Modifier.height(Dimens.spacing24))
                 }
 
