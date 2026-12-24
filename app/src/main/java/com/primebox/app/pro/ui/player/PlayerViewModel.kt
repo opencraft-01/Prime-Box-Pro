@@ -204,6 +204,8 @@ data class PlayerUiState(
     val bufferedPositionMs: Long = 0L,
     val availableServers: List<ServerSourceOption> = emptyList(),
     val selectedServer: ServerSourceOption? = null,
+    // True when every source turned out to be a non-seekable cloud download.
+    val onlyCloudStreamsFound: Boolean = false,
     val availableQualities: List<VideoQualityOption> = listOf(VideoQualityOption("auto", "Auto (Adaptive)", isAuto = true)),
     val selectedQuality: VideoQualityOption = VideoQualityOption("auto", "Auto (Adaptive)", isAuto = true),
     val availableSubtitles: List<SubtitleOption> = listOf(SubtitleOption("off", "Off")),
@@ -3823,26 +3825,32 @@ class PlayerViewModel(
         _uiState.update { it.copy(mediaFormatInfo = info) }
     }
 
-    private val probedLatencies = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ServerHealthCategory>>()
+    private data class UrlProbeResult(
+        val latencyMs: Long,
+        val healthCategory: ServerHealthCategory,
+        val seekability: SeekabilityStatus = SeekabilityStatus.UNKNOWN
+    )
+
+    private val probedLatencies = java.util.concurrent.ConcurrentHashMap<String, UrlProbeResult>()
 
     private fun probeServerLatency(option: ServerSourceOption) {
         val url = option.streamSource.url
         if (url.startsWith("file://") || url.startsWith("content://") || option.id == "offline_cache") {
-            updateServerLatency(option.id, 0L, ServerHealthCategory.EXCELLENT)
+            updateServerProbeResult(option.id, 0L, ServerHealthCategory.EXCELLENT, SeekabilityStatus.SEEKABLE)
             return
         }
 
         viewModelScope.launch(Dispatchers.IO) {
             val cached = probedLatencies[url]
             if (cached != null) {
-                updateServerLatency(option.id, cached.first, cached.second)
+                updateServerProbeResult(option.id, cached.latencyMs, cached.healthCategory, cached.seekability)
                 return@launch
             }
 
             probeSemaphore.withPermit {
                 val cachedAgain = probedLatencies[url]
                 if (cachedAgain != null) {
-                    updateServerLatency(option.id, cachedAgain.first, cachedAgain.second)
+                    updateServerProbeResult(option.id, cachedAgain.latencyMs, cachedAgain.healthCategory, cachedAgain.seekability)
                     return@withPermit
                 }
 
@@ -3854,7 +3862,7 @@ class PlayerViewModel(
                     infoHash = option.streamSource.infoHash
                 )
                 probedLatencies[url] = result
-                updateServerLatency(option.id, result.first, result.second)
+                updateServerProbeResult(option.id, result.latencyMs, result.healthCategory, result.seekability)
             }
         }
     }
@@ -3928,10 +3936,10 @@ class PlayerViewModel(
         seeders: Int? = null,
         isTorrent: Boolean = false,
         infoHash: String? = null
-    ): Pair<Long, ServerHealthCategory> = withContext(Dispatchers.IO) {
+    ): UrlProbeResult = withContext(Dispatchers.IO) {
         val urlLower = url.lowercase()
         if (isCurrentLiveStream || currentType == MediaType.LIVE_TV) {
-            return@withContext 100L to ServerHealthCategory.EXCELLENT
+            return@withContext UrlProbeResult(100L, ServerHealthCategory.EXCELLENT, SeekabilityStatus.SEEKABLE)
         }
         if (isTorrent ||
             !infoHash.isNullOrBlank() ||
@@ -3948,7 +3956,7 @@ class PlayerViewModel(
                 s >= 10 -> 250L to ServerHealthCategory.AVERAGE
                 else -> 500L to ServerHealthCategory.POOR
             }
-            return@withContext estLatency to cat
+            return@withContext UrlProbeResult(estLatency, cat, SeekabilityStatus.UNKNOWN)
         }
         val (cleanTargetUrl, extractedHeaders) = com.primebox.app.pro.core.network.PlayerPlaybackNetworking.extractUrlAndInlineHeaders(url, headers)
         val safeHeaders = com.primebox.app.pro.core.network.PlayerPlaybackNetworking.sanitizeHeaders(extractedHeaders)
@@ -3965,7 +3973,7 @@ class PlayerViewModel(
                     throw java.io.IOException("HEAD ${resp.code} fallback to Range GET")
                 }
                 if (!resp.isSuccessful && resp.code !in 200..399) {
-                    return@withContext 999L to ServerHealthCategory.UNWATCHABLE
+                    return@withContext UrlProbeResult(999L, ServerHealthCategory.UNWATCHABLE, SeekabilityStatus.UNKNOWN)
                 }
                 val duration = (System.currentTimeMillis() - start).coerceAtLeast(1L)
                 val cat = when {
@@ -3974,7 +3982,16 @@ class PlayerViewModel(
                     duration <= 700L -> ServerHealthCategory.POOR
                     else -> ServerHealthCategory.UNWATCHABLE
                 }
-                duration to cat
+                // v1.9.8: HEAD headers tell us whether the server honours Range requests.
+                val seek = SmartStreamSelection.evaluateHttpSeekability(
+                    statusCode = resp.code,
+                    acceptRangesHeader = resp.header("Accept-Ranges"),
+                    contentRangeHeader = resp.header("Content-Range"),
+                    contentTypeHeader = resp.header("Content-Type"),
+                    finalUrl = resp.request.url.toString(),
+                    wasRangeGet = false
+                )
+                UrlProbeResult(duration, cat, seek)
             }
         } catch (_: Exception) {
             try {
@@ -3987,7 +4004,7 @@ class PlayerViewModel(
 
                 streamingHttpClient.newCall(req2).execute().use { resp2 ->
                     if (!resp2.isSuccessful && resp2.code != 206 && resp2.code !in 200..399) {
-                        return@withContext 999L to ServerHealthCategory.UNWATCHABLE
+                        return@withContext UrlProbeResult(999L, ServerHealthCategory.UNWATCHABLE, SeekabilityStatus.UNKNOWN)
                     }
                     val duration = (System.currentTimeMillis() - start2).coerceAtLeast(1L)
                     val cat = when {
@@ -3996,11 +4013,62 @@ class PlayerViewModel(
                         duration <= 700L -> ServerHealthCategory.POOR
                         else -> ServerHealthCategory.UNWATCHABLE
                     }
-                    duration to cat
+                    // A server that answers 200 to "Range: bytes=0-1" ignores Range: not seekable.
+                    val seek2 = SmartStreamSelection.evaluateHttpSeekability(
+                        statusCode = resp2.code,
+                        acceptRangesHeader = resp2.header("Accept-Ranges"),
+                        contentRangeHeader = resp2.header("Content-Range"),
+                        contentTypeHeader = resp2.header("Content-Type"),
+                        finalUrl = resp2.request.url.toString(),
+                        wasRangeGet = true
+                    )
+                    UrlProbeResult(duration, cat, seek2)
                 }
             } catch (_: Exception) {
-                999L to ServerHealthCategory.UNWATCHABLE
+                UrlProbeResult(999L, ServerHealthCategory.UNWATCHABLE, SeekabilityStatus.UNKNOWN)
             }
+        }
+    }
+
+    /**
+     * v1.9.8: a probe that answered 200 to a Range request is a non-seekable cloud download.
+     * Such a source is excluded from auto-play and needs an explicit tap.
+     */
+    private fun updateServerProbeResult(
+        optionId: String,
+        latencyMs: Long,
+        category: ServerHealthCategory,
+        seekability: SeekabilityStatus
+    ) {
+        _uiState.update { state ->
+            var cloudChanged = false
+            val updatedServers = state.availableServers.map { s ->
+                if (s.id == optionId) {
+                    val updatedCloud = when {
+                        s.isTorrent || s.streamSource.isLive -> false
+                        seekability == SeekabilityStatus.NON_SEEKABLE_CLOUD -> true
+                        seekability == SeekabilityStatus.SEEKABLE -> false
+                        else -> s.isCloudStream
+                    }
+                    if (updatedCloud != s.isCloudStream) cloudChanged = true
+                    s.copy(latencyMs = latencyMs, healthCategory = category, isCloudStream = updatedCloud)
+                } else s
+            }
+            val orderedServers = if (cloudChanged) {
+                updatedServers.sortedBy { if (it.isCloudStream) 1 else 0 }
+            } else updatedServers
+            val isSelectedMatch = state.selectedServer?.id == optionId
+            val updatedSelected = if (isSelectedMatch) {
+                orderedServers.firstOrNull { it.id == optionId }
+                    ?: state.selectedServer?.copy(latencyMs = latencyMs, healthCategory = category)
+            } else state.selectedServer
+            val onlyCloud = orderedServers.isNotEmpty() && orderedServers.none { !it.isCloudStream }
+            state.copy(
+                availableServers = orderedServers,
+                selectedServer = updatedSelected,
+                onlyCloudStreamsFound = if (orderedServers.any { !it.isCloudStream }) false
+                    else (state.onlyCloudStreamsFound || onlyCloud)
+            )
         }
     }
 
