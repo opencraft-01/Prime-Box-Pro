@@ -1591,62 +1591,125 @@ private fun DockBareIcon(
  * Modern Bottom Controls (Section 3.4 & 3.5).
  */
 @Composable
+data class PlayerBottomControlsState(
+    val visible: Boolean,
+    val isScrubbing: Boolean,
+    val currentPositionMs: Long,
+    val durationMs: Long,
+    val bufferedPositionMs: Long,
+    val scrubPositionMs: Long,
+    val playbackSpeed: Float,
+    val isTvSeries: Boolean,
+    val isLiveStream: Boolean = false,
+    val hasNextEpisode: Boolean,
+    val mediaTitle: String = "",
+    val episodeTitle: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val serverName: String? = null,
+    val logoUrl: String? = null,
+    val genres: List<String> = emptyList(),
+    val rating: String? = null,
+    val contentRating: String? = null,
+    val showRemainingTime: Boolean = true,
+    val aspectRatioMode: AspectRatioMode = AspectRatioMode.FIT,
+    val videoDecoderMode: VideoDecoderMode = VideoDecoderMode.AUTO,
+    val activeVideoDecoderName: String? = null,
+    val selectedServer: ServerSourceOption? = null,
+    val selectedQuality: VideoQualityOption? = null,
+    val availableServers: List<ServerSourceOption> = emptyList(),
+    val activeSidePanel: PlayerSidePanelType = PlayerSidePanelType.NONE,
+    val isEpisodeSelectorOpen: Boolean = false,
+    val sleepTimerRemainingSeconds: Int? = null,
+    val subtitlesActive: Boolean = false,
+    val hideRightQuickPills: Boolean = false,
+)
+
+data class PlayerBottomControlsCallbacks(
+    val onToggleRemainingTime: () -> Unit = {},
+    val onScrubStart: (positionMs: Long) -> Unit,
+    val onScrubProgress: (positionMs: Long) -> Unit,
+    val onScrubEnd: (positionMs: Long) -> Unit,
+    val onOpenEpisodes: (() -> Unit)? = null,
+    val onOpenSources: (() -> Unit)? = null,
+    val onSelectServer: ((ServerSourceOption) -> Unit)? = null,
+    val onOpenSpeed: () -> Unit,
+    val onOpenAudioSubtitles: () -> Unit,
+    val onOpenQuality: (() -> Unit)? = null,
+    val onOpenAudio: (() -> Unit)? = null,
+    val onOpenSubtitles: (() -> Unit)? = null,
+    val onOpenExternalPlayer: (() -> Unit)? = null,
+    val onEnterPip: (() -> Unit)? = null,
+    val onOpenCast: (() -> Unit)? = null,
+    val onCycleAspectRatio: (() -> Unit)? = null,
+    val onSelectAspectRatio: ((AspectRatioMode) -> Unit)? = null,
+    val onSelectVideoDecoderMode: ((VideoDecoderMode) -> Unit)? = null,
+    val onSelectSpeed: ((Float) -> Unit)? = null,
+    val onLockScreen: (() -> Unit)? = null,
+    val onOpenSettings: () -> Unit,
+    val onNextEpisode: () -> Unit,
+)
+
+@Composable
 fun PlayerBottomControls(
-    visible: Boolean,
-    isScrubbing: Boolean,
-    currentPositionMs: Long,
-    durationMs: Long,
-    bufferedPositionMs: Long,
-    scrubPositionMs: Long,
-    playbackSpeed: Float,
-    isTvSeries: Boolean,
-    isLiveStream: Boolean = false,
-    hasNextEpisode: Boolean,
-    mediaTitle: String = "",
-    episodeTitle: String? = null,
-    seasonNumber: Int? = null,
-    episodeNumber: Int? = null,
-    serverName: String? = null,
-    logoUrl: String? = null,
-    genres: List<String> = emptyList(),
-    rating: String? = null,
-    contentRating: String? = null,
-    showRemainingTime: Boolean = true,
-    aspectRatioMode: AspectRatioMode = AspectRatioMode.FIT,
-    videoDecoderMode: VideoDecoderMode = VideoDecoderMode.AUTO,
-    activeVideoDecoderName: String? = null,
-    selectedServer: ServerSourceOption? = null,
-    selectedQuality: VideoQualityOption? = null,
-    availableServers: List<ServerSourceOption> = emptyList(),
-    activeSidePanel: PlayerSidePanelType = PlayerSidePanelType.NONE,
-    isEpisodeSelectorOpen: Boolean = false,
-    sleepTimerRemainingSeconds: Int? = null,
-    onToggleRemainingTime: () -> Unit = {},
-    onScrubStart: (positionMs: Long) -> Unit,
-    onScrubProgress: (positionMs: Long) -> Unit,
-    onScrubEnd: (positionMs: Long) -> Unit,
-    onOpenEpisodes: (() -> Unit)? = null,
-    onOpenSources: (() -> Unit)? = null,
-    onSelectServer: ((ServerSourceOption) -> Unit)? = null,
-    onOpenSpeed: () -> Unit,
-    onOpenAudioSubtitles: () -> Unit,
-    onOpenQuality: (() -> Unit)? = null,
-    onOpenAudio: (() -> Unit)? = null,
-    onOpenSubtitles: (() -> Unit)? = null,
-    onOpenExternalPlayer: (() -> Unit)? = null,
-    onEnterPip: (() -> Unit)? = null,
-    onOpenCast: (() -> Unit)? = null,
-    onCycleAspectRatio: (() -> Unit)? = null,
-    onSelectAspectRatio: ((AspectRatioMode) -> Unit)? = null,
-    onSelectVideoDecoderMode: ((VideoDecoderMode) -> Unit)? = null,
-    onSelectSpeed: ((Float) -> Unit)? = null,
-    onLockScreen: (() -> Unit)? = null,
-    onOpenSettings: () -> Unit,
-    onNextEpisode: () -> Unit,
-    subtitlesActive: Boolean = false,
-    hideRightQuickPills: Boolean = false,
+    state: PlayerBottomControlsState,
+    callbacks: PlayerBottomControlsCallbacks,
     modifier: Modifier = Modifier
 ) {
+    val visible = state.visible
+    val isScrubbing = state.isScrubbing
+    val currentPositionMs = state.currentPositionMs
+    val durationMs = state.durationMs
+    val bufferedPositionMs = state.bufferedPositionMs
+    val scrubPositionMs = state.scrubPositionMs
+    val playbackSpeed = state.playbackSpeed
+    val isTvSeries = state.isTvSeries
+    val isLiveStream = state.isLiveStream
+    val hasNextEpisode = state.hasNextEpisode
+    val mediaTitle = state.mediaTitle
+    val episodeTitle = state.episodeTitle
+    val seasonNumber = state.seasonNumber
+    val episodeNumber = state.episodeNumber
+    val serverName = state.serverName
+    val logoUrl = state.logoUrl
+    val genres = state.genres
+    val rating = state.rating
+    val contentRating = state.contentRating
+    val showRemainingTime = state.showRemainingTime
+    val aspectRatioMode = state.aspectRatioMode
+    val videoDecoderMode = state.videoDecoderMode
+    val activeVideoDecoderName = state.activeVideoDecoderName
+    val selectedServer = state.selectedServer
+    val selectedQuality = state.selectedQuality
+    val availableServers = state.availableServers
+    val activeSidePanel = state.activeSidePanel
+    val isEpisodeSelectorOpen = state.isEpisodeSelectorOpen
+    val sleepTimerRemainingSeconds = state.sleepTimerRemainingSeconds
+    val subtitlesActive = state.subtitlesActive
+    val hideRightQuickPills = state.hideRightQuickPills
+    val onToggleRemainingTime = callbacks.onToggleRemainingTime
+    val onScrubStart = callbacks.onScrubStart
+    val onScrubProgress = callbacks.onScrubProgress
+    val onScrubEnd = callbacks.onScrubEnd
+    val onOpenEpisodes = callbacks.onOpenEpisodes
+    val onOpenSources = callbacks.onOpenSources
+    val onSelectServer = callbacks.onSelectServer
+    val onOpenSpeed = callbacks.onOpenSpeed
+    val onOpenAudioSubtitles = callbacks.onOpenAudioSubtitles
+    val onOpenQuality = callbacks.onOpenQuality
+    val onOpenAudio = callbacks.onOpenAudio
+    val onOpenSubtitles = callbacks.onOpenSubtitles
+    val onOpenExternalPlayer = callbacks.onOpenExternalPlayer
+    val onEnterPip = callbacks.onEnterPip
+    val onOpenCast = callbacks.onOpenCast
+    val onCycleAspectRatio = callbacks.onCycleAspectRatio
+    val onSelectAspectRatio = callbacks.onSelectAspectRatio
+    val onSelectVideoDecoderMode = callbacks.onSelectVideoDecoderMode
+    val onSelectSpeed = callbacks.onSelectSpeed
+    val onLockScreen = callbacks.onLockScreen
+    val onOpenSettings = callbacks.onOpenSettings
+    val onNextEpisode = callbacks.onNextEpisode
+{
     val density = LocalDensity.current
     val reduceMotion = LocalReduceMotion.current
 
