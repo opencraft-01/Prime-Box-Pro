@@ -191,6 +191,8 @@ import com.primebox.app.pro.core.model.MediaItem
 import com.primebox.app.pro.core.model.MediaTrailer
 import com.primebox.app.pro.core.model.MediaType
 import com.primebox.app.pro.data.local.PlaybackHistoryEntity
+import com.primebox.app.pro.data.preferences.EpisodeLayoutStyle
+import com.primebox.app.pro.data.preferences.MediaDetailsLayoutStyle
 import com.primebox.app.pro.data.preferences.GlassStyle
 import com.primebox.app.pro.ui.components.AnchoredInWindowGlassPopup
 import com.primebox.app.pro.ui.components.AppAsyncImage
@@ -289,6 +291,7 @@ fun MediaDetailsScreen(
     onCloseToRoot: (() -> Unit)? = null,
     onPlayMedia: (detail: MediaDetail, episode: EpisodeItem?) -> Unit = { _, _ -> },
     onNavigateToMedia: ((MediaItem) -> Unit)? = null,
+    onNavigateToSearch: ((String) -> Unit)? = null,
     onNavigateToPluginManager: (() -> Unit)? = null,
     onOpenRecommender: (() -> Unit)? = null,
     viewModel: MediaDetailsViewModel = viewModel(),
@@ -368,6 +371,7 @@ fun MediaDetailsScreen(
     val castDialogState by viewModel.castDialogState.collectAsState()
     var activeTrailer by remember { mutableStateOf<MediaTrailer?>(null) }
     var isTrailerOverlayMounted by remember { mutableStateOf(false) }
+    var isQuickSearchExpanded by remember { mutableStateOf(false) }
     val batchDownloadState by viewModel.batchDownloadState.collectAsState()
     val selectedAudioType by viewModel.selectedAudioType.collectAsState()
     val isInPlaylist by viewModel.isInPlaylist.collectAsState()
@@ -814,13 +818,10 @@ fun MediaDetailsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    MediaDetailsGlassIconButton(
-                                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = stringResource(R.string.onboarding_back),
-                                        onClick = { safeNavigate(onBack) },
-                                        size = 40.dp,
-                                        radius = 14.dp,
-                                        iconSize = 20.dp,
+                                    MediaDetailsBackSearchOrb(
+                                        onBack = { safeNavigate(onBack) },
+                                        onSearchSubmit = { q -> onNavigateToSearch?.invoke(q) },
+                                        onExpandedChanged = { expanded -> isQuickSearchExpanded = expanded },
                                         hazeState = detailsHazeState,
                                         isOverArtwork = true
                                     )
@@ -3248,7 +3249,9 @@ private fun DetailsTabsContent(
     renderEpisodes: Boolean = false,
     batchDownloadState: BatchDownloadState = BatchDownloadState(),
     onOpenBatchDownload: (() -> Unit)? = null,
-    onOpenRecommender: (() -> Unit)? = null
+    onOpenRecommender: (() -> Unit)? = null,
+    episodeLayoutStyle: EpisodeLayoutStyle = EpisodeLayoutStyle.HORIZONTAL,
+    onToggleEpisodeLayout: () -> Unit = {}
 ) {
     val episodesTabTitle = stringResource(R.string.details_episodes)
     val detailsCastTabTitle = stringResource(R.string.details_tab_details_cast)
@@ -3310,101 +3313,47 @@ private fun DetailsTabsContent(
             val recsIdx = if (isTv) 2 else 1
             when (tabIdx) {
                 episodesIdx -> {
-                    // Rendered here for tablet two-column layout. On phone, LazyColumn virtualizes below tabs_content.
                     if (renderEpisodes || displayedEpisodes.isNotEmpty() || totalEpisodesCount > 0) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            var expandedEpId by remember(selectedSeason, selectedChunkIndex) { mutableStateOf<String?>(null) }
-                            EpisodesTabContent(
-                                selectedSeason = selectedSeason,
-                                episodeCount = totalEpisodesCount,
-                                onSelectSeason = onSelectSeason,
-                                hazeState = hazeState,
-                                chunkCount = chunkCount,
-                                selectedChunkIndex = selectedChunkIndex,
-                                chunkSize = chunkSize,
-                                onSelectChunk = onSelectChunk,
-                                batchDownloadState = batchDownloadState,
-                                onOpenBatchDownload = onOpenBatchDownload
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            if (displayedEpisodes.isEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 32.dp),
-                                    contentAlignment = Alignment.Center
+                        val episodeDownloadMap = remember(downloads, detail.id, detail.title) {
+                            val byId = HashMap<String, DownloadItem>()
+                            val bySeasonEp = HashMap<Pair<Int, Int>, DownloadItem>()
+                            for (d in downloads) {
+                                if (d.episodeId != null) byId[d.episodeId] = d
+                                if (d.seasonNumber != null && d.episodeNumber != null &&
+                                    (d.mediaId == detail.id || d.title.contains(detail.title, ignoreCase = true))
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.details_no_episodes_season),
-                                        style = TextStyle(
-                                            fontFamily = AppFontFamily,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = Color.White.copy(alpha = 0.50f)
-                                        )
-                                    )
-                                }
-                            } else {
-                                displayedEpisodes.forEachIndexed { index, episode ->
-                                    val playback = episodePlaybackMap[episode.seasonNumber to episode.episodeNumber]
-                                    val progress = if (playback != null && playback.durationMs > 0) {
-                                        (playback.currentPositionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
-                                    } else 0f
-                                    val isWatched = playback?.isCompleted == true || (playback != null && playback.durationMs > 0 && playback.currentPositionMs >= (playback.durationMs * 0.9f).toLong())
-                                    val isExpanded = expandedEpId == episode.id
-                                    val epDownload = episodeDownloadMap.first[episode.id] ?: episodeDownloadMap.second[episode.seasonNumber to episode.episodeNumber]
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp)
-                                    ) {
-                                        EpisodeRowItem(
-                                            episode = episode,
-                                            detail = detail,
-                                            progress = progress,
-                                            isWatched = isWatched,
-                                            isExpanded = isExpanded,
-                                            downloadItem = epDownload,
-                                            staggerIndex = index,
-                                            hazeState = hazeState,
-                                            onRowClick = {
-                                                expandedEpId = if (isExpanded) null else episode.id
-                                            },
-                                            onPlayClick = { onPlayEpisode(episode) },
-                                            onDownloadClick = { onDownloadEpisode(episode) },
-                                            onToggleWatched = { onToggleWatched(episode) },
-                                            onAddToPlaylist = { onAddToPlaylistEpisode(episode) },
-                                            isTvConnected = isTvConnected,
-                                            connectedTvName = connectedTvName,
-                                            onPlayOnTvEpisode = onPlayOnTvEpisode?.let { handler -> { handler(episode) } },
-                                            onShowMessage = { tabSnackbarController.show(it) }
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(0.5.dp)
-                                                .background(Color.White.copy(alpha = 0.14f))
-                                        )
-                                    }
-                                }
-
-                                if (chunkCount > 1) {
-                                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                        EpisodesPaginationButtons(
-                                            safeChunkIndex = selectedChunkIndex,
-                                            chunkCount = chunkCount,
-                                            chunkSize = chunkSize,
-                                            totalEpisodes = totalEpisodesCount,
-                                            hazeState = hazeState,
-                                            onSelectChunk = onSelectChunk,
-                                            onScrolled = {
-                                                onScrollToEpisodesHeader?.invoke()
-                                            }
-                                        )
-                                    }
+                                    bySeasonEp[d.seasonNumber to d.episodeNumber] = d
                                 }
                             }
+                            byId to bySeasonEp
                         }
+                        EpisodeShelfSection(
+                            state = EpisodeShelfState(
+                                detail = detail,
+                                selectedSeason = selectedSeason,
+                                seasonEpisodes = displayedEpisodes,
+                                targetEpisodeId = null,
+                                episodePlaybackMap = episodePlaybackMap,
+                                episodeDownloadMap = episodeDownloadMap,
+                                episodeLayoutStyle = episodeLayoutStyle,
+                                selectedChunkIndex = selectedChunkIndex,
+                                chunkSize = chunkSize,
+                                isTvConnected = isTvConnected,
+                                connectedTvName = connectedTvName
+                            ),
+                            callbacks = EpisodeShelfCallbacks(
+                                onSelectChunk = onSelectChunk,
+                                onToggleEpisodeLayout = onToggleEpisodeLayout,
+                                onSelectSeason = onSelectSeason,
+                                onOpenBatchDownload = { onOpenBatchDownload?.invoke() },
+                                onPlayEpisode = onPlayEpisode,
+                                onDownloadEpisode = onDownloadEpisode,
+                                onToggleWatched = onToggleWatched,
+                                onAddToPlaylistEpisode = onAddToPlaylistEpisode,
+                                onPlayOnTvEpisode = onPlayOnTvEpisode,
+                                onShowMessage = { tabSnackbarController.show(it) }
+                            )
+                        )
                     }
                 }
                 detailsIdx -> {
@@ -4641,7 +4590,9 @@ private fun DetailsAiSimilarCard(
 private fun DetailsMetaTabContent(
     detail: MediaDetail,
     castMembers: List<CastMember>,
-    onCastClick: (CastMember) -> Unit = {}
+    onCastClick: (CastMember) -> Unit = {},
+    hazeState: HazeState? = null,
+    layoutStyle: MediaDetailsLayoutStyle = MediaDetailsLayoutStyle.CLASSIC
 ) {
     Column(
         modifier = Modifier
@@ -4708,6 +4659,13 @@ private fun DetailsMetaTabContent(
 
             Spacer(modifier = Modifier.height(Dimens.spacing16))
         }
+
+        // Redesigned information block (v1.9.7 layout presets)
+        RedesignedInformationSection(
+            detail = detail,
+            hazeState = hazeState,
+            style = layoutStyle
+        )
 
         // Additional Metadata
         Text(

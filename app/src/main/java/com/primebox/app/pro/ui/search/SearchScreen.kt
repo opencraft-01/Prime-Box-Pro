@@ -123,9 +123,16 @@ fun SearchScreen(
     onPlayMedia: ((MediaItem) -> Unit)? = null,
     onNavigateToPluginManager: (() -> Unit)? = null,
     onOpenRecommender: (() -> Unit)? = null,
+    initialQuery: String? = null,
+    onInitialQueryConsumed: () -> Unit = {},
     viewModel: SearchViewModel = viewModel(),
     modifier: Modifier = Modifier
 ) {
+    LaunchedEffect(initialQuery) {
+        val pending = initialQuery?.trim()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        viewModel.submitImmediateSearch(pending)
+        onInitialQueryConsumed()
+    }
     val uiState by viewModel.uiState.collectAsState()
     val query by viewModel.currentQuery.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()

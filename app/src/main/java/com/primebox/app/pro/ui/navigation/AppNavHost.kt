@@ -491,6 +491,8 @@ fun AppNavHost(
         val connectedTv by tvManager.connectedTv.collectAsState()
         val tvNowPlaying by tvManager.nowPlaying.collectAsState()
         var showGlobalTvRemoteSheet by remember { mutableStateOf(false) }
+        // Query handed from the details quick-search orb to the Search tab.
+        var pendingDetailsSearchQuery by remember { mutableStateOf<String?>(null) }
         var dismissedPillForTvId by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(tvConnState) {
@@ -904,6 +906,8 @@ fun AppNavHost(
                 }
             ) {
                 SearchScreen(
+                    initialQuery = pendingDetailsSearchQuery,
+                    onInitialQueryConsumed = { pendingDetailsSearchQuery = null },
                     modifier = Modifier
                         .fillMaxSize()
                         .then(navbarHazeModifier),
@@ -1053,6 +1057,14 @@ fun AppNavHost(
                     },
                     onOpenRecommender = {
                         navController.navigateSafely("recommender")
+                    },
+                    onNavigateToSearch = { query ->
+                        pendingDetailsSearchQuery = query
+                        navController.navigateSafely(NavTab.SEARCH.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 )
                 }
