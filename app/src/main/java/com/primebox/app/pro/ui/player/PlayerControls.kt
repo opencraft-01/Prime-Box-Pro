@@ -1587,10 +1587,6 @@ private fun DockBareIcon(
     }
 }
 
-/**
- * Modern Bottom Controls (Section 3.4 & 3.5).
- */
-@Composable
 data class PlayerBottomControlsState(
     val visible: Boolean,
     val isScrubbing: Boolean,
@@ -1650,6 +1646,9 @@ data class PlayerBottomControlsCallbacks(
     val onNextEpisode: () -> Unit,
 )
 
+/**
+ * Modern Bottom Controls (Section 3.4 & 3.5).
+ */
 @Composable
 fun PlayerBottomControls(
     state: PlayerBottomControlsState,
