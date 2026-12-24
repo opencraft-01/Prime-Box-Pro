@@ -381,7 +381,9 @@ fun Modifier.euthopiarGlassCard(
     useLiveRefraction: Boolean = false,
     pressProgress: Float = 0f,
     surfaceRole: GlassSurfaceRole = GlassSurfaceRole.MODAL_DIALOG,
-    useLocalActiveHaze: Boolean = true
+    useLocalActiveHaze: Boolean = true,
+    // v1.9.8: a dialog drawn over a scrim uses the dialog fallback fill instead of the live haze.
+    scrimBacked: Boolean = false
 ): Modifier = composed {
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val resolvedAmoled = isAmoled ?: LocalAmoledMode.current
