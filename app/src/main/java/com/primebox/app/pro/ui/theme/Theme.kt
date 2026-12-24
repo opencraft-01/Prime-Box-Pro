@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -17,6 +19,7 @@ import com.primebox.app.pro.data.preferences.GlassStyle
 import com.primebox.app.pro.data.preferences.PreferencesRepository
 import com.primebox.app.pro.ui.util.findActivity
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 private val DarkColorScheme = darkColorScheme(
     primary = TextPrimary,
@@ -85,6 +88,17 @@ fun EuthopiarTheme(
 
     val reduceMotion = userReduceMotion || systemReduceMotion
 
+    val appTextScale by remember(context) {
+        try {
+            PreferencesRepository.getInstance(context.applicationContext)
+                .typographyState
+                .let { flow -> flow }
+                .map { it.textScale }
+        } catch (_: Exception) {
+            flowOf(com.primebox.app.pro.data.preferences.AppTextScale.STANDARD)
+        }
+    }.collectAsState(initial = com.primebox.app.pro.data.preferences.AppTextScale.STANDARD)
+
     val preferenceAmoled by remember(context) {
         try {
             PreferencesRepository.getInstance(context.applicationContext).amoledMode
@@ -144,7 +158,15 @@ fun EuthopiarTheme(
     val windowDimensions = rememberWindowDimensions()
 
     val effectiveUiBlur = preferenceUiBlur && preferenceGlassStyle != com.primebox.app.pro.data.preferences.GlassStyle.DEFAULT
+    // App text size: Compact / Standard / Large multiplies the system font scale so every
+    // sp in the app follows the choice. Previously the factor was stored but never applied.
+    val baseDensity = LocalDensity.current
+    val appDensity = remember(baseDensity, appTextScale) {
+        Density(density = baseDensity.density, fontScale = baseDensity.fontScale * appTextScale.factor)
+    }
+
     CompositionLocalProvider(
+        LocalDensity provides appDensity,
         LocalReduceMotion provides reduceMotion,
         LocalAmoledMode provides isAmoled,
         LocalUiBlurEnabled provides effectiveUiBlur,

@@ -1474,7 +1474,8 @@ fun AppNavHost(
             ) {
                 com.primebox.app.pro.ui.settings.pages.AppearanceSettingsPage(
                     onBack = { navController.popBackStack() },
-                    onOpenCatalogRegions = { navController.navigateSafely("settings/appearance/catalog_regions") }
+                    onOpenCatalogRegions = { navController.navigateSafely("settings/appearance/catalog_regions") },
+                    onOpenTypography = { navController.navigateSafely("settings/typography") }
                 )
             }
 

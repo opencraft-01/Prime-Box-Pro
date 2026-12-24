@@ -91,6 +91,7 @@ import dev.chrisbanes.haze.HazeState
 fun AppearanceSettingsPage(
     onBack: () -> Unit,
     onOpenCatalogRegions: () -> Unit = {},
+    onOpenTypography: () -> Unit = {},
     viewModel: AppearanceSettingsViewModel = viewModel(),
     modifier: Modifier = Modifier
 ) {
@@ -180,7 +181,13 @@ fun AppearanceSettingsPage(
             }
         }
 
+  
+
         OpenSettingsRow(
+            title = stringResource(R.string.settings_typography_title),
+            subtitle = stringResource(R.string.settings_typography_subtitle),
+            onClick = onOpenTypography
+        )      OpenSettingsRow(
             title = stringResource(R.string.settings_catalog_regions_title),
             subtitle = regionSubtitle,
             onClick = onOpenCatalogRegions,
