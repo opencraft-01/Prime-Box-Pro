@@ -607,8 +607,9 @@ fun EpisodeShelfSection(
                 }
             } else {
                 EpisodeShelfMorphOrVerticalStage(
-                    state = state,
-                    callbacks = callbacks,
+                state = state,
+                callbacks = callbacks,
+                stage = EpisodeShelfStageState(
                     activeMorph = activeMorph,
                     morphEpoch = morphEpoch,
                     showVertical = showVertical,
@@ -625,6 +626,8 @@ fun EpisodeShelfSection(
                     stridePx = stridePx,
                     vertRowHPx = vertRowHPx,
                     expandedDescEpId = expandedDescEpId,
+                ),
+                stageCallbacks = EpisodeShelfStageCallbacks(
                     onToggleExpandedDesc = { epId ->
                         expandedDescEpId = if (expandedDescEpId == epId) null else epId
                     },
@@ -646,6 +649,7 @@ fun EpisodeShelfSection(
                     },
                     onClearActiveMorph = { activeMorph = null },
                 )
+            )
             }
         }
 
@@ -893,31 +897,59 @@ private fun EpisodeShelfChunkPillsRow(
     }
 }
 
+private data class EpisodeShelfStageState(
+    val activeMorph: MorphSnapshot?,
+    val morphEpoch: Int,
+    val showVertical: Boolean,
+    val isMorphing: Boolean,
+    val isLowEnd: Boolean,
+    val isAmoled: Boolean,
+    val reduceMotion: Boolean,
+    val seasonPosterUrl: String?,
+    val displayedVerticalEpisodes: List<EpisodeItem>,
+    val shelfEpisodes: List<EpisodeItem>,
+    val listState: androidx.compose.foundation.lazy.LazyListState,
+    val containerWidthPx: Float,
+    val horizPadPx: Float,
+    val stridePx: Float,
+    val vertRowHPx: Float,
+    val expandedDescEpId: String?,
+)
+
+private data class EpisodeShelfStageCallbacks(
+    val onToggleExpandedDesc: (String) -> Unit,
+    val onMorphFinishedCollapse: () -> Unit,
+    val onMorphFinishedExpand: () -> Unit,
+    val onClearActiveMorph: () -> Unit,
+)
+
 @Composable
 private fun EpisodeShelfMorphOrVerticalStage(
     state: EpisodeShelfState,
     callbacks: EpisodeShelfCallbacks,
-    activeMorph: MorphSnapshot?,
-    morphEpoch: Int,
-    showVertical: Boolean,
-    isMorphing: Boolean,
-    isLowEnd: Boolean,
-    isAmoled: Boolean,
-    reduceMotion: Boolean,
-    seasonPosterUrl: String?,
-    displayedVerticalEpisodes: List<EpisodeItem>,
-    shelfEpisodes: List<EpisodeItem>,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    containerWidthPx: Float,
-    horizPadPx: Float,
-    stridePx: Float,
-    vertRowHPx: Float,
-    expandedDescEpId: String?,
-    onToggleExpandedDesc: (String) -> Unit,
-    onMorphFinishedCollapse: () -> Unit,
-    onMorphFinishedExpand: () -> Unit,
-    onClearActiveMorph: () -> Unit,
+    stage: EpisodeShelfStageState,
+    stageCallbacks: EpisodeShelfStageCallbacks
 ) {
+    val activeMorph = stage.activeMorph
+    val morphEpoch = stage.morphEpoch
+    val showVertical = stage.showVertical
+    val isMorphing = stage.isMorphing
+    val isLowEnd = stage.isLowEnd
+    val isAmoled = stage.isAmoled
+    val reduceMotion = stage.reduceMotion
+    val seasonPosterUrl = stage.seasonPosterUrl
+    val displayedVerticalEpisodes = stage.displayedVerticalEpisodes
+    val shelfEpisodes = stage.shelfEpisodes
+    val listState = stage.listState
+    val containerWidthPx = stage.containerWidthPx
+    val horizPadPx = stage.horizPadPx
+    val stridePx = stage.stridePx
+    val vertRowHPx = stage.vertRowHPx
+    val expandedDescEpId = stage.expandedDescEpId
+    val onToggleExpandedDesc = stageCallbacks.onToggleExpandedDesc
+    val onMorphFinishedCollapse = stageCallbacks.onMorphFinishedCollapse
+    val onMorphFinishedExpand = stageCallbacks.onMorphFinishedExpand
+    val onClearActiveMorph = stageCallbacks.onClearActiveMorph
     val density = LocalDensity.current
     val snap = activeMorph
     val morphItems = snap?.items ?: displayedVerticalEpisodes
