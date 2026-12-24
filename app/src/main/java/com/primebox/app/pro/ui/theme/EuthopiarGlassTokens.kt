@@ -129,6 +129,32 @@ object EuthopiarGlassTokens {
      * 1. Soft partial-alpha cool vibrancy lift (`Overlay`, preserving backdrop chroma without muddying shadows)
      * 2. Translucent obsidian-quartz tint leaving underlying backdrop hues glowing deeply
      */
+    fun appleDarkFillColor(
+        material: AppleHazeMaterial,
+        isAmoled: Boolean = false
+    ): Color = when (material) {
+        AppleHazeMaterial.ULTRA_THIN -> if (isAmoled) {
+            Color(0xFF0E1017).copy(alpha = 0.24f)
+        } else {
+            Color(0xFF141824).copy(alpha = 0.18f)
+        }
+        AppleHazeMaterial.THIN -> if (isAmoled) {
+            Color(0xFF0E1017).copy(alpha = 0.36f)
+        } else {
+            Color(0xFF151924).copy(alpha = 0.28f)
+        }
+        AppleHazeMaterial.REGULAR -> if (isAmoled) {
+            Color(0xFF0C0E14).copy(alpha = 0.66f)
+        } else {
+            Color(0xFF141720).copy(alpha = 0.56f)
+        }
+        AppleHazeMaterial.THICK -> if (isAmoled) {
+            Color(0xFF090B10).copy(alpha = 0.82f)
+        } else {
+            Color(0xFF11131B).copy(alpha = 0.74f)
+        }
+    }
+
     fun appleDarkTints(
         material: AppleHazeMaterial,
         isAmoled: Boolean = false,
