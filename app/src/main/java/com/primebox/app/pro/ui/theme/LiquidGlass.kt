@@ -1578,7 +1578,8 @@ fun Modifier.adaptiveGlassSurface(
     isAmoled: Boolean = LocalAmoledMode.current,
     variant: LiquidGlassVariant = LiquidGlassVariant.DARK_CRYSTAL,
     touchPointNormalized: Offset = Offset(0.5f, 0.5f),
-    pressState: LiquidPressState? = null
+    pressState: LiquidPressState? = null,
+    customFillColor: Color? = null
 ): Modifier {
     val glassStyle = LocalGlassStyle.current
     val context = LocalContext.current
@@ -1646,7 +1647,7 @@ fun Modifier.adaptiveGlassSurface(
                         LiquidGlassVariant.PROMINENT_LIGHT -> listOf(
                             HazeTint(Color.White.copy(alpha = 0.88f + 0.10f * activePress))
                         )
-                        LiquidGlassVariant.DARK_CRYSTAL -> EuthopiarGlassTokens.appleDarkTints(appleHazeMaterial, isAmoled)
+                        LiquidGlassVariant.DARK_CRYSTAL -> EuthopiarGlassTokens.appleDarkTints(appleHazeMaterial, isAmoled, customFill = customFillColor)
                     }
                     noiseFactor = EuthopiarGlassTokens.AppleFrostNoiseFactor
                     fallbackTint = HazeTint(fallbackColor)

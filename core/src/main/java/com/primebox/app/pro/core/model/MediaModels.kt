@@ -134,6 +134,7 @@ data class MediaDetail(
     val recommendations: List<MediaItem> = emptyList(),
     val trailerUrl: String? = null,
     val trailers: List<MediaTrailer> = emptyList(),
+    val seasonPosters: Map<Int, String> = emptyMap(),
     val directors: List<String> = emptyList()
 )
 
@@ -149,7 +150,8 @@ data class EpisodeItem(
     val description: String? = null,
     val duration: String? = null,
     val audioType: AudioReleaseType = AudioReleaseType.SUB,
-    val availableLanguages: List<String> = emptyList()
+    val availableLanguages: List<String> = emptyList(),
+    val rating: String? = null
 )
 
 enum class StreamContainer {
