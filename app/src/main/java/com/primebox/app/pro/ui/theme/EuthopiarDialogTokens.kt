@@ -51,7 +51,7 @@ data class DialogMotionSpec(
  * - Spotlight scrim gradients are cached via `remember` rather than allocated per frame.
  * - Content expand/shrink morphs clip inside rounded corners with one settling spring.
  */
-object PrimeBoxDialogTokens {
+object EuthopiarDialogTokens {
     // Geometry & Touch Floor (4dp grid)
     val RadiusModal: Dp = PrimeBoxRadii.dialog
     val RadiusIconTile: Dp = PrimeBoxRadii.m
@@ -238,7 +238,7 @@ object PrimeBoxDialogTokens {
  * Applies smooth expand/shrink height morphing inside rounded dialog corners when motion is enabled.
  */
 fun Modifier.dialogContentMorph(reduceMotion: Boolean): Modifier =
-    if (reduceMotion) this else this.animateContentSize(animationSpec = PrimeBoxDialogTokens.ContentMorphSpring)
+    if (reduceMotion) this else this.animateContentSize(animationSpec = EuthopiarDialogTokens.ContentMorphSpring)
 
 /**
  * Calm smoked-substrate destructive pill surface (#0E1016 @ 0.72f under Error @ 0.16f + Error @ 0.40f border).
@@ -246,7 +246,7 @@ fun Modifier.dialogContentMorph(reduceMotion: Boolean): Modifier =
  */
 fun Modifier.destructiveDialogPill(shape: Shape = ShapeFull): Modifier = composed {
     this
-        .background(PrimeBoxDialogTokens.DestructiveSubstrateColor, shape)
-        .background(PrimeBoxDialogTokens.DestructiveFillColor, shape)
-        .border(0.6.dp, PrimeBoxDialogTokens.DestructiveBorderColor, shape)
+        .background(EuthopiarDialogTokens.DestructiveSubstrateColor, shape)
+        .background(EuthopiarDialogTokens.DestructiveFillColor, shape)
+        .border(0.6.dp, EuthopiarDialogTokens.DestructiveBorderColor, shape)
 }
