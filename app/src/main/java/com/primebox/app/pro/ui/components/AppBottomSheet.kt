@@ -48,17 +48,20 @@ import com.primebox.app.pro.ui.theme.rememberIsSheetDismissing
 fun EuthopiarSheetDragHandle(
     modifier: Modifier = Modifier,
     isLiquidGlass: Boolean = LocalGlassStyle.current == GlassStyle.LIQUID,
-    isAmoled: Boolean = LocalAmoledMode.current
+    isAmoled: Boolean = LocalAmoledMode.current,
+    // When the glass card already draws the sheet's top rim, skip it here.
+    drawTopRim: Boolean = true
 ) {
     val lightState = LocalLiquidLightState.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (isLiquidGlass) {
-                    Modifier.liquidGlassSheetTopRim(isAmoled = isAmoled, lightState = lightState)
-                } else {
-                    Modifier.drawBehind {
+                when {
+                    !drawTopRim -> Modifier
+                    isLiquidGlass ->
+                        Modifier.liquidGlassSheetTopRim(isAmoled = isAmoled, lightState = lightState)
+                    else -> Modifier.drawBehind {
                         val strokePx = EuthopiarGlassTokens.HairlineWidth.toPx()
                         drawLine(
                             color = EuthopiarGlassTokens.HairlineBorder,

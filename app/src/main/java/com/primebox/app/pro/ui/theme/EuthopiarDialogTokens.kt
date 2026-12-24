@@ -114,17 +114,17 @@ object EuthopiarDialogTokens {
     val ErrorShakeAmplitudeDp: Dp = 10.dp
 
     val FrostedMotion = DialogMotionSpec(
-        enterSpring = PrimeBoxMotionTokens.SpringDialogScale,
+        enterSpring = EuthopiarMotionTokens.SpringDialogScale,
         exitDurationMs = Motion.DurationExit,
-        initialScale = PrimeBoxMotionTokens.DialogInitialScale,
+        initialScale = EuthopiarMotionTokens.DialogInitialScale,
         enterLiftDp = Dimens.spacing8,
         modalButtonSwellScale = ModalButtonSwellScale
     )
 
     val LiquidMotion = DialogMotionSpec(
-        enterSpring = PrimeBoxMotionTokens.SpringLiquidDialogEnter,
+        enterSpring = EuthopiarMotionTokens.SpringLiquidDialogEnter,
         exitDurationMs = Motion.DurationExit,
-        initialScale = PrimeBoxMotionTokens.LiquidDialogInitialScale,
+        initialScale = EuthopiarMotionTokens.LiquidDialogInitialScale,
         enterLiftDp = 14.dp,
         modalButtonSwellScale = ModalButtonSwellScale
     )
@@ -133,7 +133,7 @@ object EuthopiarDialogTokens {
         if (glassStyle == GlassStyle.LIQUID) LiquidMotion else FrostedMotion
 
     fun scrimTint(glassStyle: GlassStyle): Color =
-        if (glassStyle == GlassStyle.LIQUID) PrimeBoxLiquidGlassTokens.DialogScrimTint else Color.Black
+        if (glassStyle == GlassStyle.LIQUID) EuthopiarLiquidGlassTokens.DialogScrimTint else Color.Black
 
     fun scrimCenterAlpha(glassStyle: GlassStyle, overlayDepth: Int = 0): Float = when {
         overlayDepth > 0 && glassStyle == GlassStyle.LIQUID -> NestedLiquidScrimAlpha

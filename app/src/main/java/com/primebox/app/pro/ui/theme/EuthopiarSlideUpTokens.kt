@@ -13,7 +13,7 @@ import dev.chrisbanes.haze.HazeTint
 /**
  * Single source of truth for PrimeBox **Slide-Up Bottom Sheets** (Wave 0–4 unified tokens).
  *
- * Linked directly to [PrimeBoxLiquidGlassTokens] and [EuthopiarDialogTokens] so centered dialogs
+ * Linked directly to [EuthopiarLiquidGlassTokens] and [EuthopiarDialogTokens] so centered dialogs
  * and bottom sheets share one luminous glass language while keeping geometry and motion distinct.
  * Non-sheet surfaces (1.9.7 Settings, Navbar, TopHeaderBar, Snackbars) are completely unaffected.
  */
@@ -59,7 +59,7 @@ object EuthopiarSlideUpTokens {
     val OverVideoFallbackAmoled: Color = Color(0xFF080A0E).copy(alpha = 0.94f)
 
     // 3. Motion Physics (pure translationY, zero saveLayer alpha/scale during slide)
-    val EnterSpring: SpringSpec<Float> = PrimeBoxMotionTokens.SpringSheet
+    val EnterSpring: SpringSpec<Float> = EuthopiarMotionTokens.SpringSheet
     val SettleSpring: SpringSpec<Float> = spring(dampingRatio = 0.82f, stiffness = 420f)
     val FlickDismissSpring: SpringSpec<Float> = spring(dampingRatio = 1.0f, stiffness = 500f)
     const val ExitDurationMs: Int = Motion.DurationSheetExit
@@ -75,7 +75,7 @@ object EuthopiarSlideUpTokens {
     const val MomentumProjectionSeconds: Float = 0.15f
 
     fun scrimTint(glassStyle: GlassStyle): Color =
-        if (glassStyle == GlassStyle.LIQUID) PrimeBoxLiquidGlassTokens.DialogScrimTint else Color.Black
+        if (glassStyle == GlassStyle.LIQUID) EuthopiarLiquidGlassTokens.DialogScrimTint else Color.Black
 
     fun scrimAlpha(
         glassStyle: GlassStyle,
