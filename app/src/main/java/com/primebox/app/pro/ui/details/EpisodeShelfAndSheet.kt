@@ -111,7 +111,7 @@ import com.primebox.app.pro.ui.components.formatImdbScoreValue
 import com.primebox.app.pro.ui.icons.LucideIcons
 import com.primebox.app.pro.ui.theme.AppTypography
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
 import com.primebox.app.pro.ui.theme.LocalAmoledMode
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
 import com.primebox.app.pro.ui.theme.TextPrimary
@@ -868,9 +868,9 @@ private fun EpisodeShelfChunkPillsRow(
                             hazeState = null,
                             pressProgress = if (isSelected) 0.7f else 0f,
                             appleHazeMaterial = if (isSelected) {
-                                PrimeBoxGlassTokens.AppleHazeMaterial.REGULAR
+                                EuthopiarGlassTokens.AppleHazeMaterial.REGULAR
                             } else {
-                                PrimeBoxGlassTokens.AppleHazeMaterial.ULTRA_THIN
+                                EuthopiarGlassTokens.AppleHazeMaterial.ULTRA_THIN
                             },
                             isAmoled = isAmoled
                         )

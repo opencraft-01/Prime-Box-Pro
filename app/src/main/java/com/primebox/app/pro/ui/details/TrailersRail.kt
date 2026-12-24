@@ -38,7 +38,7 @@ import com.primebox.app.pro.core.model.MediaTrailer
 import com.primebox.app.pro.ui.components.AppAsyncImage
 import com.primebox.app.pro.ui.theme.AppTypography
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
+import com.primebox.app.pro.ui.theme.EuthopiarColors
 import com.primebox.app.pro.ui.theme.TextPrimary
 import com.primebox.app.pro.ui.theme.TextTertiary
 import com.primebox.app.pro.ui.theme.pressable

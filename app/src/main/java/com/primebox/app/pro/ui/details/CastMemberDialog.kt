@@ -78,8 +78,8 @@ import com.primebox.app.pro.ui.components.AppAsyncImage
 import com.primebox.app.pro.ui.components.formatImdbScoreValue
 import com.primebox.app.pro.ui.theme.AppTypography
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
-import com.primebox.app.pro.ui.theme.PrimeBoxMotionTokens
+import com.primebox.app.pro.ui.theme.EuthopiarColors
+import com.primebox.app.pro.ui.theme.EuthopiarMotionTokens
 import com.primebox.app.pro.ui.theme.LocalAmoledMode
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
 import com.primebox.app.pro.ui.theme.LocalUiBlurEnabled
@@ -141,7 +141,7 @@ fun CastMemberDialog(
             } else {
                 enterProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = PrimeBoxMotionTokens.SpringDialogScale
+                    animationSpec = EuthopiarMotionTokens.SpringDialogScale
                 )
             }
         } else if (keepMounted) {
@@ -295,7 +295,7 @@ fun CastMemberDialog(
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = (-0.25).sp
                         ),
-                        color = PrimeBoxColors.TextWhite96,
+                        color = EuthopiarColors.TextWhite96,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() }
@@ -345,7 +345,7 @@ fun CastMemberDialog(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = stringResource(R.string.details_close_cast_desc),
-                            tint = PrimeBoxColors.TextWhite96,
+                            tint = EuthopiarColors.TextWhite96,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -415,7 +415,7 @@ fun CastMemberDialog(
                                     Text(
                                         text = stringResource(R.string.action_retry),
                                         style = AppTypography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = PrimeBoxColors.TextWhite96
+                                        color = EuthopiarColors.TextWhite96
                                     )
                                 }
                             }
@@ -458,7 +458,7 @@ fun CastMemberDialog(
                                                 else R.string.details_cast_read_more
                                             ),
                                             style = AppTypography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                            color = PrimeBoxColors.TextWhite96,
+                                            color = EuthopiarColors.TextWhite96,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
                                                 .pressable(

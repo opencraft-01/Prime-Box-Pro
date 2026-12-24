@@ -96,9 +96,9 @@ import com.primebox.app.pro.ui.theme.AppFontFamily
 import com.primebox.app.pro.ui.theme.AppSmallFontFamily
 import com.primebox.app.pro.ui.theme.AppTypography
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
-import com.primebox.app.pro.ui.theme.PrimeBoxGlassTokens
-import com.primebox.app.pro.ui.theme.PrimeBoxMotionTokens
+import com.primebox.app.pro.ui.theme.EuthopiarColors
+import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarMotionTokens
 import com.primebox.app.pro.ui.theme.LocalAmoledMode
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
 import com.primebox.app.pro.ui.theme.Motion
@@ -189,7 +189,7 @@ internal fun ImdbInlineScore(
                     style = AppTypography.bodySmall.copy(
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = PrimeBoxColors.TextWhite96
+                        color = EuthopiarColors.TextWhite96
                     ).tabularNumbers(),
                     maxLines = 1
                 )
@@ -611,7 +611,7 @@ fun MediaDetailsPresetBlock(
                             shape = RoundedCornerShape(12.dp),
                             cornerRadius = 12.dp,
                             hazeState = null,
-                            appleHazeMaterial = PrimeBoxGlassTokens.AppleHazeMaterial.ULTRA_THIN,
+                            appleHazeMaterial = EuthopiarGlassTokens.AppleHazeMaterial.ULTRA_THIN,
                             isAmoled = LocalAmoledMode.current
                         )
                         .padding(horizontal = 4.dp),
@@ -921,7 +921,7 @@ private fun TokenTonalIconButton(
             isActive -> 0.65f
             else -> 0f
         },
-        animationSpec = if (reduceMotion) snap() else PrimeBoxMotionTokens.SpringPress,
+        animationSpec = if (reduceMotion) snap() else EuthopiarMotionTokens.SpringPress,
         label = "tonalIconPress"
     )
     val iconTint by animateColorAsState(
@@ -939,9 +939,9 @@ private fun TokenTonalIconButton(
                 hazeState = null,
                 pressProgress = pressProgress,
                 appleHazeMaterial = if (isActive) {
-                    PrimeBoxGlassTokens.AppleHazeMaterial.REGULAR
+                    EuthopiarGlassTokens.AppleHazeMaterial.REGULAR
                 } else {
-                    PrimeBoxGlassTokens.AppleHazeMaterial.ULTRA_THIN
+                    EuthopiarGlassTokens.AppleHazeMaterial.ULTRA_THIN
                 },
                 isAmoled = isAmoled
             )
@@ -1127,7 +1127,7 @@ fun RedesignedInformationSection(
                                 Text(
                                     text = value,
                                     style = AppTypography.titleSmall.copy(fontSize = 15.sp).tabularNumbers(),
-                                    color = PrimeBoxColors.TextWhite96,
+                                    color = EuthopiarColors.TextWhite96,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1540,7 +1540,7 @@ private fun OttPlatformRow(
                     style = AppTypography.labelSmall.copy(
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = PrimeBoxColors.TextWhite96
+                        color = EuthopiarColors.TextWhite96
                     ),
                     maxLines = 1,
                     softWrap = false,
@@ -1562,7 +1562,7 @@ private fun SpecValueText(
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium
         ).tabularNumbers(),
-        color = PrimeBoxColors.TextWhite96,
+        color = EuthopiarColors.TextWhite96,
         textAlign = textAlign,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis

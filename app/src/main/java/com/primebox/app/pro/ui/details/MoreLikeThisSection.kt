@@ -99,8 +99,8 @@ import com.primebox.app.pro.ui.library.sanitizeTitle
 import com.primebox.app.pro.ui.theme.AppSmallFontFamily
 import com.primebox.app.pro.ui.theme.AppTypography
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
-import com.primebox.app.pro.ui.theme.PrimeBoxMotionTokens
+import com.primebox.app.pro.ui.theme.EuthopiarColors
+import com.primebox.app.pro.ui.theme.EuthopiarMotionTokens
 import com.primebox.app.pro.ui.theme.LiquidGlassVariant
 import com.primebox.app.pro.ui.theme.LocalAmoledMode
 import com.primebox.app.pro.ui.theme.LocalGlassStyle
@@ -439,7 +439,7 @@ private fun DetailsAiSimilarCard(
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.2).sp,
-                        color = PrimeBoxColors.TextWhite96
+                        color = EuthopiarColors.TextWhite96
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -479,7 +479,7 @@ private fun DetailsAiSimilarCard(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = PrimeBoxColors.TextWhite96,
+                    tint = EuthopiarColors.TextWhite96,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -604,7 +604,7 @@ private fun RelatedSceneCard(
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressProgress by animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else PrimeBoxMotionTokens.SpringPress,
+        animationSpec = if (reduceMotion) snap() else EuthopiarMotionTokens.SpringPress,
         label = "relatedScenePress"
     )
 

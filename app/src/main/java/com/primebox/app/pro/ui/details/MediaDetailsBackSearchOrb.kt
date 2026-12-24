@@ -79,8 +79,8 @@ import com.primebox.app.pro.ui.icons.LucideIcons
 import com.primebox.app.pro.ui.theme.AppFontFamily
 import com.primebox.app.pro.ui.theme.AppSmallFontFamily
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxGlassTokens
-import com.primebox.app.pro.ui.theme.PrimeBoxMotionTokens
+import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarMotionTokens
 import com.primebox.app.pro.ui.theme.LocalAmoledMode
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
 import com.primebox.app.pro.ui.theme.Motion
@@ -226,15 +226,15 @@ fun MediaDetailsBackSearchOrb(
                     hazeState = hazeState,
                     pressProgress = (pressProgress.value + holdRatio.value * 0.35f).coerceIn(0f, 1f),
                     appleHazeMaterial = if (isOverArtwork) {
-                        PrimeBoxGlassTokens.AppleHazeMaterial.THIN
+                        EuthopiarGlassTokens.AppleHazeMaterial.THIN
                     } else {
-                        PrimeBoxGlassTokens.AppleHazeMaterial.REGULAR
+                        EuthopiarGlassTokens.AppleHazeMaterial.REGULAR
                     },
                     isAmoled = isAmoled,
                     customFillColor = scrollDockFraction?.let { frac ->
                         lerp(
-                            PrimeBoxGlassTokens.appleDarkFillColor(PrimeBoxGlassTokens.AppleHazeMaterial.THIN, isAmoled),
-                            PrimeBoxGlassTokens.appleDarkFillColor(PrimeBoxGlassTokens.AppleHazeMaterial.REGULAR, isAmoled),
+                            EuthopiarGlassTokens.appleDarkFillColor(EuthopiarGlassTokens.AppleHazeMaterial.THIN, isAmoled),
+                            EuthopiarGlassTokens.appleDarkFillColor(EuthopiarGlassTokens.AppleHazeMaterial.REGULAR, isAmoled),
                             frac.coerceIn(0f, 1f)
                         )
                     }
@@ -247,7 +247,7 @@ fun MediaDetailsBackSearchOrb(
                                 var holdTriggered = false
                                 val pressJob = scope.launch {
                                     if (reduceMotion) pressProgress.snapTo(1f)
-                                    else pressProgress.animateTo(1f, PrimeBoxMotionTokens.SpringPress)
+                                    else pressProgress.animateTo(1f, EuthopiarMotionTokens.SpringPress)
                                 }
                                 val holdJob = scope.launch {
                                     if (!reduceMotion) {
@@ -270,7 +270,7 @@ fun MediaDetailsBackSearchOrb(
                                         pressProgress.snapTo(0f)
                                         holdRatio.snapTo(0f)
                                     } else {
-                                        launch { pressProgress.animateTo(0f, PrimeBoxMotionTokens.SpringPress) }
+                                        launch { pressProgress.animateTo(0f, EuthopiarMotionTokens.SpringPress) }
                                         launch { holdRatio.animateTo(0f, tween(160)) }
                                     }
                                 }
@@ -457,13 +457,13 @@ fun LiquidMuteOrb(
                     awaitFirstDown(requireUnconsumed = false)
                     val downJob = scope.launch {
                         if (reduceMotion) pressProgress.snapTo(1f)
-                        else pressProgress.animateTo(1f, PrimeBoxMotionTokens.SpringPress)
+                        else pressProgress.animateTo(1f, EuthopiarMotionTokens.SpringPress)
                     }
                     val up = waitForUpOrCancellation()
                     downJob.cancel()
                     scope.launch {
                         if (reduceMotion) pressProgress.snapTo(0f)
-                        else pressProgress.animateTo(0f, PrimeBoxMotionTokens.SpringPress)
+                        else pressProgress.animateTo(0f, EuthopiarMotionTokens.SpringPress)
                     }
                     if (up != null) {
                         try {
@@ -489,15 +489,15 @@ fun LiquidMuteOrb(
                     hazeState = hazeState,
                     pressProgress = pressProgress.value,
                     appleHazeMaterial = if (isOverArtwork) {
-                        PrimeBoxGlassTokens.AppleHazeMaterial.THIN
+                        EuthopiarGlassTokens.AppleHazeMaterial.THIN
                     } else {
-                        PrimeBoxGlassTokens.AppleHazeMaterial.REGULAR
+                        EuthopiarGlassTokens.AppleHazeMaterial.REGULAR
                     },
                     isAmoled = isAmoled,
                     customFillColor = scrollDockFraction?.let { frac ->
                         lerp(
-                            PrimeBoxGlassTokens.appleDarkFillColor(PrimeBoxGlassTokens.AppleHazeMaterial.THIN, isAmoled),
-                            PrimeBoxGlassTokens.appleDarkFillColor(PrimeBoxGlassTokens.AppleHazeMaterial.REGULAR, isAmoled),
+                            EuthopiarGlassTokens.appleDarkFillColor(EuthopiarGlassTokens.AppleHazeMaterial.THIN, isAmoled),
+                            EuthopiarGlassTokens.appleDarkFillColor(EuthopiarGlassTokens.AppleHazeMaterial.REGULAR, isAmoled),
                             frac.coerceIn(0f, 1f)
                         )
                     }
