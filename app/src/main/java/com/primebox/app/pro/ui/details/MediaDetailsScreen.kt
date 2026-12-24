@@ -128,6 +128,8 @@ import com.primebox.app.pro.ui.theme.LocalReduceMotion
 import com.primebox.app.pro.ui.details.sheets.MediaDetailsActionSheet
 import com.primebox.app.pro.ui.details.sheets.SheetScreen
 import com.primebox.app.pro.ui.library.components.AddToPlaylistSheet
+import com.primebox.app.pro.ui.library.components.AddToPlaylistSheetState
+import com.primebox.app.pro.ui.library.components.AddToPlaylistSheetCallbacks
 import com.primebox.app.pro.ui.library.sanitizeTitle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
