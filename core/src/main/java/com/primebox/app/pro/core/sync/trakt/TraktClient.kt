@@ -158,30 +158,110 @@ class TraktClient(
     }
 
     /**
-     * Fetches the user's unified watchlist (movies and shows).
-     * Endpoint: GET /sync/watchlist
+     * Fetches the user's unified watchlist (movies and shows), paging through all pages safely.
+     * Fails on any non-2xx page so callers never mistake partial results for the full watchlist.
+     * Endpoint: GET /sync/watchlist?page={page}&limit={limit}
      */
-    suspend fun getWatchlist(accessToken: String): Result<List<TraktWatchlistItem>> = withContext(Dispatchers.IO) {
-        if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
-        try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/watchlist")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
+    suspend fun getWatchlist(accessToken: String): Result<List<TraktWatchlistItem>> =
+        getWatchlistPaginated(accessToken).map { it.items }
 
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
-                    val items = json.decodeFromString<List<TraktWatchlistItem>>(raw)
-                    Result.success(items)
-                } else {
-                    Result.failure(IOException("Failed to fetch Trakt watchlist: HTTP ${response.code}"))
-                }
+    suspend fun getWatchlistPaginated(
+        accessToken: String,
+        pageLimit: Int = DEFAULT_PAGE_LIMIT,
+        maxPages: Int = DEFAULT_MAX_PAGES
+    ): Result<TraktPaginatedResult<TraktWatchlistItem>> = withContext(Dispatchers.IO) {
+        fetchPaginatedList(
+            accessToken = accessToken,
+            baseEndpoint = "$BASE_URL/sync/watchlist",
+            label = "Trakt watchlist",
+            pageLimit = pageLimit,
+            maxPages = maxPages,
+            decodePage = { raw -> json.decodeFromString<List<TraktWatchlistItem>>(raw) },
+            itemKey = { item ->
+                val id = item.movie?.ids?.trakt
+                    ?: item.show?.ids?.trakt
+                    ?: item.movie?.ids?.tmdb
+                    ?: item.show?.ids?.tmdb
+                    ?: item.id
+                val imdb = item.movie?.ids?.imdb ?: item.show?.ids?.imdb
+                "${item.type.lowercase()}|${id ?: imdb ?: item.hashCode()}"
             }
+        )
+    }
+
+    private fun <T> fetchPaginatedList(
+        accessToken: String,
+        baseEndpoint: String,
+        label: String,
+        pageLimit: Int,
+        maxPages: Int,
+        decodePage: (String) -> List<T>,
+        itemKey: (T) -> String
+    ): Result<TraktPaginatedResult<T>> {
+        if (accessToken.isBlank()) return Result.failure(IllegalArgumentException("No access token"))
+        return try {
+            val safeLimit = pageLimit.coerceIn(1, 1000)
+            val safeMaxPages = maxPages.coerceIn(1, 100)
+            val collected = mutableListOf<T>()
+            val seenKeys = mutableSetOf<String>()
+            var page = 1
+            var isTruncated = false
+
+            while (page <= safeMaxPages) {
+                val sep = if (baseEndpoint.contains("?")) "&" else "?"
+                val request = Request.Builder()
+                    .url("${baseEndpoint}${sep}page=$page&limit=$safeLimit")
+                    .header("Content-Type", "application/json")
+                    .header("trakt-api-version", "2")
+                    .header("trakt-api-key", clientId)
+                    .header("Authorization", "Bearer $accessToken")
+                    .get()
+                    .build()
+
+                val step = httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        return Result.failure(
+                            TraktHttpException(
+                                code = response.code,
+                                message = "Failed to fetch $label (page $page): HTTP ${response.code}"
+                            )
+                        )
+                    }
+                    val raw = response.body?.string() ?: ""
+                    val pageItems = if (raw.isBlank()) emptyList() else decodePage(raw)
+                    val pageCount = response.header("X-Pagination-Page-Count")?.trim()?.toIntOrNull()
+                    val effectiveLimit = response.header("X-Pagination-Limit")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: safeLimit
+                    Triple(pageItems, pageCount, effectiveLimit)
+                }
+
+                val (pageItems, pageCount, effectiveLimit) = step
+                for (item in pageItems) {
+                    if (seenKeys.add(itemKey(item))) {
+                        collected.add(item)
+                    }
+                }
+
+                if (pageCount != null) {
+                    if (pageCount <= 0 || page >= pageCount) {
+                        break
+                    }
+                    if (page == safeMaxPages && pageCount > safeMaxPages) {
+                        isTruncated = true
+                        break
+                    }
+                } else {
+                    if (pageItems.isEmpty() || pageItems.size < effectiveLimit) {
+                        break
+                    }
+                    if (page == safeMaxPages) {
+                        isTruncated = true
+                        break
+                    }
+                }
+                page++
+            }
+
+            Result.success(TraktPaginatedResult(items = collected, isTruncated = isTruncated))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -209,7 +289,7 @@ class TraktClient(
                     val res = json.decodeFromString<TraktSyncResponse>(raw)
                     Result.success(res)
                 } else {
-                    Result.failure(IOException("Failed to add to Trakt watchlist: HTTP ${response.code}"))
+                    Result.failure(TraktHttpException(response.code, "Failed to add to Trakt watchlist: HTTP ${response.code}"))
                 }
             }
         } catch (e: Exception) {
@@ -239,7 +319,7 @@ class TraktClient(
                     val res = json.decodeFromString<TraktSyncResponse>(raw)
                     Result.success(res)
                 } else {
-                    Result.failure(IOException("Failed to remove from Trakt watchlist: HTTP ${response.code}"))
+                    Result.failure(TraktHttpException(response.code, "Failed to remove from Trakt watchlist: HTTP ${response.code}"))
                 }
             }
         } catch (e: Exception) {
@@ -456,33 +536,35 @@ class TraktClient(
     }
 
     /**
-     * Fetches items inside a custom list.
-     * Endpoint: GET /users/me/lists/{id}/items
+     * Fetches items inside a custom list across all pages safely.
+     * Endpoint: GET /users/me/lists/{id}/items?page={page}&limit={limit}
      */
-    suspend fun getListItems(accessToken: String, listSlug: String): Result<List<TraktListItem>> = withContext(Dispatchers.IO) {
-        if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
-        try {
-            val request = Request.Builder()
-                .url("$BASE_URL/users/me/lists/$listSlug/items")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
+    suspend fun getListItems(accessToken: String, listSlug: String): Result<List<TraktListItem>> =
+        getListItemsPaginated(accessToken, listSlug).map { it.items }
 
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
-                    val items = json.decodeFromString<List<TraktListItem>>(raw)
-                    Result.success(items)
-                } else {
-                    Result.failure(IOException("Failed to fetch Trakt list items: HTTP ${response.code}"))
-                }
+    suspend fun getListItemsPaginated(
+        accessToken: String,
+        listSlug: String,
+        pageLimit: Int = DEFAULT_PAGE_LIMIT,
+        maxPages: Int = DEFAULT_MAX_PAGES
+    ): Result<TraktPaginatedResult<TraktListItem>> = withContext(Dispatchers.IO) {
+        fetchPaginatedList(
+            accessToken = accessToken,
+            baseEndpoint = "$BASE_URL/users/me/lists/$listSlug/items",
+            label = "Trakt list items",
+            pageLimit = pageLimit,
+            maxPages = maxPages,
+            decodePage = { raw -> json.decodeFromString<List<TraktListItem>>(raw) },
+            itemKey = { item ->
+                val id = item.movie?.ids?.trakt
+                    ?: item.show?.ids?.trakt
+                    ?: item.movie?.ids?.tmdb
+                    ?: item.show?.ids?.tmdb
+                    ?: item.id
+                val imdb = item.movie?.ids?.imdb ?: item.show?.ids?.imdb
+                "${item.type.lowercase()}|${id ?: imdb ?: item.hashCode()}"
             }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        )
     }
 
     @Volatile
@@ -496,7 +578,7 @@ class TraktClient(
     /**
      * Constructs the Trakt OAuth 2.0 authorization URL with mandatory PKCE (S256).
      * Endpoint: https://trakt.tv/oauth/authorize
-     * Default redirect URI is "https://thearcreactorguy.github.io/Euthopiar/auth/trakt/".
+     * Default redirect URI is "https://thearcreactorguy.github.io/PrimeBox/auth/trakt/".
      */
     fun getAuthorizationUrl(
         redirectUri: String = REDIRECT_URI,
@@ -594,7 +676,8 @@ class TraktClient(
 
     /**
      * Refreshes an expired Trakt access token.
-     * Does NOT require client_secret when using PKCE.
+     * Retries trailing-slash redirect_uri ONLY when Trakt explicitly rejects redirect_uri,
+     * so single-use refresh tokens are never risked on 5xx or network timeouts.
      */
     suspend fun refreshToken(
         refreshToken: String,
@@ -602,42 +685,75 @@ class TraktClient(
     ): Result<TraktTokenResponse> = withContext(Dispatchers.IO) {
         if (refreshToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("Refresh token cannot be blank"))
         try {
-            val body = mutableMapOf<String, String>(
-                "refresh_token" to refreshToken,
-                "client_id" to clientId,
-                "redirect_uri" to redirectUri,
-                "grant_type" to "refresh_token"
-            )
-            if (clientSecret.isNotBlank()) {
-                body["client_secret"] = clientSecret
+            val urisToTry = if (redirectUri.endsWith("/")) {
+                listOf(redirectUri, redirectUri.removeSuffix("/"))
+            } else {
+                listOf(redirectUri, "$redirectUri/")
             }
 
-            val request = Request.Builder()
-                .url("$BASE_URL/oauth/token")
-                .header("Content-Type", "application/json")
-                .post(json.encodeToString(body).toRequestBody(jsonMediaType))
-                .build()
+            var lastCode = 0
+            var lastError = ""
 
-            httpClient.newCall(request).execute().use { response ->
-                val raw = response.body?.string() ?: ""
-                if (response.isSuccessful) {
-                    val token = json.decodeFromString<TraktTokenResponse>(raw)
-                    Result.success(token)
-                } else {
-                    Result.failure(IOException("Trakt token refresh failed: HTTP ${response.code} ($raw)"))
+            for (tryUri in urisToTry) {
+                val body = mutableMapOf<String, String>(
+                    "refresh_token" to refreshToken,
+                    "client_id" to clientId,
+                    "redirect_uri" to tryUri,
+                    "grant_type" to "refresh_token"
+                )
+                if (clientSecret.isNotBlank()) {
+                    body["client_secret"] = clientSecret
+                }
+
+                val request = Request.Builder()
+                    .url("$BASE_URL/oauth/token")
+                    .header("Content-Type", "application/json")
+                    .post(json.encodeToString(body).toRequestBody(jsonMediaType))
+                    .build()
+
+                val outcome = httpClient.newCall(request).execute().use { response ->
+                    val raw = response.body?.string() ?: ""
+                    if (response.isSuccessful) {
+                        val token = json.decodeFromString<TraktTokenResponse>(raw)
+                        return@withContext Result.success(token)
+                    }
+                    response.code to raw
+                }
+
+                lastCode = outcome.first
+                lastError = outcome.second
+                val isRedirectUriMismatch = lastCode in 400..499 && lastError.contains("redirect_uri", ignoreCase = true)
+                if (!isRedirectUriMismatch) {
+                    break
                 }
             }
+
+            Result.failure(
+                TraktHttpException(
+                    code = lastCode,
+                    message = "Trakt token refresh failed: HTTP $lastCode ($lastError)"
+                )
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
+
+    data class TraktPaginatedResult<T>(
+        val items: List<T>,
+        val isTruncated: Boolean = false
+    )
+
+    class TraktHttpException(val code: Int, message: String) : IOException(message)
 
     class PendingAuthException(message: String) : Exception(message)
 
     companion object {
         const val BASE_URL = "https://api.trakt.tv"
         const val OAUTH_AUTHORIZE_URL = "https://trakt.tv/oauth/authorize"
-        const val REDIRECT_URI = "https://thearcreactorguy.github.io/Euthopiar/auth/trakt/"
+        const val REDIRECT_URI = "https://thearcreactorguy.github.io/PrimeBox/auth/trakt/"
+        const val DEFAULT_PAGE_LIMIT = 250
+        const val DEFAULT_MAX_PAGES = 50
         // Public open-source Trakt app client credentials
         val DEFAULT_CLIENT_ID: String = BuildConfig.TRAKT_CLIENT_ID
         val DEFAULT_CLIENT_SECRET: String = BuildConfig.TRAKT_CLIENT_SECRET

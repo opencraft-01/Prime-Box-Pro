@@ -1,23 +1,20 @@
 package com.primebox.app.pro.data.common
 
+import com.primebox.app.pro.core.gifts.SupporterConfig
+
 /**
- * Global donation configuration and constants for Euthopiar.
+ * App-level alias over shared [SupporterConfig] so Mobile, TV, and future
+ * Desktop editions share identical provider URLs and Option A tier constants.
  */
 object DonationConfig {
-    const val BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/TheARCreactorGUY"
-    const val RAZORPAY_SUPPORT_URL = ""
-    const val COOLDOWN_MS = 24L * 60L * 60L * 1000L
+    const val PATREON_URL = SupporterConfig.PATREON_URL
+    const val KOFI_URL = SupporterConfig.KOFI_URL
+    const val GITHUB_SPONSORS_URL = SupporterConfig.GITHUB_SPONSORS_URL
+    const val COOLDOWN_MS = SupporterConfig.COOLDOWN_MS
 
-    fun isRazorpayConfigured(): Boolean = RAZORPAY_SUPPORT_URL.isNotBlank()
+    fun buildPatreonUrl(): String = SupporterConfig.buildPatreonUrl()
 
-    fun buildBmacUrl(): String = BUY_ME_A_COFFEE_URL
+    fun buildKofiUrl(): String = SupporterConfig.buildKofiUrl()
 
-    fun buildRazorpayUrl(email: String? = null): String {
-        val base = RAZORPAY_SUPPORT_URL.trim()
-        if (base.isEmpty()) return ""
-        val cleanEmail = email?.trim().orEmpty()
-        if (cleanEmail.isEmpty()) return base
-        val sep = if ('?' in base) '&' else '?'
-        return "${base}${sep}email=${java.net.URLEncoder.encode(cleanEmail, "UTF-8")}"
-    }
+    fun buildGithubSponsorsUrl(): String = SupporterConfig.buildGithubSponsorsUrl()
 }

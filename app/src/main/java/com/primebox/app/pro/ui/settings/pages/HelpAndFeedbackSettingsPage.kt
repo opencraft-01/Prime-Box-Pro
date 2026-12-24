@@ -39,9 +39,9 @@ import com.primebox.app.pro.ui.settings.components.*
 import com.primebox.app.pro.ui.theme.*
 import kotlinx.coroutines.launch
 
-private val StatusAnsweredMint = Color(0xFF6EF2B7)
-private val StatusOpenCyan = Color(0xFF46D2FF)
-private val StatusErrorRose = Color(0xFFFF7EB6)
+private val StatusAnsweredMint = PrimeBoxColors.Success
+private val StatusOpenCyan = PrimeBoxColors.TextWhite82
+private val StatusErrorRose = PrimeBoxColors.DestructiveText
 
 /**
  * Settings -> Help & Feedback
@@ -85,29 +85,35 @@ fun HelpAndFeedbackSettingsPage(
     }
 
     fun reloadTickets() {
-        if (session == null) {
-            tickets = emptyList()
-            ticketsError = null
-            return
-        }
         scope.launch {
             isLoadingTickets = true
             ticketsError = null
-            val token = syncManager.giftClient.getValidAccessToken()
-            if (token.isNullOrBlank()) {
+            val installToken = com.primebox.app.pro.data.telemetry.FeedbackInboxManager.getOrCreateInstallToken(context)
+            val accessToken = if (session != null) {
+                syncManager.giftClient.getValidAccessToken()
+            } else null
+            if (session != null && accessToken.isNullOrBlank()) {
                 isLoadingTickets = false
-                ticketsError = "Sign in again to refresh your support tickets."
+                ticketsError = "Sign in again to refresh your reports."
                 return@launch
             }
-            FeedbackHubClient.fetchMyTickets(token)
+            if (!accessToken.isNullOrBlank()) {
+                com.primebox.app.pro.data.telemetry.FeedbackInboxManager.claimAnonReportsIfNeeded(context, accessToken)
+            }
+            FeedbackHubClient.fetchMyTickets(accessToken, installToken)
                 .onSuccess { list ->
                     tickets = list
+                    com.primebox.app.pro.data.telemetry.FeedbackInboxManager.setUnreadCount(list.count { it.isUnread })
                     selectedTicket?.let { current ->
                         selectedTicket = list.firstOrNull { it.id == current.id } ?: current
                     }
                 }
                 .onFailure { err ->
-                    ticketsError = err.message ?: "Unable to load tickets right now."
+                    if (session == null && (err.message?.contains("401") == true)) {
+                        tickets = emptyList()
+                    } else {
+                        ticketsError = err.message ?: "Unable to load reports right now."
+                    }
                 }
             isLoadingTickets = false
         }
@@ -119,7 +125,7 @@ fun HelpAndFeedbackSettingsPage(
     }
 
     LaunchedEffect(session?.userId) {
-        if (session != null) reloadTickets() else tickets = emptyList()
+        reloadTickets()
     }
 
     SettingsScaffold(
@@ -134,13 +140,14 @@ fun HelpAndFeedbackSettingsPage(
                     diagnostics = diagnostics,
                     onDismiss = { activeFormKind = null },
                     onSubmit = { title, body, steps, contact ->
+                        val installToken = com.primebox.app.pro.data.telemetry.FeedbackInboxManager.getOrCreateInstallToken(context)
                         val token = if (session != null) syncManager.giftClient.getValidAccessToken() else null
                         val req = FeedbackSubmitRequest(
                             kind = kind.wireName,
                             title = title,
                             body = body,
                             stepsToReproduce = steps.takeIf { it.isNotBlank() },
-                            contactHandle = contact.takeIf { it.isNotBlank() },
+                            contactHandle = if (kind == FeedbackKind.TICKET) contact.takeIf { it.isNotBlank() } else null,
                             platform = "mobile",
                             appVersion = diagnostics.appVersion,
                             versionCode = diagnostics.versionCode,
@@ -150,15 +157,19 @@ fun HelpAndFeedbackSettingsPage(
                             breadcrumbs = diagnostics.breadcrumbs,
                             installHash = diagnostics.installHash,
                         )
-                        val result = FeedbackHubClient.submitFeedback(req, token)
+                        val result = FeedbackHubClient.submitFeedback(req, token, installToken)
                         result.onSuccess { resp ->
+                            com.primebox.app.pro.data.telemetry.FeedbackInboxManager.recordSubmission(
+                                context = context,
+                                linkedToAccount = resp.linkedToAccount,
+                            )
                             val toast = when (kind) {
                                 FeedbackKind.BUG -> "Bug report sent (${resp.shortCode})"
                                 FeedbackKind.FEATURE -> "Feature idea posted (${resp.shortCode})"
                                 FeedbackKind.TICKET -> "Ticket opened (${resp.shortCode})"
                             }
                             onShowMessage(toast)
-                            if (session != null) reloadTickets()
+                            reloadTickets()
                         }
                         result
                     },
@@ -166,22 +177,47 @@ fun HelpAndFeedbackSettingsPage(
             }
 
             selectedTicket?.let { ticket ->
+                LaunchedEffect(ticket.id, ticket.lastAdminReplyAt, ticket.replies.size) {
+                    if (ticket.isUnread) {
+                        val readUpTo = listOfNotNull(
+                            ticket.lastAdminReplyAt,
+                            ticket.replies.lastOrNull()?.createdAt,
+                        ).maxByOrNull { ts ->
+                            runCatching { java.time.OffsetDateTime.parse(ts).toInstant().toEpochMilli() }
+                                .getOrElse { runCatching { java.time.Instant.parse(ts).toEpochMilli() }.getOrDefault(0L) }
+                        } ?: ticket.lastAdminReplyAt
+                        val installToken = com.primebox.app.pro.data.telemetry.FeedbackInboxManager.getOrCreateInstallToken(context)
+                        val accessToken = if (session != null) syncManager.giftClient.getValidAccessToken() else null
+                        val ok = FeedbackHubClient.markTicketRead(ticket.id, readUpTo, accessToken, installToken).getOrDefault(false)
+                        if (ok) {
+                            val updatedList = tickets.map { if (it.id == ticket.id) it.copy(isUnread = false, userLastReadAt = readUpTo ?: it.userLastReadAt) else it }
+                            tickets = updatedList
+                            if (selectedTicket?.id == ticket.id) {
+                                selectedTicket = updatedList.firstOrNull { it.id == ticket.id }
+                            }
+                            com.primebox.app.pro.data.telemetry.FeedbackInboxManager.setUnreadCount(updatedList.count { it.isUnread })
+                        }
+                    }
+                }
                 TicketConversationDialog(
                     ticket = ticket,
                     onDismiss = { selectedTicket = null },
                     onSendReply = { message ->
-                        val token = syncManager.giftClient.getValidAccessToken()
-                            ?: return@TicketConversationDialog Result.failure(IllegalStateException("Please sign in again."))
-                        val res = FeedbackHubClient.replyToTicket(ticket.id, message, token)
-                        res.onSuccess { reply ->
+                        val installToken = com.primebox.app.pro.data.telemetry.FeedbackInboxManager.getOrCreateInstallToken(context)
+                        val token = if (session != null) syncManager.giftClient.getValidAccessToken() else null
+                        if (session != null && token.isNullOrBlank()) {
+                            return@TicketConversationDialog Result.failure(IllegalStateException("Please sign in again."))
+                        }
+                        val res = FeedbackHubClient.replyToTicketWithStatus(ticket.id, message, token, installToken)
+                        res.onSuccess { submitted ->
                             val updated = ticket.copy(
-                                status = "open",
-                                replies = ticket.replies + reply,
+                                status = submitted.status,
+                                replies = if (ticket.replies.any { it.id == submitted.reply.id }) ticket.replies else ticket.replies + submitted.reply,
                             )
                             selectedTicket = updated
                             tickets = tickets.map { if (it.id == ticket.id) updated else it }
                         }
-                        res
+                        res.map { it.reply }
                     },
                 )
             }
@@ -221,96 +257,97 @@ fun HelpAndFeedbackSettingsPage(
             },
         )
 
-        // Section 2: 2-Way In-App Support Tickets
+        // Section 2: 2-Way In-App Reports & Tickets (Google-linked OR Device-linked)
         Spacer(modifier = Modifier.height(Dimens.spacing8))
-        OpenSettingsSectionHeader(title = "My Support Tickets")
+        OpenSettingsSectionHeader(title = "My Reports & Tickets")
 
-        if (session == null) {
-            OpenSettingsRow(
-                title = "Sign in to track replies in-app",
-                subtitle = "Signed-in Google accounts can view ticket status and read support replies right here.",
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Outlined.Lock,
-                        contentDescription = null,
-                        tint = SettingsTokens.TextWhite42,
-                        modifier = Modifier.size(18.dp),
-                    )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = Dimens.spacing8),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = when {
+                    isLoadingTickets -> "Checking for replies…"
+                    ticketsError != null -> ticketsError ?: ""
+                    tickets.isEmpty() && session == null -> "Any bug, idea, or ticket sent from this phone will appear here with replies."
+                    tickets.isEmpty() -> "No submissions linked to your account yet"
+                    else -> {
+                        val unread = tickets.count { it.isUnread }
+                        if (unread > 0) "${tickets.size} submission${if (tickets.size == 1) "" else "s"} · $unread new repl${if (unread == 1) "y" else "ies"}"
+                        else "${tickets.size} submission${if (tickets.size == 1) "" else "s"}"
+                    }
                 },
+                style = AppGlassTypography.caption.copy(
+                    color = if (ticketsError != null) StatusErrorRose else SettingsTokens.TextWhite54,
+                ),
+                modifier = Modifier.weight(1f),
             )
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = Dimens.spacing8),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = when {
-                        isLoadingTickets -> "Checking for replies…"
-                        ticketsError != null -> ticketsError ?: ""
-                        tickets.isEmpty() -> "No submissions linked to your account yet"
-                        else -> "${tickets.size} submission${if (tickets.size == 1) "" else "s"}"
-                    },
-                    style = AppGlassTypography.caption.copy(
-                        color = if (ticketsError != null) StatusErrorRose else SettingsTokens.TextWhite54,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-                SettingsPillButton(
-                    text = "Refresh",
-                    isLoading = isLoadingTickets,
-                    onClick = { reloadTickets() },
-                )
-            }
+            SettingsPillButton(
+                text = "Refresh",
+                isLoading = isLoadingTickets,
+                onClick = { reloadTickets() },
+            )
+        }
 
-            if (tickets.isNotEmpty()) {
-                tickets.forEach { item ->
-                    val statusLabel = when (item.status.lowercase()) {
-                        "answered" -> "Replied"
-                        "resolved", "closed" -> "Resolved"
-                        "in_progress" -> "In Progress"
-                        else -> "Open"
-                    }
-                    val statusColor = when (item.status.lowercase()) {
-                        "answered", "resolved" -> StatusAnsweredMint
-                        "closed" -> SettingsTokens.TextWhite54
-                        else -> StatusOpenCyan
-                    }
-                    val kindTag = when (item.kind.lowercase()) {
-                        "bug" -> "Bug"
-                        "feature" -> "Feature"
-                        else -> "Ticket"
-                    }
-                    val replyHint = if (item.replies.isNotEmpty()) {
-                        "${item.replies.size} repl${if (item.replies.size == 1) "y" else "ies"}"
-                    } else {
-                        "Tap to view"
-                    }
-                    OpenSettingsRow(
-                        title = item.title,
-                        subtitle = "${item.shortCode} · $kindTag · $replyHint",
-                        titleBadge = {
-                            StatusDotPill(text = statusLabel, color = statusColor)
-                        },
-                        onClick = { selectedTicket = item },
-                        trailingContent = {
-                            Icon(
-                                imageVector = Icons.Outlined.ChevronRight,
-                                contentDescription = null,
-                                tint = SettingsTokens.TextWhite42,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                    )
+        if (tickets.isNotEmpty()) {
+            tickets.forEach { item ->
+                val statusLabel = feedbackStatusLabel(item.status)
+                val statusColor = feedbackStatusColor(item.status)
+                val kindTag = when (item.kind.lowercase()) {
+                    "bug" -> "Bug"
+                    "feature" -> "Feature"
+                    else -> "Ticket"
                 }
-            } else {
-                HorizontalDivider(
-                    thickness = SettingsTokens.HairlineWidth,
-                    color = SettingsTokens.HairlineDivider,
+                val extraMeta = listOfNotNull(
+                    item.customTag?.takeIf { it.isNotBlank() },
+                    item.targetVersion?.takeIf { it.isNotBlank() },
+                )
+                val replyHint = when {
+                    item.isUnread -> "New reply"
+                    item.replies.isNotEmpty() -> "${item.replies.size} repl${if (item.replies.size == 1) "y" else "ies"}"
+                    else -> "Tap to view"
+                }
+                val subtitleParts = buildList {
+                    add(item.shortCode)
+                    add(kindTag)
+                    addAll(extraMeta)
+                    add(replyHint)
+                }
+                OpenSettingsRow(
+                    title = item.title,
+                    subtitle = subtitleParts.joinToString(" · "),
+                    titleBadge = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (item.isUnread) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(StatusAnsweredMint),
+                                )
+                            }
+                            StatusDotPill(text = statusLabel, color = statusColor)
+                        }
+                    },
+                    onClick = { selectedTicket = item },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = SettingsTokens.TextWhite42,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
                 )
             }
+        } else {
+            HorizontalDivider(
+                thickness = SettingsTokens.HairlineWidth,
+                color = SettingsTokens.HairlineDivider,
+            )
         }
 
         // Section 3: Automatic Crash Reporting & Privacy
@@ -381,6 +418,27 @@ fun HelpAndFeedbackSettingsPage(
             },
         )
     }
+}
+
+private fun feedbackStatusLabel(rawStatus: String): String = when (rawStatus.lowercase()) {
+    "needs_info" -> "Needs Info"
+    "acknowledged" -> "Taken In"
+    "in_progress" -> "In Progress"
+    "planned" -> "Next Update"
+    "answered" -> "Replied"
+    "fixed" -> "Fixed"
+    "resolved" -> "Resolved"
+    "wont_fix" -> "Won't Fix"
+    "closed" -> "Closed"
+    else -> "Open"
+}
+
+private fun feedbackStatusColor(rawStatus: String): Color = when (rawStatus.lowercase()) {
+    "answered", "fixed", "resolved" -> PrimeBoxColors.Success
+    "needs_info" -> PrimeBoxColors.Warning
+    "acknowledged", "in_progress", "planned" -> PrimeBoxColors.TextWhite82
+    "wont_fix", "closed" -> SettingsTokens.TextWhite54
+    else -> PrimeBoxColors.TextWhite82
 }
 
 @Composable
@@ -466,19 +524,44 @@ private fun FeedbackComposerDialog(
         FeedbackKind.TICKET -> "Share details privately (only visible to you & admins)…"
     }
 
+    val uiBlurEnabled = LocalUiBlurEnabled.current
+    val reduceMotion = LocalReduceMotion.current
+    val glassStyle = LocalGlassStyle.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val context = LocalContext.current
+    val isLowEnd = remember(context) { context.isLowEndHardware() }
     Dialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        ApplyWindowBlurEffect(enabled = !isAmoled)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimens.spacing20)
-                .widthIn(max = 460.dp)
-                .euthopiarGlassCard(shape = ShapeDialog)
-                .padding(Dimens.spacing20),
-        ) {
+        com.primebox.app.pro.ui.components.IsolateSeparateWindowOverlayLocals {
+            ApplyWindowBlurEffect(
+                enabled = uiBlurEnabled && !isLowEnd,
+                blurRadiusPx = PrimeBoxDialogTokens.DefaultWindowBlurPx,
+                adjustResizeOnLegacy = true,
+            )
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val spotlightRadiusPx = with(density) { maxOf(maxWidth, maxHeight).toPx() * 0.65f }
+                val spotlightBrush = remember(glassStyle, spotlightRadiusPx) {
+                    PrimeBoxDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = 0)
+                }
+                Box(modifier = Modifier.fillMaxSize().background(spotlightBrush))
+                val maxH = PrimeBoxDialogTokens.maxDialogHeight(maxHeight, isCuratedHero = false, imeVisible = false)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PrimeBoxDialogTokens.OuterMarginWide)
+                        .widthIn(max = DialogSizeClass.WIDE.maxWidth)
+                        .heightIn(max = maxH)
+                        .euthopiarGlassCard(shape = ShapeDialog, isAmoled = isAmoled, useSpecularBrush = true, scrimBacked = true)
+                        .dialogContentMorph(reduceMotion = reduceMotion)
+                        .padding(PrimeBoxDialogTokens.OuterMarginWide),
+                ) {
             if (submittedCode != null) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacing12),
@@ -497,7 +580,7 @@ private fun FeedbackComposerDialog(
                             text = "Submitted · $submittedCode",
                             style = AppTypography.titleMedium.copy(
                                 fontWeight = FontWeight.Medium,
-                                color = EuthopiarColors.TextWhite96,
+                                color = PrimeBoxColors.TextWhite96,
                             ),
                         )
                     }
@@ -506,7 +589,7 @@ private fun FeedbackComposerDialog(
                             FeedbackKind.BUG -> "Your bug report and device diagnostics are logged for triage and synced to Discord #bug-reports."
                             FeedbackKind.FEATURE -> "Your idea is live in Discord #feature-requests so the community can upvote it."
                             FeedbackKind.TICKET -> if (isSignedIn) {
-                                "Your private ticket is with PrimeBox Support. Check My Support Tickets right here to see our reply."
+                                "Your private ticket is with PrimeBox Support. Check My Reports & Tickets right here to see our reply."
                             } else {
                                 "Your private ticket is with PrimeBox Support."
                             }
@@ -531,9 +614,16 @@ private fun FeedbackComposerDialog(
                         style = AppTypography.titleLarge.copy(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Medium,
-                            color = EuthopiarColors.TextWhite96,
+                            color = PrimeBoxColors.TextWhite96,
                         ),
                     )
+
+                    if (kind != FeedbackKind.TICKET) {
+                        Text(
+                            text = "Posted publicly to Discord — don't include emails, tokens, or receipts. Use Private Ticket for account or billing help.",
+                            style = AppGlassTypography.caption.copy(color = SettingsTokens.TextWhite54),
+                        )
+                    }
 
                     if (kind != FeedbackKind.FEATURE) {
                         Row(
@@ -649,6 +739,8 @@ private fun FeedbackComposerDialog(
                 }
             }
         }
+            }
+        }
     }
 }
 
@@ -664,21 +756,45 @@ private fun TicketConversationDialog(
     var isSending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
 
+    val uiBlurEnabled = LocalUiBlurEnabled.current
+    val reduceMotion = LocalReduceMotion.current
+    val glassStyle = LocalGlassStyle.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val context = LocalContext.current
+    val isLowEnd = remember(context) { context.isLowEndHardware() }
     Dialog(
         onDismissRequest = { if (!isSending) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        ApplyWindowBlurEffect(enabled = !isAmoled)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimens.spacing20)
-                .widthIn(max = 460.dp)
-                .heightIn(max = 580.dp)
-                .euthopiarGlassCard(shape = ShapeDialog)
-                .padding(Dimens.spacing20),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacing12),
-        ) {
+        com.primebox.app.pro.ui.components.IsolateSeparateWindowOverlayLocals {
+            ApplyWindowBlurEffect(
+                enabled = uiBlurEnabled && !isLowEnd,
+                blurRadiusPx = PrimeBoxDialogTokens.DefaultWindowBlurPx,
+                adjustResizeOnLegacy = true,
+            )
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val spotlightRadiusPx = with(density) { maxOf(maxWidth, maxHeight).toPx() * 0.65f }
+                val spotlightBrush = remember(glassStyle, spotlightRadiusPx) {
+                    PrimeBoxDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = 0)
+                }
+                Box(modifier = Modifier.fillMaxSize().background(spotlightBrush))
+                val maxH = PrimeBoxDialogTokens.maxDialogHeight(maxHeight, isCuratedHero = true, imeVisible = false)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PrimeBoxDialogTokens.OuterMarginWide)
+                        .widthIn(max = DialogSizeClass.WIDE.maxWidth)
+                        .heightIn(max = maxH)
+                        .euthopiarGlassCard(shape = ShapeDialog, isAmoled = isAmoled, useSpecularBrush = true, scrimBacked = true)
+                        .dialogContentMorph(reduceMotion = reduceMotion)
+                        .padding(PrimeBoxDialogTokens.OuterMarginWide),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacing12),
+                ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -689,13 +805,18 @@ private fun TicketConversationDialog(
                         text = ticket.title,
                         style = AppTypography.titleMedium.copy(
                             fontWeight = FontWeight.Medium,
-                            color = EuthopiarColors.TextWhite96,
+                            color = PrimeBoxColors.TextWhite96,
                         ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${ticket.shortCode} · ${ticket.status.replaceFirstChar { it.uppercaseChar() }}",
+                        text = buildList {
+                            add(ticket.shortCode)
+                            add(feedbackStatusLabel(ticket.status))
+                            ticket.customTag?.takeIf { it.isNotBlank() }?.let(::add)
+                            ticket.targetVersion?.takeIf { it.isNotBlank() }?.let(::add)
+                        }.joinToString(" · "),
                         style = AppGlassTypography.caption.copy(color = SettingsTokens.TextWhite54),
                     )
                 }
@@ -731,7 +852,7 @@ private fun TicketConversationDialog(
                 }
             }
 
-            if (ticket.status.lowercase() != "closed") {
+            if (ticket.status.lowercase() != "closed" && ticket.status.lowercase() != "wont_fix") {
                 GlassInputField(
                     label = "Add Follow-Up",
                     value = replyText,
@@ -767,6 +888,8 @@ private fun TicketConversationDialog(
                 )
             }
         }
+            }
+        }
     }
 }
 
@@ -796,7 +919,7 @@ private fun ConversationBubble(
         )
         Text(
             text = message,
-            style = AppTypography.bodySmall.copy(color = EuthopiarColors.TextWhite96),
+            style = AppTypography.bodySmall.copy(color = PrimeBoxColors.TextWhite96),
         )
     }
 }
@@ -829,7 +952,7 @@ private fun GlassInputField(
             if (value.isEmpty()) {
                 Text(
                     text = placeholder,
-                    style = AppTypography.bodySmall.copy(color = SettingsTokens.TextWhite42),
+                    style = AppTypography.bodySmall.copy(color = SettingsTokens.TextWhite54),
                 )
             }
             BasicTextField(
@@ -838,7 +961,7 @@ private fun GlassInputField(
                 singleLine = singleLine,
                 minLines = minLines,
                 maxLines = if (singleLine) 1 else 6,
-                textStyle = AppTypography.bodySmall.copy(color = EuthopiarColors.TextWhite96),
+                textStyle = AppTypography.bodySmall.copy(color = PrimeBoxColors.TextWhite96),
                 cursorBrush = SolidColor(Color.White),
                 modifier = Modifier.fillMaxWidth(),
             )
