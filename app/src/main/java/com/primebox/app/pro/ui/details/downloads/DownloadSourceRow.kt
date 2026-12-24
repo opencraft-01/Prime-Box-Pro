@@ -60,7 +60,8 @@ fun DownloadSourceRow(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    fallbackEstimate: String = "2.00 GB"
+    fallbackEstimate: String = "2.00 GB",
+    matchedBadges: List<com.primebox.app.pro.core.streams.MatchedStreamBadge> = emptyList()
 ) {
     val reduceMotion = isReduceMotion()
     val isDirect = !stream.isTorrentStream
@@ -195,7 +196,14 @@ fun DownloadSourceRow(
                 )
             }
 
-            if (metadataPills.isNotEmpty()) {
+            if (matchedBadges.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(Dimens.spacing4))
+                com.primebox.app.pro.ui.badges.MatchedStreamBadgesFlow(
+                    badges = matchedBadges,
+                    badgeHeight = 16.dp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (metadataPills.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(Dimens.spacing4))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4),

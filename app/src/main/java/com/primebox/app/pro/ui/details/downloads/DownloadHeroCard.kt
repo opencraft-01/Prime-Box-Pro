@@ -74,7 +74,8 @@ fun DownloadHeroCard(
     onDownloadClick: () -> Unit,
     modifier: Modifier = Modifier,
     fallbackEstimate: String = "2.00 GB",
-    playMode: Boolean = false
+    playMode: Boolean = false,
+    matchedBadges: List<com.primebox.app.pro.core.streams.MatchedStreamBadge> = emptyList()
 ) {
     val reduceMotion = isReduceMotion()
     val density = LocalDensity.current
@@ -340,7 +341,14 @@ fun DownloadHeroCard(
                 )
             }
 
-            if (metadataPills.isNotEmpty()) {
+            if (matchedBadges.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(Dimens.spacing8))
+                com.primebox.app.pro.ui.badges.MatchedStreamBadgesFlow(
+                    badges = matchedBadges,
+                    badgeHeight = 19.dp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (metadataPills.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(Dimens.spacing8))
                 val pillShape = EuthopiarRadii.concentricShape(DownloadTokens.heroCornerRadius, DownloadTokens.heroPaddingHorizontal)
                 FlowRow(

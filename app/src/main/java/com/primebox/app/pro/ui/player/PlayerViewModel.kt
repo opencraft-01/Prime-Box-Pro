@@ -142,7 +142,10 @@ data class ServerSourceOption(
     // v1.9.8: needed for the audio auto-match scoring.
     val audioLanguages: List<String> = emptyList(),
     val isMultiAudio: Boolean = false,
-    val isCloudStream: Boolean = false
+    val isCloudStream: Boolean = false,
+    // v1.9.8: badges matched from a user-supplied pack, and which slots they cover.
+    val matchedBadges: List<com.primebox.app.pro.core.streams.MatchedStreamBadge> = emptyList(),
+    val badgeCoveredSlots: Set<com.primebox.app.pro.core.streams.StreamBadgeSlot> = emptySet()
 )
 
 data class VideoQualityOption(
@@ -505,6 +508,28 @@ class PlayerViewModel(
             preferencesRepository.defaultQuality.collect { q ->
                 sortPrefHeight = qualityPreferenceHeight(q)
             }
+        }
+        // When the user installs or changes a badge pack, restamp every source already listed.
+        viewModelScope.launch {
+            com.primebox.app.pro.data.badges.StreamBadgeManager
+                .getInstance(getApplication())
+                .activeRuleset
+                .collect { ruleset ->
+                    val currentServers = _uiState.value.availableServers
+                    if (currentServers.isEmpty()) return@collect
+                    val restamped = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                        currentServers.map { stampStreamBadges(it, ruleset) }
+                    }
+                    _uiState.update { state ->
+                        val updatedSelected = state.selectedServer?.let { sel ->
+                            restamped.firstOrNull { it.id == sel.id } ?: stampStreamBadges(sel, ruleset)
+                        }
+                        state.copy(
+                            availableServers = restamped,
+                            selectedServer = updatedSelected,
+                        )
+                    }
+                }
         }
     }
 
@@ -6799,7 +6824,7 @@ class PlayerViewModel(
 
         val streamTypeBadge = resolveStreamTypeBadge(s, isTorrent)
 
-        return ServerSourceOption(
+        val rawOption = ServerSourceOption(
             id = "server_${sIndex}_${s.url.hashCode()}",
             serverName = cleanServerName,
             resolutionLabel = rLabel,
@@ -6826,6 +6851,45 @@ class PlayerViewModel(
             // Feed the audio match scoring: without these the preference score is always 0.
             audioLanguages = parsedLangs,
             isMultiAudio = parsedLangs.size > 1
+        )
+        // Match the user's badge pack right away, so the first frame already has badges.
+        return stampStreamBadges(
+            rawOption,
+            com.primebox.app.pro.data.badges.StreamBadgeManager
+                .getInstance(getApplication()).activeRuleset.value
+        )
+    }
+
+    /**
+     * v1.9.8: match the user's badge pack against this source and record which slots it covers,
+     * so the player can drop the duplicate quality pills.
+     */
+    private fun stampStreamBadges(
+        option: ServerSourceOption,
+        ruleset: com.primebox.app.pro.core.streams.CompiledStreamBadgeRuleset,
+    ): ServerSourceOption {
+        if (ruleset.isEmpty) {
+            return if (option.matchedBadges.isEmpty() && option.badgeCoveredSlots.isEmpty()) option
+            else option.copy(matchedBadges = emptyList(), badgeCoveredSlots = emptySet())
+        }
+        val matchText = com.primebox.app.pro.core.streams.StreamBadgeEngine.buildSourceMatchText(
+            serverName = option.serverName,
+            label = option.label,
+            resolutionLabel = option.resolutionLabel,
+            description = option.description,
+            hdrType = option.hdrType,
+            codec = option.codec,
+            audioFormat = option.audioFormat,
+            streamTypeBadge = option.streamTypeBadge,
+            sourceType = option.sourceType,
+            technicalTags = option.technicalTags,
+            addonNames = option.addonNames,
+            streamSource = option.streamSource,
+        )
+        val matched = com.primebox.app.pro.core.streams.StreamBadgeEngine.matchText(matchText, ruleset)
+        return option.copy(
+            matchedBadges = matched,
+            badgeCoveredSlots = ruleset.coveredSlots,
         )
     }
 

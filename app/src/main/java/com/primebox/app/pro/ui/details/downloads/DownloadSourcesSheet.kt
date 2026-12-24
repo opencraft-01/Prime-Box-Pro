@@ -482,8 +482,31 @@ fun EditorialDownloadContent(
         }
     }
 
-    // Rank best match (honoring explicit Default Stream Quality when available) and remaining rows
     val sheetContext = LocalContext.current
+
+    // Badge packs are matched off the main thread whenever streams or the ruleset change.
+    val badgeRuleset by remember(sheetContext) {
+        com.primebox.app.pro.data.badges.StreamBadgeManager.getInstance(sheetContext)
+    }.activeRuleset.collectAsState()
+    val precomputedBadges by androidx.compose.runtime.produceState<Map<String, List<com.primebox.app.pro.core.streams.MatchedStreamBadge>>>(
+        initialValue = emptyMap(),
+        filteredStreams,
+        badgeRuleset.version,
+    ) {
+        value = if (badgeRuleset.isEmpty || filteredStreams.isEmpty()) {
+            emptyMap()
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                filteredStreams.associate { st ->
+                    val k = DownloadTokens.getStableStreamKey(st)
+                    val txt = com.primebox.app.pro.core.streams.StreamBadgeEngine.buildStreamItemMatchText(st)
+                    k to com.primebox.app.pro.core.streams.StreamBadgeEngine.matchText(txt, badgeRuleset, maxBadges = 6)
+                }
+            }
+        }
+    }
+
+    // Rank best match (honoring explicit Default Stream Quality when available) and remaining rows
     val defaultQuality by remember { PreferencesRepository.getInstance(sheetContext) }
         .defaultQuality.collectAsState(initial = "Auto")
     val ranked = remember(filteredStreams, defaultQuality) {
@@ -787,6 +810,7 @@ fun EditorialDownloadContent(
                                     isInitialEntrance = isInitialEntrance,
                                     fallbackEstimate = heroFallback,
                                     playMode = playMode,
+                                    matchedBadges = precomputedBadges[cleanKey].orEmpty(),
                                     onDownloadClick = {
                                         if (playMode && onPlayStream != null) onPlayStream(targetHero, cleanKey)
                                         else onDownloadClick(targetHero, cleanKey)
@@ -816,6 +840,7 @@ fun EditorialDownloadContent(
                                 enabled = activeDownloadStreamId == null,
                                 isInitialEntrance = isInitialEntrance,
                                 fallbackEstimate = rowFallback,
+                                matchedBadges = precomputedBadges[cleanKey].orEmpty(),
                                 onClick = {
                                     if (playMode && onPlayStream != null) onPlayStream(stream, cleanKey)
                                     else onDownloadClick(stream, cleanKey)

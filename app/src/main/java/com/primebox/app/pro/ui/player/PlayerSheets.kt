@@ -602,12 +602,27 @@ private fun StreamSourceBadgeGroup(
     resolutionBorderAlpha: Float,
     maxAddons: Int
 ) {
+    // v1.9.8: a badge pack covers some slots, so those built-in pills are dropped when it does.
+    val covered = server.badgeCoveredSlots
+    val hasResBadge = com.primebox.app.pro.core.streams.StreamBadgeSlot.RESOLUTION in covered
+    val hasHdrBadge = com.primebox.app.pro.core.streams.StreamBadgeSlot.HDR in covered
+    val hasCodecBadge = com.primebox.app.pro.core.streams.StreamBadgeSlot.CODEC in covered
+    val hasAudioBadge = com.primebox.app.pro.core.streams.StreamBadgeSlot.AUDIO in covered ||
+        com.primebox.app.pro.core.streams.StreamBadgeSlot.CHANNELS in covered
+    val hasLangBadge = com.primebox.app.pro.core.streams.StreamBadgeSlot.LANGUAGE in covered
+
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacing4),
         modifier = Modifier.fillMaxWidth()
     ) {
-        formatResolutionBadge(server)?.let { res ->
+        server.matchedBadges.forEach { badge ->
+            com.primebox.app.pro.ui.badges.StreamBadgeItem(
+                badge = badge,
+                height = 18.dp
+            )
+        }
+        if (!hasResBadge) formatResolutionBadge(server)?.let { res ->
             StreamBadgePill(
                 text = res,
                 textColor = Color.White,
@@ -618,25 +633,25 @@ private fun StreamSourceBadgeGroup(
         server.streamTypeBadge?.takeIf { it.isNotBlank() }?.let { st ->
             StreamBadgePill(text = st)
         }
-        server.languageBadge?.takeIf { it.isNotBlank() }?.let { lang ->
+        if (!hasLangBadge) server.languageBadge?.takeIf { it.isNotBlank() }?.let { lang ->
             StreamBadgePill(text = lang)
         }
         server.sourceType?.takeIf { it.isNotBlank() }?.let { srcType ->
             StreamBadgePill(text = srcType)
         }
-        if (!server.hdrType.isNullOrBlank()) {
+        if (!hasHdrBadge && !server.hdrType.isNullOrBlank()) {
             StreamBadgePill(
                 text = server.hdrType,
                 textColor = GoldAccent,
                 borderColor = GoldAccent.copy(alpha = 0.35f)
             )
         }
-        if (!server.codec.isNullOrBlank()) {
+        if (!hasCodecBadge && !server.codec.isNullOrBlank()) {
             StreamBadgePill(text = server.codec)
         }
         val audioText = server.audioFormat?.takeIf { it.isNotBlank() }
             ?: if (server.languageBadge.isNullOrBlank()) server.audioBadge else null
-        if (!audioText.isNullOrBlank()) {
+        if (!hasAudioBadge && !audioText.isNullOrBlank()) {
             StreamBadgePill(text = audioText)
         }
         server.technicalTags.take(2).forEach { tag ->
