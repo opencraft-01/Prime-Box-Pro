@@ -58,7 +58,10 @@ enum class CosmeticSlot(val wireName: String) {
     AVATAR_PRESET("avatar_preset"),
 
     @SerialName("pixel_banner")
-    PIXEL_BANNER("pixel_banner");
+    PIXEL_BANNER("pixel_banner"),
+
+    @SerialName("app_icon")
+    APP_ICON("app_icon");
 
     companion object {
         fun fromWire(value: String?): CosmeticSlot? =
