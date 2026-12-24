@@ -2857,7 +2857,7 @@ class PlayerViewModel(
             val selServer = _uiState.value.selectedServer
             val cachedLatency = probedLatencies[source.url]
             val isUnwatchable = selServer?.healthCategory == ServerHealthCategory.UNWATCHABLE ||
-                    cachedLatency?.second == ServerHealthCategory.UNWATCHABLE
+                    cachedLatency?.healthCategory == ServerHealthCategory.UNWATCHABLE
             if (isUnwatchable) {
                 if (selServer != null) failedServerIds.add(selServer.id)
                 triggerFailover("Source unreachable")
@@ -4304,7 +4304,7 @@ class PlayerViewModel(
             if (sizeGb > 20.0 || sizeGb == 0.0) return false
         }
         val probed = probedLatencies[src.url]
-        if (probed != null && probed.second == ServerHealthCategory.UNWATCHABLE) return false
+        if (probed != null && probed.healthCategory == ServerHealthCategory.UNWATCHABLE) return false
         return true
     }
 
