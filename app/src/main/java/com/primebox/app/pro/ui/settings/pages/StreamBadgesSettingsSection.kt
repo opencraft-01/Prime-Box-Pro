@@ -61,8 +61,8 @@ import com.primebox.app.pro.ui.settings.components.SettingsTokens
 import com.primebox.app.pro.ui.theme.AppFontFamily
 import com.primebox.app.pro.ui.theme.AppSmallFontFamily
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
-import com.primebox.app.pro.ui.theme.PrimeBoxGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarColors
+import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
 import com.primebox.app.pro.ui.theme.ShapeS
 import com.primebox.app.pro.ui.theme.pressable
 import kotlinx.coroutines.launch
@@ -186,7 +186,7 @@ fun StreamBadgesSettingsSection() {
                     .defaultMinSize(minHeight = 42.dp)
                     .clip(ShapeS)
                     .background(Color.White.copy(alpha = 0.055f))
-                    .border(PrimeBoxGlassTokens.HairlineWidth, SettingsTokens.HairlineBorder, ShapeS)
+                    .border(EuthopiarGlassTokens.HairlineWidth, SettingsTokens.HairlineBorder, ShapeS)
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -324,7 +324,7 @@ fun StreamBadgesSettingsSection() {
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color.White.copy(alpha = 0.04f))
-                            .border(PrimeBoxGlassTokens.HairlineWidth, SettingsTokens.HairlineDivider, RoundedCornerShape(10.dp))
+                            .border(EuthopiarGlassTokens.HairlineWidth, SettingsTokens.HairlineDivider, RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -376,7 +376,7 @@ fun StreamBadgesSettingsSection() {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = "Remove pack",
-                            tint = PrimeBoxColors.TextWhite54,
+                            tint = EuthopiarColors.TextWhite54,
                             modifier = Modifier
                                 .size(20.dp)
                                 .pressable(role = Role.Button, onClick = {
@@ -400,7 +400,7 @@ private fun PresetBadgeChip(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(Color.White.copy(alpha = 0.06f))
-            .border(PrimeBoxGlassTokens.HairlineWidth, SettingsTokens.HairlineBorder, RoundedCornerShape(999.dp))
+            .border(EuthopiarGlassTokens.HairlineWidth, SettingsTokens.HairlineBorder, RoundedCornerShape(999.dp))
             .pressable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp),
     ) {

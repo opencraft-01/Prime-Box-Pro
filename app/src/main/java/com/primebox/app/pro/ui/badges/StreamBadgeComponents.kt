@@ -30,8 +30,8 @@ import com.primebox.app.pro.core.streams.MatchedStreamBadge
 import com.primebox.app.pro.core.streams.StreamBadgeEngine
 import com.primebox.app.pro.ui.theme.AppFontFamily
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
-import com.primebox.app.pro.ui.theme.PrimeBoxGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarColors
+import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
 import com.primebox.app.pro.ui.theme.ShapeXS
 
 /**
@@ -62,7 +62,7 @@ fun StreamBadgeItem(
             val parsed = StreamBadgeEngine.parseVisibleColorArgb(badge.tagColorHex)?.let { Color(it) }
             when {
                 parsed != null && badge.tagStyle.contains("filled") -> parsed
-                badge.tagStyle.contains("filled") -> PrimeBoxColors.SurfaceElevated
+                badge.tagStyle.contains("filled") -> EuthopiarColors.SurfaceElevated
                 else -> Color.White.copy(alpha = 0.06f)
             }
         }
@@ -70,13 +70,13 @@ fun StreamBadgeItem(
             val parsed = StreamBadgeEngine.parseVisibleColorArgb(badge.borderColorHex)?.let { Color(it) }
             when {
                 parsed != null -> parsed
-                badge.tagStyle.contains("border") -> PrimeBoxColors.HairlineBorder
+                badge.tagStyle.contains("border") -> EuthopiarColors.HairlineBorder
                 else -> Color.Transparent
             }
         }
         val textCol = remember(badge.textColorHex) {
             StreamBadgeEngine.parseVisibleColorArgb(badge.textColorHex)?.let { Color(it) }
-                ?: PrimeBoxColors.TextWhite88
+                ?: EuthopiarColors.TextWhite88
         }
         Box(
             modifier = modifier
@@ -85,7 +85,7 @@ fun StreamBadgeItem(
                 .background(tagBg)
                 .then(
                     if (borderCol != Color.Transparent) {
-                        Modifier.border(PrimeBoxGlassTokens.HairlineWidth, borderCol, ShapeXS)
+                        Modifier.border(EuthopiarGlassTokens.HairlineWidth, borderCol, ShapeXS)
                     } else {
                         Modifier
                     }
