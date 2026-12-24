@@ -31,6 +31,12 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.imageResource
+import androidx.compose.foundation.background
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.cos
 import kotlin.math.sin
@@ -68,17 +74,45 @@ private fun silk(p: Float) = p * p * p * (p * (p * 6f - 15f) + 10f)
 private fun settle(p: Float): Float { val q = p - 1f; return 1f + 2.1f * q * q * q + 1.1f * q * q }
 private fun lerp(a: Float, b: Float, p: Float) = a + (b - a) * p
 
+private class SplashArtwork(
+    val ring: ImageBitmap,
+    val art: ImageBitmap,
+    val dot: ImageBitmap,
+    val pro: ImageBitmap
+)
+
 @Composable
 fun PrimeBoxSplash(
     darkTheme: Boolean = isSystemInDarkTheme(),
     onFinished: () -> Unit
 ) {
-    val ring = ImageBitmap.imageResource(R.drawable.logo_ring)
-    val art = ImageBitmap.imageResource(R.drawable.logo_art)
-    val dot = ImageBitmap.imageResource(R.drawable.logo_dot)
-    val pro = ImageBitmap.imageResource(R.drawable.logo_pro)
-
+    val context = LocalContext.current
     val background = if (darkTheme) Color.Black else Color.White
+
+    // Decode the four 1254x1254 bitmaps off the main thread. Decoding them inside composition
+    // stalled the first frame, which is what made the splash start late on app open.
+    val decoded by produceState<SplashArtwork?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) {
+            fun load(id: Int) = android.graphics.BitmapFactory
+                .decodeResource(context.resources, id)
+                .asImageBitmap()
+            SplashArtwork(
+                ring = load(R.drawable.logo_ring),
+                art = load(R.drawable.logo_art),
+                dot = load(R.drawable.logo_dot),
+                pro = load(R.drawable.logo_pro)
+            )
+        }
+    }
+    val artwork = decoded
+    if (artwork == null) {
+        Box(Modifier.fillMaxSize().background(background))
+        return
+    }
+    val ring = artwork.ring
+    val art = artwork.art
+    val dot = artwork.dot
+    val pro = artwork.pro
     // kalo background e "PRO" sada hobe, noile dekha jabe na
     val proTint = if (darkTheme) ColorFilter.tint(Color.White) else null
     val glowStrength = if (darkTheme) 0.26f else 0.13f

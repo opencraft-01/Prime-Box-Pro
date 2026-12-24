@@ -53,6 +53,11 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             com.primebox.app.pro.data.badges.StreamBadgeManager.getInstance(this).warmUp()
         }
 
+        // Typography: re-apply the font the user picked, so a restart keeps it.
+        runCatching {
+            com.primebox.app.pro.data.preferences.AppFontManager.restoreSync(this)
+        }
+
         com.primebox.app.pro.core.browser.HeadlessWebResolver.getInstance(this)
 
         // CloudStream extensions: reload what is installed, then refresh in the background.

@@ -509,6 +509,24 @@ fun SettingsRootScreen(
                             onClick = { onNavigateToPage(SettingsPage.Appearance.route) }
                         )
                     }
+                }
+                SettingsRowHairline()
+
+                item(key = "row_typography") {
+                    Box(
+                        modifier = Modifier.gpuStaggeredEntrance(
+                            key = "row_typography",
+                            index = 4,
+                            revealedKeys = revealedKeys
+                        )
+                    ) {
+                        SettingsHairlineRow(
+                            title = stringResource(SettingsPage.Typography.titleRes),
+                            subtitle = stringResource(SettingsPage.Typography.subtitleRes),
+                            icon = SettingsPage.Typography.icon,
+                            onClick = { onNavigateToPage(SettingsPage.Typography.route) }
+                        )
+                    }
                     Spacer(modifier = Modifier.height(Dimens.spacing24))
                 }
 
