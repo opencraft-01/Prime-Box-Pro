@@ -184,10 +184,6 @@ fun AppearanceSettingsPage(
   
 
         OpenSettingsRow(
-            title = stringResource(R.string.settings_typography_title),
-            subtitle = stringResource(R.string.settings_typography_subtitle),
-            onClick = onOpenTypography
-        )      OpenSettingsRow(
             title = stringResource(R.string.settings_catalog_regions_title),
             subtitle = regionSubtitle,
             onClick = onOpenCatalogRegions,
@@ -216,6 +212,12 @@ fun AppearanceSettingsPage(
                     )
                 }
             }
+        )
+
+        OpenSettingsRow(
+            title = stringResource(R.string.settings_typography_title),
+            subtitle = stringResource(R.string.settings_typography_subtitle),
+            onClick = onOpenTypography
         )
 
         // 1. Poster Card Scale Row
