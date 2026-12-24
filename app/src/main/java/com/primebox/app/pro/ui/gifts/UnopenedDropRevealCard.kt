@@ -54,9 +54,9 @@ import androidx.compose.ui.unit.sp
 import com.primebox.app.pro.core.gifts.GiftGrantRecord
 import com.primebox.app.pro.ui.components.PrimaryButton
 import com.primebox.app.pro.ui.theme.AppFontFamily
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
-import com.primebox.app.pro.ui.theme.PrimeBoxGlassTokens
-import com.primebox.app.pro.ui.theme.PrimeBoxMotionTokens
+import com.primebox.app.pro.ui.theme.EuthopiarColors
+import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarMotionTokens
 import com.primebox.app.pro.ui.theme.LocalAmoledMode
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
 import com.primebox.app.pro.ui.theme.Motion
@@ -109,7 +109,7 @@ internal fun UnopenedDropRevealCard(
 
     val barScale by animateFloatAsState(
         targetValue = if (isHolding && !isUnwrapping) 0.975f else 1f,
-        animationSpec = if (reduceMotion) snap() else PrimeBoxMotionTokens.SpringPress,
+        animationSpec = if (reduceMotion) snap() else EuthopiarMotionTokens.SpringPress,
         label = "dropHoldScale",
     )
 
@@ -122,7 +122,7 @@ internal fun UnopenedDropRevealCard(
                 shape = DropSheetShape,
                 cornerRadius = 24.dp,
                 hazeState = hazeState,
-                appleHazeMaterial = PrimeBoxGlassTokens.AppleHazeMaterial.THIN,
+                appleHazeMaterial = EuthopiarGlassTokens.AppleHazeMaterial.THIN,
                 isAmoled = isAmoled,
             )
             .drawWithContent {
@@ -158,7 +158,7 @@ internal fun UnopenedDropRevealCard(
                     fontFamily = AppFontFamily,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
-                    color = PrimeBoxColors.TextWhite72,
+                    color = EuthopiarColors.TextWhite72,
                 ),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
@@ -177,7 +177,7 @@ internal fun UnopenedDropRevealCard(
                     fontFamily = AppFontFamily,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
-                    color = PrimeBoxColors.TextWhite72,
+                    color = EuthopiarColors.TextWhite72,
                 ),
             )
         }
@@ -285,7 +285,7 @@ internal fun UnopenedDropRevealCard(
                 ) {
                     if (isUnwrapping) {
                         CircularProgressIndicator(
-                            color = PrimeBoxColors.TextDark,
+                            color = EuthopiarColors.TextDark,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(14.dp),
                         )
@@ -296,7 +296,7 @@ internal fun UnopenedDropRevealCard(
                             fontFamily = AppFontFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 13.5.sp,
-                            color = if (invertBarText) PrimeBoxColors.TextDark else Color.White,
+                            color = if (invertBarText) EuthopiarColors.TextDark else Color.White,
                         ),
                         maxLines = 1,
                     )

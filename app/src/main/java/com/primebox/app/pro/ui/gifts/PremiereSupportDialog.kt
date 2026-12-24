@@ -121,11 +121,11 @@ import com.primebox.app.pro.ui.profile.GiftedAvatarThumbnail
 import com.primebox.app.pro.ui.theme.AppFontFamily
 import com.primebox.app.pro.ui.theme.ApplyWindowBlurEffect
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
-import com.primebox.app.pro.ui.theme.PrimeBoxDialogTokens
-import com.primebox.app.pro.ui.theme.PrimeBoxGlassTokens
-import com.primebox.app.pro.ui.theme.PrimeBoxLiquidGlassTokens
-import com.primebox.app.pro.ui.theme.PrimeBoxMotionTokens
+import com.primebox.app.pro.ui.theme.EuthopiarColors
+import com.primebox.app.pro.ui.theme.EuthopiarDialogTokens
+import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarLiquidGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarMotionTokens
 import com.primebox.app.pro.ui.theme.LocalAmoledMode
 import com.primebox.app.pro.ui.theme.LocalGlassStyle
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
@@ -418,7 +418,7 @@ fun PremiereSupportOverlayContent(
     ) {
         val spotlightRadiusPx = with(density) { maxOf(maxWidth, maxHeight).toPx() * 0.65f }
         val spotlightBrush = remember(glassStyle, spotlightRadiusPx, overlayDepth) {
-            PrimeBoxDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = overlayDepth)
+            EuthopiarDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = overlayDepth)
         }
         Box(
             modifier = Modifier
@@ -426,7 +426,7 @@ fun PremiereSupportOverlayContent(
                 .background(spotlightBrush)
         )
         val reservedVertical = if (isReminderMode) 112.dp else 48.dp
-        val dialogHeight = PrimeBoxDialogTokens.maxDialogHeight(
+        val dialogHeight = EuthopiarDialogTokens.maxDialogHeight(
             availableHeight = (maxHeight - reservedVertical + 48.dp).coerceAtLeast(320.dp),
             isCuratedHero = true,
             imeVisible = false,
@@ -445,7 +445,7 @@ fun PremiereSupportOverlayContent(
                     .fillMaxWidth()
                     .height(dialogHeight)
                     .glassElevationShadow(
-                        cornerRadius = PrimeBoxGlassTokens.RadiusDialog,
+                        cornerRadius = EuthopiarGlassTokens.RadiusDialog,
                         elevationAlpha = if (isLiquidGlass) 0.38f else 0.24f,
                         ambientBlur = 22.dp,
                         ambientDrop = 10.dp,
@@ -639,7 +639,7 @@ fun PremiereSupportOverlayContent(
                             .background(Color(0xFF0F1219).copy(alpha = 0.62f))
                             .border(0.6.dp, Color.White.copy(alpha = 0.14f), ShapeFull)
                             .pressable(
-                                scaleDown = PrimeBoxMotionTokens.PressScaleCompact,
+                                scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                                 role = Role.Button,
                                 onClickLabel = "Not now",
                                 onClick = onDismiss,
@@ -653,7 +653,7 @@ fun PremiereSupportOverlayContent(
                                 fontFamily = AppFontFamily,
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 12.5.sp,
-                                color = PrimeBoxColors.TextWhite72,
+                                color = EuthopiarColors.TextWhite72,
                             ),
                         )
                     }
@@ -662,7 +662,7 @@ fun PremiereSupportOverlayContent(
                         style = TextStyle(
                             fontFamily = AppFontFamily,
                             fontSize = 11.5.sp,
-                            color = PrimeBoxColors.TextWhite54,
+                            color = EuthopiarColors.TextWhite54,
                         ),
                     )
                 }
@@ -754,7 +754,7 @@ private fun SelectingStateContent(
                             fontFamily = AppFontFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 13.sp,
-                            color = PrimeBoxColors.TextWhite96,
+                            color = EuthopiarColors.TextWhite96,
                         ),
                     )
                 }
@@ -762,7 +762,7 @@ private fun SelectingStateContent(
                     modifier = Modifier
                         .size(48.dp)
                         .pressable(
-                            scaleDown = PrimeBoxMotionTokens.PressScaleCompact,
+                            scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                             role = Role.Button,
                             onClickLabel = "Close",
                             onClick = onClose,
@@ -780,7 +780,7 @@ private fun SelectingStateContent(
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = "Close",
-                            tint = PrimeBoxColors.TextWhite96,
+                            tint = EuthopiarColors.TextWhite96,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -804,7 +804,7 @@ private fun SelectingStateContent(
                             fontWeight = FontWeight.Medium,
                             fontSize = 19.sp,
                             letterSpacing = (-0.3).sp,
-                            color = PrimeBoxColors.TextWhite96,
+                            color = EuthopiarColors.TextWhite96,
                         ),
                     )
                     Text(
@@ -812,7 +812,7 @@ private fun SelectingStateContent(
                         style = TextStyle(
                             fontFamily = AppFontFamily,
                             fontSize = 12.sp,
-                            color = PrimeBoxColors.TextWhite72,
+                            color = EuthopiarColors.TextWhite72,
                         ),
                     )
                 }
@@ -845,7 +845,7 @@ private fun SelectingStateContent(
         }
 
         // 2. Nameless Tier Summary Row
-        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(PrimeBoxColors.HairlineDividerSubtle))
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(EuthopiarColors.HairlineDividerSubtle))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -863,7 +863,7 @@ private fun SelectingStateContent(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .border(0.8.dp, PrimeBoxColors.HairlineBorder, CircleShape),
+                    .border(0.8.dp, EuthopiarColors.HairlineBorder, CircleShape),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -872,7 +872,7 @@ private fun SelectingStateContent(
                         fontFamily = AppFontFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = 13.sp,
-                        color = PrimeBoxColors.TextWhite96,
+                        color = EuthopiarColors.TextWhite96,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -882,7 +882,7 @@ private fun SelectingStateContent(
                     style = TextStyle(
                         fontFamily = AppFontFamily,
                         fontSize = 11.5.sp,
-                        color = PrimeBoxColors.TextWhite45,
+                        color = EuthopiarColors.TextWhite45,
                     ),
                     maxLines = 1,
                 )
@@ -892,14 +892,14 @@ private fun SelectingStateContent(
                 style = TextStyle(
                     fontFamily = AppFontFamily,
                     fontSize = 11.5.sp,
-                    color = PrimeBoxColors.TextWhite72,
+                    color = EuthopiarColors.TextWhite72,
                 ).tabularNumbers(),
                 maxLines = 1,
             )
         }
 
         // 3. Scrollable Middle Area (Tier selector + Perforation + Providers + QR drawer)
-        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(PrimeBoxColors.HairlineDividerSubtle))
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(EuthopiarColors.HairlineDividerSubtle))
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -941,11 +941,11 @@ private fun SelectingStateContent(
                                 .background(if (active) Color.White else InnerFill)
                                 .border(
                                     width = if (active) 0.dp else 0.6.dp,
-                                    color = if (active) Color.Transparent else PrimeBoxColors.HairlineDivider,
+                                    color = if (active) Color.Transparent else EuthopiarColors.HairlineDivider,
                                     shape = ControlShape,
                                 )
                                 .pressable(
-                                    scaleDown = PrimeBoxMotionTokens.PressScaleCompact,
+                                    scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                                     role = Role.RadioButton,
                                     onClickLabel = "${tier.priceLabel} ${tier.title}",
                                     onClick = { onSelectOneTime(idx) },
@@ -960,7 +960,7 @@ private fun SelectingStateContent(
                                         fontFamily = AppFontFamily,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 15.5.sp,
-                                        color = if (active) FocusInk else PrimeBoxColors.TextWhite96,
+                                        color = if (active) FocusInk else EuthopiarColors.TextWhite96,
                                     ).tabularNumbers(),
                                     maxLines = 1,
                                 )
@@ -970,7 +970,7 @@ private fun SelectingStateContent(
                                         fontFamily = AppFontFamily,
                                         fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                                         fontSize = 11.5.sp,
-                                        color = if (active) FocusInkSecondary else PrimeBoxColors.TextWhite54,
+                                        color = if (active) FocusInkSecondary else EuthopiarColors.TextWhite54,
                                     ),
                                     maxLines = 1,
                                 )
@@ -993,11 +993,11 @@ private fun SelectingStateContent(
                                 .background(if (active) Color.White else InnerFill)
                                 .border(
                                     width = if (active) 0.dp else 0.6.dp,
-                                    color = if (active) Color.Transparent else PrimeBoxColors.HairlineDivider,
+                                    color = if (active) Color.Transparent else EuthopiarColors.HairlineDivider,
                                     shape = ControlShape,
                                 )
                                 .pressable(
-                                    scaleDown = PrimeBoxMotionTokens.PressScaleCompact,
+                                    scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                                     role = Role.RadioButton,
                                     onClickLabel = "${tier.priceLabel} ${tier.title}",
                                     onClick = { onSelectMonthlyTier(idx) },
@@ -1012,7 +1012,7 @@ private fun SelectingStateContent(
                                         fontFamily = AppFontFamily,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 15.5.sp,
-                                        color = if (active) FocusInk else PrimeBoxColors.TextWhite96,
+                                        color = if (active) FocusInk else EuthopiarColors.TextWhite96,
                                     ).tabularNumbers(),
                                     maxLines = 1,
                                 )
@@ -1022,7 +1022,7 @@ private fun SelectingStateContent(
                                         fontFamily = AppFontFamily,
                                         fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                                         fontSize = 11.5.sp,
-                                        color = if (active) FocusInkSecondary else PrimeBoxColors.TextWhite54,
+                                        color = if (active) FocusInkSecondary else EuthopiarColors.TextWhite54,
                                     ),
                                     maxLines = 1,
                                 )
@@ -1055,7 +1055,7 @@ private fun SelectingStateContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 6.dp)
-                        .border(0.5.dp, PrimeBoxColors.HairlineDividerSubtle, ControlShape)
+                        .border(0.5.dp, EuthopiarColors.HairlineDividerSubtle, ControlShape)
                         .background(InnerFillDeep, ControlShape)
                         .padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1072,7 +1072,7 @@ private fun SelectingStateContent(
                         style = TextStyle(
                             fontFamily = AppFontFamily,
                             fontSize = 11.5.sp,
-                            color = PrimeBoxColors.TextWhite54,
+                            color = EuthopiarColors.TextWhite54,
                         ),
                         textAlign = TextAlign.Center,
                     )
@@ -1081,9 +1081,9 @@ private fun SelectingStateContent(
                             .height(36.dp)
                             .clip(PillShape)
                             .background(InnerFillHover)
-                            .border(0.6.dp, PrimeBoxColors.HairlineBorder, PillShape)
+                            .border(0.6.dp, EuthopiarColors.HairlineBorder, PillShape)
                             .pressable(
-                                scaleDown = PrimeBoxMotionTokens.PressScaleCompact,
+                                scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                                 role = Role.Button,
                                 onClickLabel = "I've paid — check now",
                                 onClick = onQrPaidClick,
@@ -1097,7 +1097,7 @@ private fun SelectingStateContent(
                                 fontFamily = AppFontFamily,
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 12.5.sp,
-                                color = PrimeBoxColors.TextWhite96,
+                                color = EuthopiarColors.TextWhite96,
                             ),
                         )
                     }
@@ -1106,7 +1106,7 @@ private fun SelectingStateContent(
         }
 
         // 4. Pinned Footer (Email Copy + Pure White Active QR Toggle)
-        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(PrimeBoxColors.HairlineDividerSubtle))
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(EuthopiarColors.HairlineDividerSubtle))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1121,7 +1121,7 @@ private fun SelectingStateContent(
                     .then(
                         if (!userEmail.isNullOrBlank()) {
                             Modifier.pressable(
-                                scaleDown = PrimeBoxMotionTokens.PressScaleCompact,
+                                scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                                 role = Role.Button,
                                 onClickLabel = "Copy account email",
                                 onClick = onCopyEmail,
@@ -1149,7 +1149,7 @@ private fun SelectingStateContent(
                     style = TextStyle(
                         fontFamily = AppFontFamily,
                         fontSize = 12.sp,
-                        color = if (copiedEmail) OkGreen else PrimeBoxColors.TextWhite72,
+                        color = if (copiedEmail) OkGreen else EuthopiarColors.TextWhite72,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1159,7 +1159,7 @@ private fun SelectingStateContent(
                     Icon(
                         imageVector = if (copiedEmail) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
                         contentDescription = null,
-                        tint = if (copiedEmail) OkGreen else PrimeBoxColors.TextWhite45,
+                        tint = if (copiedEmail) OkGreen else EuthopiarColors.TextWhite45,
                         modifier = Modifier.size(13.dp),
                     )
                 }
@@ -1173,11 +1173,11 @@ private fun SelectingStateContent(
                     .background(if (qrExpanded) Color.White else InnerFill)
                     .border(
                         width = if (qrExpanded) 0.dp else 0.6.dp,
-                        color = if (qrExpanded) Color.Transparent else PrimeBoxColors.HairlineBorder,
+                        color = if (qrExpanded) Color.Transparent else EuthopiarColors.HairlineBorder,
                         shape = PillShape,
                     )
                     .pressable(
-                        scaleDown = PrimeBoxMotionTokens.PressScaleCompact,
+                        scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                         role = Role.Button,
                         onClickLabel = if (qrExpanded) "Hide QR" else "Show QR",
                         onClick = onToggleQr,
@@ -1189,7 +1189,7 @@ private fun SelectingStateContent(
                 Icon(
                     imageVector = Icons.Outlined.QrCode2,
                     contentDescription = null,
-                    tint = if (qrExpanded) FocusInk else PrimeBoxColors.TextWhite72,
+                    tint = if (qrExpanded) FocusInk else EuthopiarColors.TextWhite72,
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
@@ -1198,7 +1198,7 @@ private fun SelectingStateContent(
                         fontFamily = AppFontFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = 12.sp,
-                        color = if (qrExpanded) FocusInk else PrimeBoxColors.TextWhite72,
+                        color = if (qrExpanded) FocusInk else EuthopiarColors.TextWhite72,
                     ),
                 )
             }
@@ -1214,7 +1214,7 @@ private fun BillingSegmentTab(
     modifier: Modifier = Modifier,
 ) {
     val textColor by animateColorAsState(
-        targetValue = if (active) FocusInk else PrimeBoxColors.TextWhite72,
+        targetValue = if (active) FocusInk else EuthopiarColors.TextWhite72,
         animationSpec = tween(160, easing = PremiereEase),
         label = "billingTabInk",
     )
@@ -1289,17 +1289,17 @@ private fun ProviderOptionCard(
         }
         "github" -> {
             cardBg = GithubDark
-            primaryInk = PrimeBoxColors.TextWhite96
+            primaryInk = EuthopiarColors.TextWhite96
             metaBg = Color.White.copy(alpha = 0.08f)
-            metaInk = PrimeBoxColors.TextWhite72
-            cardBorder = PrimeBoxColors.HairlineBorder
+            metaInk = EuthopiarColors.TextWhite72
+            cardBorder = EuthopiarColors.HairlineBorder
         }
         else -> {
             cardBg = InnerFillHover
-            primaryInk = PrimeBoxColors.TextWhite96
+            primaryInk = EuthopiarColors.TextWhite96
             metaBg = Color.White.copy(alpha = 0.08f)
-            metaInk = PrimeBoxColors.TextWhite72
-            cardBorder = PrimeBoxColors.HairlineBorder
+            metaInk = EuthopiarColors.TextWhite72
+            cardBorder = EuthopiarColors.HairlineBorder
         }
     }
 
@@ -1308,7 +1308,7 @@ private fun ProviderOptionCard(
             .fillMaxWidth()
             .adaptiveGlassPressable(
                 liquidSwellScale = 1.015f,
-                frostedScaleDown = PrimeBoxMotionTokens.PressScaleCard,
+                frostedScaleDown = EuthopiarMotionTokens.PressScaleCard,
                 role = Role.Button,
                 onClickLabel = provider.name,
                 onClick = onClick,
@@ -1403,7 +1403,7 @@ private fun QrTile(resId: Int, label: String) {
                 fontFamily = AppFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 11.5.sp,
-                color = PrimeBoxColors.TextWhite72,
+                color = EuthopiarColors.TextWhite72,
             ),
         )
     }
@@ -1465,7 +1465,7 @@ private fun VerifyingStateContent(
                         .height(26.dp)
                         .clip(PillShape)
                         .background(InnerFill)
-                        .border(0.6.dp, PrimeBoxColors.HairlineBorder, PillShape)
+                        .border(0.6.dp, EuthopiarColors.HairlineBorder, PillShape)
                         .padding(horizontal = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1473,7 +1473,7 @@ private fun VerifyingStateContent(
                     Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(swatchColor))
                     Text(
                         text = provider.shortName,
-                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = PrimeBoxColors.TextWhite96),
+                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = EuthopiarColors.TextWhite96),
                         maxLines = 1,
                     )
                 }
@@ -1482,13 +1482,13 @@ private fun VerifyingStateContent(
                         .height(26.dp)
                         .clip(PillShape)
                         .background(InnerFill)
-                        .border(0.6.dp, PrimeBoxColors.HairlineDivider, PillShape)
+                        .border(0.6.dp, EuthopiarColors.HairlineDivider, PillShape)
                         .padding(horizontal = 9.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = tierPill,
-                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = PrimeBoxColors.TextWhite72).tabularNumbers(),
+                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = EuthopiarColors.TextWhite72).tabularNumbers(),
                         maxLines = 1,
                     )
                 }
@@ -1496,18 +1496,18 @@ private fun VerifyingStateContent(
             Box(
                 modifier = Modifier
                     .clip(PillShape)
-                    .pressable(scaleDown = PrimeBoxMotionTokens.PressScaleCompact, role = Role.Button, onClick = onCancel)
+                    .pressable(scaleDown = EuthopiarMotionTokens.PressScaleCompact, role = Role.Button, onClick = onCancel)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Text(
                     text = "Cancel",
-                    style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = PrimeBoxColors.TextWhite72),
+                    style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = EuthopiarColors.TextWhite72),
                 )
             }
         }
 
         // Centered spinner & 3-step checklist
-        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(PrimeBoxColors.HairlineDividerSubtle))
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(EuthopiarColors.HairlineDividerSubtle))
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -1550,7 +1550,7 @@ private fun VerifyingStateContent(
                     fontWeight = FontWeight.Medium,
                     fontSize = 19.sp,
                     letterSpacing = (-0.3).sp,
-                    color = PrimeBoxColors.TextWhite96,
+                    color = EuthopiarColors.TextWhite96,
                 ),
                 textAlign = TextAlign.Center,
             )
@@ -1561,7 +1561,7 @@ private fun VerifyingStateContent(
                 } else {
                     "Looking up verified supporter grants for your account"
                 },
-                style = TextStyle(fontFamily = AppFontFamily, fontSize = 13.sp, lineHeight = 19.sp, color = PrimeBoxColors.TextWhite72),
+                style = TextStyle(fontFamily = AppFontFamily, fontSize = 13.sp, lineHeight = 19.sp, color = EuthopiarColors.TextWhite72),
                 textAlign = TextAlign.Center,
             )
 
@@ -1572,7 +1572,7 @@ private fun VerifyingStateContent(
                     .fillMaxWidth()
                     .clip(ControlShape)
                     .background(InnerFill)
-                    .border(0.6.dp, PrimeBoxColors.HairlineDivider, ControlShape)
+                    .border(0.6.dp, EuthopiarColors.HairlineDivider, ControlShape)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1583,7 +1583,7 @@ private fun VerifyingStateContent(
         }
 
         // Pinned footer with 3-segment progress rail & optional immediate check button
-        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(PrimeBoxColors.HairlineDividerSubtle))
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(EuthopiarColors.HairlineDividerSubtle))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1620,11 +1620,11 @@ private fun VerifyingStateContent(
                 ) {
                     Text(
                         text = "Check ${checkIndex.coerceAtLeast(1)} of $totalChecks",
-                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = PrimeBoxColors.TextWhite54).tabularNumbers(),
+                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = EuthopiarColors.TextWhite54).tabularNumbers(),
                     )
                     Text(
                         text = "Auto-sync active",
-                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = PrimeBoxColors.TextWhite54),
+                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = EuthopiarColors.TextWhite54),
                     )
                 }
             }
@@ -1633,7 +1633,7 @@ private fun VerifyingStateContent(
                     .fillMaxWidth()
                     .clip(ControlShape)
                     .background(InnerFillDeep)
-                    .border(0.5.dp, PrimeBoxColors.HairlineDivider, ControlShape)
+                    .border(0.5.dp, EuthopiarColors.HairlineDivider, ControlShape)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1641,7 +1641,7 @@ private fun VerifyingStateContent(
                 Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(OkGreen))
                 Text(
                     text = if (!userEmail.isNullOrBlank()) "Matching $userEmail" else "Sign in with Google to auto-match",
-                    style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = PrimeBoxColors.TextWhite72),
+                    style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = EuthopiarColors.TextWhite72),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1688,7 +1688,7 @@ private fun VerifyChecklistRow(stepNumber: Int, label: String, isDone: Boolean, 
                         fontFamily = AppFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 10.sp,
-                        color = if (isActive) FocusInk else PrimeBoxColors.TextWhite45,
+                        color = if (isActive) FocusInk else EuthopiarColors.TextWhite45,
                     ).tabularNumbers(),
                 )
             }
@@ -1700,9 +1700,9 @@ private fun VerifyChecklistRow(stepNumber: Int, label: String, isDone: Boolean, 
                 fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
                 fontSize = 12.5.sp,
                 color = when {
-                    isActive -> PrimeBoxColors.TextWhite96
-                    isDone -> PrimeBoxColors.TextWhite72
-                    else -> PrimeBoxColors.TextWhite45
+                    isActive -> EuthopiarColors.TextWhite96
+                    isDone -> EuthopiarColors.TextWhite72
+                    else -> EuthopiarColors.TextWhite45
                 },
             ),
         )
@@ -1821,12 +1821,12 @@ private fun SuccessStateContent(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Thank you for supporting PrimeBox",
-                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = (-0.3).sp, color = PrimeBoxColors.TextWhite96),
+                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = (-0.3).sp, color = EuthopiarColors.TextWhite96),
                         textAlign = TextAlign.Center,
                     )
                     Text(
                         text = "Verified via ${provider.name} — ready in your Gift Box",
-                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 13.sp, color = PrimeBoxColors.TextWhite72),
+                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 13.sp, color = EuthopiarColors.TextWhite72),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -1837,7 +1837,7 @@ private fun SuccessStateContent(
                         .fillMaxWidth()
                         .clip(ControlShape)
                         .background(InnerFill)
-                        .border(0.6.dp, PrimeBoxColors.HairlineBorder, ControlShape)
+                        .border(0.6.dp, EuthopiarColors.HairlineBorder, ControlShape)
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1851,18 +1851,18 @@ private fun SuccessStateContent(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(CircleShape)
-                            .border(0.8.dp, PrimeBoxColors.HairlineBorder, CircleShape),
+                            .border(0.8.dp, EuthopiarColors.HairlineBorder, CircleShape),
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = grant.title.ifBlank { fallbackTier.title },
-                            style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, color = PrimeBoxColors.TextWhite96),
+                            style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, color = EuthopiarColors.TextWhite96),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = fallbackTier.meta,
-                            style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = PrimeBoxColors.TextWhite72).tabularNumbers(),
+                            style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = EuthopiarColors.TextWhite72).tabularNumbers(),
                         )
                     }
                     Row(
@@ -1885,7 +1885,7 @@ private fun SuccessStateContent(
                         .fillMaxWidth()
                         .clip(ControlShape)
                         .background(InnerFillDeep)
-                        .border(0.5.dp, PrimeBoxColors.HairlineDivider, ControlShape)
+                        .border(0.5.dp, EuthopiarColors.HairlineDivider, ControlShape)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
@@ -1896,7 +1896,7 @@ private fun SuccessStateContent(
             }
         }
 
-        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(PrimeBoxColors.HairlineDividerSubtle))
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(EuthopiarColors.HairlineDividerSubtle))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1911,12 +1911,12 @@ private fun SuccessStateContent(
                     .fillMaxWidth()
                     .height(36.dp)
                     .clip(PillShape)
-                    .pressable(scaleDown = PrimeBoxMotionTokens.PressScaleCompact, role = Role.Button, onClick = onDone),
+                    .pressable(scaleDown = EuthopiarMotionTokens.PressScaleCompact, role = Role.Button, onClick = onDone),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "Done",
-                    style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = PrimeBoxColors.TextWhite72),
+                    style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = EuthopiarColors.TextWhite72),
                 )
             }
         }
@@ -1998,7 +1998,7 @@ private fun UnsuccessfulStateContent(
                         networkError -> "Couldn't reach PrimeBox servers"
                         else -> "Payment not confirmed"
                     },
-                    style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = (-0.3).sp, color = PrimeBoxColors.TextWhite96),
+                    style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = (-0.3).sp, color = EuthopiarColors.TextWhite96),
                     textAlign = TextAlign.Center,
                 )
                 Text(
@@ -2007,7 +2007,7 @@ private fun UnsuccessfulStateContent(
                         networkError -> "Check your internet connection and tap Check again to verify your ${provider.name} payment"
                         else -> "We haven't heard back from ${provider.name} yet. If you completed checkout, wait a moment or link your receipt ID"
                     },
-                    style = TextStyle(fontFamily = AppFontFamily, fontSize = 13.sp, lineHeight = 19.sp, color = PrimeBoxColors.TextWhite72),
+                    style = TextStyle(fontFamily = AppFontFamily, fontSize = 13.sp, lineHeight = 19.sp, color = EuthopiarColors.TextWhite72),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -2017,7 +2017,7 @@ private fun UnsuccessfulStateContent(
                     .fillMaxWidth()
                     .clip(ControlShape)
                     .background(InnerFill)
-                    .border(0.6.dp, PrimeBoxColors.HairlineBorder, ControlShape)
+                    .border(0.6.dp, EuthopiarColors.HairlineBorder, ControlShape)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -2033,14 +2033,14 @@ private fun UnsuccessfulStateContent(
                     )
                     Text(
                         text = if (isGuest) "Not signed in yet" else "Checked ${userEmail ?: "your account"}",
-                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = PrimeBoxColors.TextWhite96),
+                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = EuthopiarColors.TextWhite96),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Text(
                     text = if (isGuest) "Automatic confirmation requires your Google account" else "Used a different email? Link your receipt below",
-                    style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = PrimeBoxColors.TextWhite72),
+                    style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = EuthopiarColors.TextWhite72),
                 )
             }
 
@@ -2066,13 +2066,13 @@ private fun UnsuccessfulStateContent(
                         .fillMaxWidth()
                         .clip(ControlShape)
                         .background(InnerFillDeep)
-                        .border(0.6.dp, PrimeBoxColors.HairlineBorder, ControlShape)
+                        .border(0.6.dp, EuthopiarColors.HairlineBorder, ControlShape)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = "Email used at checkout",
-                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 11.5.sp, color = PrimeBoxColors.TextWhite72),
+                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 11.5.sp, color = EuthopiarColors.TextWhite72),
                     )
                     GlassInlineField(
                         value = receiptEmail,
@@ -2083,7 +2083,7 @@ private fun UnsuccessfulStateContent(
                     )
                     Text(
                         text = "Receipt or transaction ID",
-                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 11.5.sp, color = PrimeBoxColors.TextWhite72),
+                        style = TextStyle(fontFamily = AppFontFamily, fontSize = 11.5.sp, color = EuthopiarColors.TextWhite72),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2105,7 +2105,7 @@ private fun UnsuccessfulStateContent(
                                 .clip(PillShape)
                                 .background(Color.White)
                                 .pressable(
-                                    scaleDown = PrimeBoxMotionTokens.PressScaleCompact,
+                                    scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                                     role = Role.Button,
                                     onClick = submitClaim,
                                 )
@@ -2121,14 +2121,14 @@ private fun UnsuccessfulStateContent(
                     if (!receiptError.isNullOrBlank()) {
                         Text(
                             text = receiptError!!,
-                            style = TextStyle(fontFamily = AppFontFamily, fontSize = 11.5.sp, color = PrimeBoxColors.DestructiveText),
+                            style = TextStyle(fontFamily = AppFontFamily, fontSize = 11.5.sp, color = EuthopiarColors.DestructiveText),
                         )
                     }
                 }
             }
         }
 
-        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(PrimeBoxColors.HairlineDividerSubtle))
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(EuthopiarColors.HairlineDividerSubtle))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2174,14 +2174,14 @@ private fun GlassInlineField(
             .height(36.dp)
             .clip(PillShape)
             .background(Color.White.copy(alpha = 0.06f))
-            .border(0.6.dp, PrimeBoxColors.HairlineBorder, PillShape)
+            .border(0.6.dp, EuthopiarColors.HairlineBorder, PillShape)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (value.isEmpty()) {
             Text(
                 text = placeholder,
-                style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.5.sp, color = PrimeBoxColors.TextWhite54),
+                style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.5.sp, color = EuthopiarColors.TextWhite54),
                 maxLines = 1,
             )
         }
@@ -2190,7 +2190,7 @@ private fun GlassInlineField(
             onValueChange = onValueChange,
             singleLine = true,
             cursorBrush = SolidColor(Color.White),
-            textStyle = TextStyle(fontFamily = AppFontFamily, fontSize = 12.5.sp, color = PrimeBoxColors.TextWhite96),
+            textStyle = TextStyle(fontFamily = AppFontFamily, fontSize = 12.5.sp, color = EuthopiarColors.TextWhite96),
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
             keyboardActions = KeyboardActions(onDone = { onDone() }),
             modifier = Modifier.fillMaxWidth(),
@@ -2245,9 +2245,9 @@ private fun SecondaryGlassButton(
             .height(40.dp)
             .clip(ControlShape)
             .background(InnerFill)
-            .border(0.6.dp, PrimeBoxColors.HairlineBorder, ControlShape)
+            .border(0.6.dp, EuthopiarColors.HairlineBorder, ControlShape)
             .pressable(
-                scaleDown = PrimeBoxMotionTokens.PressScaleCompact,
+                scaleDown = EuthopiarMotionTokens.PressScaleCompact,
                 role = Role.Button,
                 onClickLabel = text,
                 onClick = onClick,
@@ -2261,7 +2261,7 @@ private fun SecondaryGlassButton(
                 fontFamily = AppFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 12.5.sp,
-                color = PrimeBoxColors.TextWhite96,
+                color = EuthopiarColors.TextWhite96,
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -2276,10 +2276,10 @@ private fun ReceiptKvRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = PrimeBoxColors.TextWhite45))
+        Text(text = label, style = TextStyle(fontFamily = AppFontFamily, fontSize = 12.sp, color = EuthopiarColors.TextWhite45))
         Text(
             text = value,
-            style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = PrimeBoxColors.TextWhite96),
+            style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = EuthopiarColors.TextWhite96),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

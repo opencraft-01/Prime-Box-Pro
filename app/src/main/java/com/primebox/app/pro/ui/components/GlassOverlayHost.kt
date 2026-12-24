@@ -56,6 +56,7 @@ class GlassOverlayHostState {
 val LocalGlassOverlayHost = staticCompositionLocalOf<GlassOverlayHostState?> { null }
 val LocalActiveHazeState = staticCompositionLocalOf<HazeState?> { null }
 val LocalHazeMaxSourceZIndex = staticCompositionLocalOf<Float?> { null }
+val LocalOverlayDepth = staticCompositionLocalOf { 0 }
 
 /**
  * Returns the Activity-window [GlassOverlayHostState] when safe to render in-window, or `null`
@@ -100,6 +101,7 @@ fun IsolateSeparateWindowOverlayLocals(content: @Composable () -> Unit) {
         LocalGlassOverlayHost provides null,
         LocalActiveHazeState provides null,
         LocalHazeMaxSourceZIndex provides null,
+        LocalOverlayDepth provides 0,
         LocalLiquidBackdropController provides null,
         content = content
     )
@@ -180,7 +182,8 @@ fun GlassOverlayHostLayer(
                     ) {
                         CompositionLocalProvider(
                             LocalActiveHazeState provides hazeState,
-                            LocalHazeMaxSourceZIndex provides layerZIndex
+                            LocalHazeMaxSourceZIndex provides layerZIndex,
+                            LocalOverlayDepth provides idx
                         ) {
                             renderer(hazeState)
                         }
