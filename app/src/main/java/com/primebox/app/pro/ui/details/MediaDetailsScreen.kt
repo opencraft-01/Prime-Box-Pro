@@ -188,6 +188,7 @@ import com.primebox.app.pro.core.model.CastMember
 import com.primebox.app.pro.core.model.EpisodeItem
 import com.primebox.app.pro.core.model.MediaDetail
 import com.primebox.app.pro.core.model.MediaItem
+import com.primebox.app.pro.core.model.MediaTrailer
 import com.primebox.app.pro.core.model.MediaType
 import com.primebox.app.pro.data.local.PlaybackHistoryEntity
 import com.primebox.app.pro.data.preferences.GlassStyle
@@ -363,6 +364,10 @@ fun MediaDetailsScreen(
     val latestPlayback by viewModel.latestPlayback.collectAsState()
     val episodePlaybackMap by viewModel.episodePlaybackMap.collectAsState()
     val castMembers by viewModel.cast.collectAsState()
+    val trailers by viewModel.trailers.collectAsState()
+    var showTrailerDialog by remember { mutableStateOf(false) }
+    var activeTrailer by remember { mutableStateOf<MediaTrailer?>(null) }
+    var isTrailerOverlayMounted by remember { mutableStateOf(false) }
     val batchDownloadState by viewModel.batchDownloadState.collectAsState()
     val selectedAudioType by viewModel.selectedAudioType.collectAsState()
     val isInPlaylist by viewModel.isInPlaylist.collectAsState()
@@ -712,6 +717,18 @@ fun MediaDetailsScreen(
                                     Spacer(modifier = Modifier.height(Dimens.spacing16))
 
                                     ExpandableOverview(overview = detail.synopsis)
+
+                                    if (trailers.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(Dimens.spacing16))
+                                        TrailersRail(
+                                            trailers = trailers,
+                                            fallbackThumbUrl = detail.backdropUrl ?: detail.posterUrl,
+                                            onTrailerClick = { trailer ->
+                                                activeTrailer = trailer
+                                                showTrailerDialog = true
+                                            }
+                                        )
+                                    }
                                 }
 
                                 // Right Column: Prime Video Style Tabs
@@ -1087,6 +1104,18 @@ fun MediaDetailsScreen(
                                         Spacer(modifier = Modifier.height(Dimens.spacing16))
 
                                         ExpandableOverview(overview = detail.synopsis)
+
+                                        if (trailers.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.height(Dimens.spacing16))
+                                            TrailersRail(
+                                                trailers = trailers,
+                                                fallbackThumbUrl = detail.backdropUrl ?: detail.posterUrl,
+                                                onTrailerClick = { trailer ->
+                                                    activeTrailer = trailer
+                                                    showTrailerDialog = true
+                                                }
+                                            )
+                                        }
                                     }
                                 }
 
