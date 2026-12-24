@@ -990,6 +990,13 @@ object TmdbBridge {
 
     private val imdbIdCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    /** Cached TMDB id for an IMDb id, or null when it has not been resolved yet. */
+    fun getCachedTmdbIdByImdb(imdbId: String): String? {
+        val clean = imdbId.trim().substringBefore(':').substringBefore('/')
+        if (!clean.startsWith("tt", ignoreCase = true)) return null
+        return imdbIdCache[clean]?.takeIf { it.isNotBlank() && it.all { c -> c.isDigit() } }
+    }
+
     /**
      * Instantaneous O(1) in-memory cached logo lookup for media items.
      */

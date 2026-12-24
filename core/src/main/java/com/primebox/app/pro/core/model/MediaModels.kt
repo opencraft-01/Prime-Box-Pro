@@ -133,6 +133,7 @@ data class MediaDetail(
     val rottenTomatoesRating: String? = null,
     val recommendations: List<MediaItem> = emptyList(),
     val trailerUrl: String? = null,
+    val trailers: List<MediaTrailer> = emptyList(),
     val directors: List<String> = emptyList()
 )
 
