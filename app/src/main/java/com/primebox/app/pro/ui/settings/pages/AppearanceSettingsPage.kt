@@ -13,6 +13,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.HorizontalDivider
@@ -89,6 +93,9 @@ fun AppearanceSettingsPage(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val activeAppIconId by viewModel.appIconId.collectAsState()
+    val appIconContext = androidx.compose.ui.platform.LocalContext.current
+    val appIconEntitlements = com.primebox.app.pro.data.gifts.LocalEntitlements.current
 
     val contentRegionPresets by viewModel.contentRegionPresets.collectAsState()
     val cardScale by viewModel.cardScaleMode.collectAsState()
@@ -478,6 +485,146 @@ fun AppearanceSettingsPage(
             onCheckedChange = { viewModel.setAmoledMode(it) },
             hazeState = hazeState
         )
+
+        // App icon picker: 1 default + 2 free + the premium ones when an alias exists.
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp)) {
+            val activeIcon = com.primebox.app.pro.data.icons.AppIconManager.findById(activeAppIconId)
+            Text(
+                text = "App icon",
+                style = TextStyle(
+                    fontFamily = AppFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    color = SettingsTokens.TextWhite96
+                )
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${activeIcon?.label ?: "Obsidian"} · Launcher may take a moment to refresh",
+                style = TextStyle(
+                    fontFamily = AppSmallFontFamily,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    letterSpacing = 0.15.sp,
+                    color = SettingsTokens.TextWhite54
+                )
+            )
+
+            val visibleIcons = remember(appIconContext) {
+                com.primebox.app.pro.data.icons.AppIconManager.availableIcons(appIconContext)
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(top = Dimens.spacing12),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(visibleIcons, key = { it.id }) { icon ->
+                    val unlocked = com.primebox.app.pro.data.icons.AppIconManager
+                        .isUnlocked(icon, appIconEntitlements)
+                    val selected = icon.id == activeAppIconId
+                    val shape = RoundedCornerShape(16.dp)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .width(68.dp)
+                            .pressable(
+                                scaleDown = 0.94f,
+                                role = Role.RadioButton,
+                                onClickLabel = icon.label,
+                                onClick = {
+                                    if (unlocked) {
+                                        if (!selected) {
+                                            try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
+                                            val ok = viewModel.selectAppIcon(icon.id, appIconEntitlements)
+                                            if (ok) {
+                                                android.widget.Toast.makeText(
+                                                    appIconContext,
+                                                    "Switched icon to ${icon.label}",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                }
+                            )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(60.dp)
+                                .clip(shape)
+                                .background(Color(0xFF0E1015))
+                                .border(
+                                    width = if (selected) 1.6.dp else 0.75.dp,
+                                    color = when {
+                                        selected -> Color.White
+                                        !unlocked -> icon.accentColor.copy(alpha = 0.42f)
+                                        else -> SettingsTokens.HairlineBorder
+                                    },
+                                    shape = shape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            com.primebox.app.pro.ui.icons.AppIconArtwork(
+                                icon = icon,
+                                contentDescription = icon.label,
+                                usePreviewTeaser = !unlocked,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = if (unlocked) 1f else 0.78f }
+                            )
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(4.dp)
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = "Selected",
+                                        tint = Color(0xFF0A0B0E),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
+                            } else if (!unlocked) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(4.dp)
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .border(0.75.dp, icon.accentColor.copy(alpha = 0.65f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Lock,
+                                        contentDescription = "Locked",
+                                        tint = icon.accentColor,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = icon.label.substringBefore(" "),
+                            style = TextStyle(
+                                fontFamily = AppSmallFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) SettingsTokens.TextWhite96 else SettingsTokens.TextWhite54
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
 
         // Stream badges — paste a badge pack URL to replace the duplicate quality pills.
         StreamBadgesSettingsSection()

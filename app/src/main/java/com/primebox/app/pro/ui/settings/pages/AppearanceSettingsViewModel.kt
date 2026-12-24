@@ -49,6 +49,11 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _glassStyle = kotlinx.coroutines.flow.MutableStateFlow(GlassStyle.LIQUID)
     val glassStyle: StateFlow<GlassStyle> = _glassStyle
 
+    private val _appIconId = kotlinx.coroutines.flow.MutableStateFlow(
+        com.primebox.app.pro.data.icons.AppIconManager.getActiveIconId(application)
+    )
+    val appIconId: StateFlow<String> = _appIconId
+
     init {
         viewModelScope.launch {
             prefs.contentRegionPresets.collect { presets ->
@@ -164,6 +169,21 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         }
     }
 
+    /** Applies a launcher icon alias and remembers it. Returns false when it could not be applied. */
+    fun selectAppIcon(
+        iconId: String,
+        entitlements: com.primebox.app.pro.core.gifts.EntitlementSnapshot
+    ): Boolean {
+        val option = com.primebox.app.pro.data.icons.AppIconManager.findById(iconId) ?: return false
+        if (!com.primebox.app.pro.data.icons.AppIconManager.isUnlocked(option, entitlements)) return false
+        val applied = com.primebox.app.pro.data.icons.AppIconManager.applyAppIcon(getApplication(), option.id)
+        if (applied) {
+            _appIconId.value = option.id
+            viewModelScope.launch { prefs.setAppIconId(option.id) }
+        }
+        return applied
+    }
+
     fun resetDefaults() {
         setContentRegionPresets(listOf(ContentRegionPreset.GLOBAL))
         setNavbarStyle(NavbarStyle.FLOATING)
@@ -175,5 +195,9 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         setGlassStyle(GlassStyle.LIQUID)
         setReduceMotion(false)
         setAmoledMode(true)
+        selectAppIcon(
+            com.primebox.app.pro.data.icons.AppIconManager.DEFAULT_ICON_ID,
+            com.primebox.app.pro.core.gifts.EntitlementSnapshot.EMPTY
+        )
     }
 }

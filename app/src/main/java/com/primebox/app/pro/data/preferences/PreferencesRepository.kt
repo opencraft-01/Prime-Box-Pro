@@ -313,6 +313,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val DISPLAY_NORMALIZE_ENABLED = booleanPreferencesKey("display_normalize_enabled")
         val MEDIA_DETAILS_LAYOUT_STYLE = stringPreferencesKey("media_details_layout_style")
         val STREAM_BADGES_ENABLED = booleanPreferencesKey("stream_badges_enabled")
+        val APP_ICON_ID = stringPreferencesKey("app_icon_id")
         val STREAM_BADGE_URLS_JSON = stringPreferencesKey("stream_badge_urls_json")
         val EPISODE_LAYOUT_STYLE = stringPreferencesKey("episode_layout_style")
         val AUTO_CACHE_CLEANUP_ENABLED = booleanPreferencesKey("auto_cache_cleanup_enabled")
@@ -383,6 +384,24 @@ class PreferencesRepository private constructor(private val context: Context) {
     suspend fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
         cachedEpisodeLayoutStyle = style
         context.preferencesDataStore.edit { it[PreferencesKeys.EPISODE_LAYOUT_STYLE] = style.id }
+    }
+
+    val appIconId: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.APP_ICON_ID]?.takeIf { it.isNotBlank() }
+                ?: com.primebox.app.pro.data.icons.AppIconManager.DEFAULT_ICON_ID
+        }
+        .distinctUntilChanged()
+
+    suspend fun setAppIconId(iconId: String) {
+        val clean = com.primebox.app.pro.data.icons.AppIconManager.findById(iconId)?.id
+            ?: com.primebox.app.pro.data.icons.AppIconManager.DEFAULT_ICON_ID
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.APP_ICON_ID] = clean
+        }
     }
 
     val streamBadgesEnabled: Flow<Boolean> = context.preferencesDataStore.data
