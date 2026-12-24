@@ -365,6 +365,7 @@ fun MediaDetailsScreen(
     val episodePlaybackMap by viewModel.episodePlaybackMap.collectAsState()
     val castMembers by viewModel.cast.collectAsState()
     val trailers by viewModel.trailers.collectAsState()
+    val castDialogState by viewModel.castDialogState.collectAsState()
     var activeTrailer by remember { mutableStateOf<MediaTrailer?>(null) }
     var isTrailerOverlayMounted by remember { mutableStateOf(false) }
     val batchDownloadState by viewModel.batchDownloadState.collectAsState()
@@ -750,6 +751,7 @@ fun MediaDetailsScreen(
                                         isTv = isTv,
                                         selectedSeason = selectedSeason ?: 1,
                                         castMembers = castMembers,
+                                        onCastClick = { viewModel.openCastMember(it) },
                                         episodePlaybackMap = episodePlaybackMap,
                                         downloads = downloads,
                                         onSelectSeason = { showSeasonSheet = true },
@@ -1126,6 +1128,7 @@ fun MediaDetailsScreen(
                                             isTv = isTv,
                                             selectedSeason = selectedSeason ?: 1,
                                             castMembers = castMembers,
+                                            onCastClick = { viewModel.openCastMember(it) },
                                             episodePlaybackMap = episodePlaybackMap,
                                             downloads = downloads,
                                             onSelectSeason = { showSeasonSheet = true },
@@ -1684,6 +1687,17 @@ fun MediaDetailsScreen(
                 onPlaylistAction = { msg -> snackbarController.show(msg) }
             )
         }
+
+        // Cast Member Frosted Glass Dialog
+        CastMemberDialog(
+            state = castDialogState,
+            hazeState = detailsHazeState,
+            onDismiss = { viewModel.dismissCastDialog() },
+            onRetry = { viewModel.retryCastMember() },
+            onSelectTitle = { item ->
+                onNavigateToMedia?.let { nav -> safeNavigate { nav(item) } }
+            }
+        )
 
         // Full Trailer Interactive In-Window Overlay
         AnimatedVisibility(
@@ -3207,6 +3221,7 @@ private fun DetailsTabsContent(
     isTv: Boolean,
     selectedSeason: Int,
     castMembers: List<CastMember>,
+    onCastClick: (CastMember) -> Unit = {},
     episodePlaybackMap: Map<Pair<Int, Int>, PlaybackHistoryEntity>,
     downloads: List<DownloadItem> = emptyList(),
     onSelectSeason: () -> Unit,
@@ -3395,7 +3410,8 @@ private fun DetailsTabsContent(
                 detailsIdx -> {
                     DetailsMetaTabContent(
                         detail = detail,
-                        castMembers = castMembers
+                        castMembers = castMembers,
+                        onCastClick = onCastClick
                     )
                 }
                 recsIdx -> {
@@ -4624,7 +4640,8 @@ private fun DetailsAiSimilarCard(
 @Composable
 private fun DetailsMetaTabContent(
     detail: MediaDetail,
-    castMembers: List<CastMember>
+    castMembers: List<CastMember>,
+    onCastClick: (CastMember) -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -4649,7 +4666,13 @@ private fun DetailsMetaTabContent(
                 itemsIndexed(castMembers, key = { index, it -> "${it.name}_${it.character}_$index" }) { _, cast ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(80.dp)
+                        modifier = Modifier
+                            .width(80.dp)
+                            .pressable(
+                                role = Role.Button,
+                                onClickLabel = cast.name,
+                                onClick = { onCastClick(cast) }
+                            )
                     ) {
                         AppAsyncImage(
                             model = cast.profileUrl,
