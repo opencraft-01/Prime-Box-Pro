@@ -31,6 +31,10 @@ private const val GLOBAL_SECONDARY_SEARCH_CAP_MS = 12_000L
 // Two-wave search: providers that answer inside this window paint immediately;
 // the slower ones are merged in as a second wave.
 private const val GLOBAL_SECONDARY_FAST_WAVE_MS = 1_200L
+// Request budget: a slow network must not be flooded. Cap how many addon search
+// requests may be in flight at once, and how many a single search may spend.
+private const val GLOBAL_SEARCH_HTTP_CONCURRENCY = 4
+private const val GLOBAL_SEARCH_REQUEST_BUDGET = 24
 private const val SEARCH_CACHE_TTL_MS = 10L * 60L * 1000L
 private const val MAX_SEARCH_CACHE_ENTRIES = 160
 private val NORMALIZE_TITLE_PUNCT_REGEX = Regex("""[:'\u2019\-.,!?/]+""")
@@ -120,6 +124,8 @@ open class ProviderRepository(
     )
 
     private val searchGate = Semaphore(permits = 6)
+    /** Request budget: at most this many addon search HTTP calls run at once. */
+    private val searchHttpGate = Semaphore(permits = GLOBAL_SEARCH_HTTP_CONCURRENCY)
     private val searchCacheLock = Any()
     private val searchCache = ConcurrentHashMap<String, CachedSearchEntry>()
     private val inFlightSearches = ConcurrentHashMap<String, CompletableDeferred<CachedSearchEntry?>>()
@@ -728,12 +734,19 @@ open class ProviderRepository(
                 allSearchDefs
             }
 
+            val budgetSpent = java.util.concurrent.atomic.AtomicInteger(0)
             val stremioDeferreds = searchDefs.map { def ->
                 async(Dispatchers.IO) {
                     try {
+                        // Request budget: once this search has spent its allowance, the
+                        // remaining addon catalogs are skipped instead of flooding a slow link.
+                        if (budgetSpent.get() >= GLOBAL_SEARCH_REQUEST_BUDGET) return@async emptyList()
                         withTimeoutOrNull(GLOBAL_ADDON_SEARCH_TIMEOUT_MS) {
                             val url = def.buildCatalogUrl(search = query)
-                            val response = com.primebox.app.pro.core.js.network.httpRequestRaw("GET", url, emptyMap(), "", followRedirects = true)
+                            val response = searchHttpGate.withPermit {
+                                budgetSpent.incrementAndGet()
+                                com.primebox.app.pro.core.js.network.httpRequestRaw("GET", url, emptyMap(), "", followRedirects = true)
+                            }
                             if (response.status in 200..299 && response.body.isNotBlank()) {
                                 com.primebox.app.pro.core.addons.HomeCatalogParser.parseCatalog(
                                     payload = response.body,
