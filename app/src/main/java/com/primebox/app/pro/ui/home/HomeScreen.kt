@@ -969,16 +969,20 @@ fun HomeScreen(
 
     addToPlaylistMedia?.let { media ->
         AddToPlaylistSheet(
-            mediaId = media.id,
-            title = media.title,
-            posterUrl = media.posterUrl ?: media.backdropUrl,
-            backdropUrl = media.backdropUrl ?: media.posterUrl,
-            isTvSeries = media.type == com.primebox.app.pro.core.model.MediaType.TV_SERIES,
-            year = media.year,
-            provider = media.provider,
-            hazeState = homeHazeState,
-            onDismiss = { addToPlaylistMedia = null },
-            onPlaylistAction = { msg -> snackbarController.show(msg) }
+            state = AddToPlaylistSheetState(
+                mediaId = media.id,
+                title = media.title,
+                posterUrl = media.posterUrl ?: media.backdropUrl,
+                backdropUrl = media.backdropUrl ?: media.posterUrl,
+                isTvSeries = media.type == com.primebox.app.pro.core.model.MediaType.TV_SERIES,
+                year = media.year,
+                provider = media.provider,
+                hazeState = homeHazeState,
+            ),
+            callbacks = AddToPlaylistSheetCallbacks(
+                onDismiss = { addToPlaylistMedia = null },
+                onPlaylistAction = { msg -> snackbarController.show(msg) },
+            )
         )
     }
 

@@ -1639,20 +1639,24 @@ fun MediaDetailsScreen(
             } else null
 
             AddToPlaylistSheet(
-                mediaId = detail.id,
-                title = detail.title,
-                posterUrl = detail.posterUrl ?: detail.backdropUrl,
-                backdropUrl = detail.backdropUrl ?: detail.posterUrl,
-                isTvSeries = isTv,
-                year = detail.year,
-                provider = provider,
-                seasonNumber = currentEp?.seasonNumber,
-                episodeNumber = currentEp?.episodeNumber,
-                episodeTitle = currentEp?.title,
-                episodeData = currentEp?.data,
-                hazeState = detailsHazeState,
-                onDismiss = { showAddToPlaylistSheet = false },
-                onPlaylistAction = { msg -> snackbarController.show(msg) }
+                state = AddToPlaylistSheetState(
+                    mediaId = detail.id,
+                    title = detail.title,
+                    posterUrl = detail.posterUrl ?: detail.backdropUrl,
+                    backdropUrl = detail.backdropUrl ?: detail.posterUrl,
+                    isTvSeries = isTv,
+                    year = detail.year,
+                    provider = provider,
+                    seasonNumber = currentEp?.seasonNumber,
+                    episodeNumber = currentEp?.episodeNumber,
+                    episodeTitle = currentEp?.title,
+                    episodeData = currentEp?.data,
+                    hazeState = detailsHazeState,
+                ),
+                callbacks = AddToPlaylistSheetCallbacks(
+                    onDismiss = { showAddToPlaylistSheet = false },
+                    onPlaylistAction = { msg -> snackbarController.show(msg) },
+                )
             )
         }
 
@@ -1660,36 +1664,44 @@ fun MediaDetailsScreen(
             val ep = selectedEpisodeForPlaylist!!
             val detail = successDetail
             AddToPlaylistSheet(
-                mediaId = detail.id,
-                title = detail.title,
-                posterUrl = detail.posterUrl ?: detail.backdropUrl,
-                backdropUrl = detail.backdropUrl ?: detail.posterUrl,
-                isTvSeries = true,
-                year = detail.year,
-                provider = provider,
-                seasonNumber = ep.seasonNumber,
-                episodeNumber = ep.episodeNumber,
-                episodeTitle = ep.title,
-                episodeData = ep.data ?: "${detail.id}:${ep.seasonNumber}:${ep.episodeNumber}",
-                hazeState = detailsHazeState,
-                onDismiss = { selectedEpisodeForPlaylist = null },
-                onPlaylistAction = { msg -> snackbarController.show(msg) }
+                state = AddToPlaylistSheetState(
+                    mediaId = detail.id,
+                    title = detail.title,
+                    posterUrl = detail.posterUrl ?: detail.backdropUrl,
+                    backdropUrl = detail.backdropUrl ?: detail.posterUrl,
+                    isTvSeries = true,
+                    year = detail.year,
+                    provider = provider,
+                    seasonNumber = ep.seasonNumber,
+                    episodeNumber = ep.episodeNumber,
+                    episodeTitle = ep.title,
+                    episodeData = ep.data ?: "${detail.id}:${ep.seasonNumber}:${ep.episodeNumber}",
+                    hazeState = detailsHazeState,
+                ),
+                callbacks = AddToPlaylistSheetCallbacks(
+                    onDismiss = { selectedEpisodeForPlaylist = null },
+                    onPlaylistAction = { msg -> snackbarController.show(msg) },
+                )
             )
         }
 
         if (selectedRelatedMediaForPlaylist != null) {
             val related = selectedRelatedMediaForPlaylist!!
             AddToPlaylistSheet(
-                mediaId = related.id,
-                title = related.title,
-                posterUrl = related.posterUrl ?: related.backdropUrl,
-                backdropUrl = related.backdropUrl ?: related.posterUrl,
-                isTvSeries = related.type == MediaType.TV_SERIES,
-                year = related.year,
-                provider = related.provider,
-                hazeState = detailsHazeState,
-                onDismiss = { selectedRelatedMediaForPlaylist = null },
-                onPlaylistAction = { msg -> snackbarController.show(msg) }
+                state = AddToPlaylistSheetState(
+                    mediaId = related.id,
+                    title = related.title,
+                    posterUrl = related.posterUrl ?: related.backdropUrl,
+                    backdropUrl = related.backdropUrl ?: related.posterUrl,
+                    isTvSeries = related.type == MediaType.TV_SERIES,
+                    year = related.year,
+                    provider = related.provider,
+                    hazeState = detailsHazeState,
+                ),
+                callbacks = AddToPlaylistSheetCallbacks(
+                    onDismiss = { selectedRelatedMediaForPlaylist = null },
+                    onPlaylistAction = { msg -> snackbarController.show(msg) },
+                )
             )
         }
 

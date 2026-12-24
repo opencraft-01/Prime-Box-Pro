@@ -11,25 +11,47 @@ import dev.chrisbanes.haze.HazeState
  * or create a new playlist on the fly.
  * Delegates to the unified frosted glass MediaDetailsActionSheet.
  */
+data class AddToPlaylistSheetState(
+    val mediaId: String,
+    val title: String,
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+    val isTvSeries: Boolean = false,
+    val year: Int? = null,
+    val durationMinutes: Int? = null,
+    val provider: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val episodeTitle: String? = null,
+    val episodeData: String? = null,
+    val hazeState: HazeState? = null
+)
+
+data class AddToPlaylistSheetCallbacks(
+    val onDismiss: () -> Unit,
+    val onPlaylistAction: ((message: String) -> Unit)? = null
+)
+
 @Composable
 fun AddToPlaylistSheet(
-    mediaId: String,
-    title: String,
-    posterUrl: String? = null,
-    backdropUrl: String? = null,
-    isTvSeries: Boolean = false,
-    year: Int? = null,
-    durationMinutes: Int? = null,
-    provider: String? = null,
-    seasonNumber: Int? = null,
-    episodeNumber: Int? = null,
-    episodeTitle: String? = null,
-    episodeData: String? = null,
-    modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
-    onDismiss: () -> Unit,
-    onPlaylistAction: ((message: String) -> Unit)? = null
+    state: AddToPlaylistSheetState,
+    callbacks: AddToPlaylistSheetCallbacks,
+    modifier: Modifier = Modifier
 ) {
+    val mediaId = state.mediaId
+    val title = state.title
+    val posterUrl = state.posterUrl
+    val backdropUrl = state.backdropUrl
+    val isTvSeries = state.isTvSeries
+    val year = state.year
+    val provider = state.provider
+    val seasonNumber = state.seasonNumber
+    val episodeNumber = state.episodeNumber
+    val episodeTitle = state.episodeTitle
+    val episodeData = state.episodeData
+    val hazeState = state.hazeState
+    val onDismiss = callbacks.onDismiss
+    val onPlaylistAction = callbacks.onPlaylistAction
     MediaDetailsActionSheet(
         mediaId = mediaId,
         title = title,
