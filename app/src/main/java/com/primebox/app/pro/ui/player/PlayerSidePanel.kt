@@ -2,6 +2,8 @@ package com.primebox.app.pro.ui.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,6 +53,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +88,7 @@ import com.primebox.app.pro.ui.player.subtitles.SubtitlePreset
 import com.primebox.app.pro.ui.theme.SubtitleColors
 import com.primebox.app.pro.ui.theme.AppFontFamily
 import com.primebox.app.pro.ui.theme.Dimens
+import com.primebox.app.pro.ui.theme.Motion
 import com.primebox.app.pro.ui.theme.EuthopiarColors
 import com.primebox.app.pro.ui.theme.EuthopiarMotionTokens
 import com.primebox.app.pro.ui.theme.HairlineWidth
