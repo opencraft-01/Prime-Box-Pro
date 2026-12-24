@@ -1686,23 +1686,40 @@ class OrganicCinemaSimulation(
  * High-FPS Sakura & Winter living canopy background with adaptive 60fps calm idle cadence
  * and automatic 120fps touch burst during direct user interaction.
  */
+data class OrganicMotionBackgroundState(
+    val simulation: OrganicCinemaSimulation,
+    val frameTick: MutableLongState,
+    val season: RecommenderSeason,
+    val warmth: Float,
+    val pace: Float,
+    val isGathering: Boolean,
+    val posterAccentColor: Color?,
+    val hangingPickCount: Int = 0,
+    val focusedPickIndex: Int = -1,
+    val canopyTopPx: Float = 0f,
+    val canopyBottomPx: Float = 0f,
+    val isAmoled: Boolean = false,
+    val isPaused: Boolean = false
+)
+
 @Composable
 fun OrganicMotionBackground(
-    simulation: OrganicCinemaSimulation,
-    frameTick: MutableLongState,
-    season: RecommenderSeason,
-    warmth: Float,
-    pace: Float,
-    isGathering: Boolean,
-    posterAccentColor: Color?,
-    hangingPickCount: Int = 0,
-    focusedPickIndex: Int = -1,
-    canopyTopPx: Float = 0f,
-    canopyBottomPx: Float = 0f,
-    isAmoled: Boolean = false,
-    isPaused: Boolean = false,
+    state: OrganicMotionBackgroundState,
     modifier: Modifier = Modifier
 ) {
+    val simulation = state.simulation
+    val frameTick = state.frameTick
+    val season = state.season
+    val warmth = state.warmth
+    val pace = state.pace
+    val isGathering = state.isGathering
+    val posterAccentColor = state.posterAccentColor
+    val hangingPickCount = state.hangingPickCount
+    val focusedPickIndex = state.focusedPickIndex
+    val canopyTopPx = state.canopyTopPx
+    val canopyBottomPx = state.canopyBottomPx
+    val isAmoled = state.isAmoled
+    val isPaused = state.isPaused
     val reduceMotion = LocalReduceMotion.current
     val tiltLightState = LocalLiquidLightState.current
 

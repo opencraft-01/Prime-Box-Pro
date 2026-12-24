@@ -343,19 +343,21 @@ fun RecommenderScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
             OrganicMotionBackground(
-                simulation = simulation,
-                frameTick = frameTick,
-                season = activeSeason,
-                warmth = moodState.warmth,
-                pace = moodState.pace,
-                isGathering = isFetching,
-                posterAccentColor = activePosterAccent,
-                hangingPickCount = activeHangingCount,
-                focusedPickIndex = if (showCanopyFilaments && !isFetching) activeCardIndex else -1,
-                canopyTopPx = canopyZoneTopPx,
-                canopyBottomPx = canopyZoneBottomPx,
-                isAmoled = isAmoled,
-                isPaused = anyModalOpen,
+                state = OrganicMotionBackgroundState(
+                    simulation = simulation,
+                    frameTick = frameTick,
+                    season = activeSeason,
+                    warmth = moodState.warmth,
+                    pace = moodState.pace,
+                    isGathering = isFetching,
+                    posterAccentColor = activePosterAccent,
+                    hangingPickCount = activeHangingCount,
+                    focusedPickIndex = if (showCanopyFilaments && !isFetching) activeCardIndex else -1,
+                    canopyTopPx = canopyZoneTopPx,
+                    canopyBottomPx = canopyZoneBottomPx,
+                    isAmoled = isAmoled,
+                    isPaused = anyModalOpen,
+                ),
                 modifier = Modifier.fillMaxSize()
             )
 
