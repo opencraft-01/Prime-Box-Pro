@@ -28,6 +28,9 @@ private const val GLOBAL_TMDB_SEARCH_TIMEOUT_MS = 4_800L
 private const val GLOBAL_PLUGIN_SEARCH_TIMEOUT_MS = 3_500L
 private const val GLOBAL_ADDON_SEARCH_TIMEOUT_MS = 4_000L
 private const val GLOBAL_SECONDARY_SEARCH_CAP_MS = 12_000L
+// Two-wave search: providers that answer inside this window paint immediately;
+// the slower ones are merged in as a second wave.
+private const val GLOBAL_SECONDARY_FAST_WAVE_MS = 1_200L
 private const val SEARCH_CACHE_TTL_MS = 10L * 60L * 1000L
 private const val MAX_SEARCH_CACHE_ENTRIES = 160
 private val NORMALIZE_TITLE_PUNCT_REGEX = Regex("""[:'\u2019\-.,!?/]+""")
@@ -466,9 +469,31 @@ open class ProviderRepository(
                 val primaryResult = primaryDeferred.await()
                 val elapsedMs = System.currentTimeMillis() - startedMs
                 val remainingCapMs = (GLOBAL_SECONDARY_SEARCH_CAP_MS - elapsedMs).coerceAtLeast(150L)
-                val secondaryItems = withTimeoutOrNull(remainingCapMs) {
+
+                // Wave 1: whatever the quick providers already answered inside the fast window.
+                val fastCapMs = minOf(remainingCapMs, GLOBAL_SECONDARY_FAST_WAVE_MS)
+                val fastSecondary = withTimeoutOrNull(fastCapMs) {
                     secondaryDeferred.await()
-                } ?: emptyList()
+                }
+                val secondaryItems = if (fastSecondary != null) {
+                    fastSecondary
+                } else {
+                    // Slow providers are still running: paint what we have, then wait for them.
+                    val waveOne = deduplicateSearchResults(localHits + primaryResult.items)
+                    if (waveOne.isNotEmpty()) {
+                        send(
+                            GlobalSearchSnapshot(
+                                items = waveOne,
+                                isRefining = true,
+                                usedDeepCatalog = false
+                            )
+                        )
+                    }
+                    // Wave 2: the slow ones, merged in when they land.
+                    withTimeoutOrNull((remainingCapMs - fastCapMs).coerceAtLeast(150L)) {
+                        secondaryDeferred.await()
+                    } ?: emptyList()
+                }
 
                 val primaryMerged = deduplicateSearchResults(localHits + primaryResult.items + secondaryItems)
                 val needsCloudflareFailover = (!primaryResult.succeeded || primaryResult.items.isEmpty()) &&
