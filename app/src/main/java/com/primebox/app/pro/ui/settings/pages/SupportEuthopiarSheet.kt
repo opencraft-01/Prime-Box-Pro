@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.primebox.app.pro.R
 import com.primebox.app.pro.data.common.DonationConfig
 import com.primebox.app.pro.data.sync.supabase.SupabaseSyncManager
-import com.primebox.app.pro.ui.components.PrimeBoxSlideUpSheet
+import com.primebox.app.pro.ui.components.EuthopiarSlideUpSheet
 import com.primebox.app.pro.ui.components.LocalSnackbarController
 import com.primebox.app.pro.ui.components.tvFocusable
 import com.primebox.app.pro.ui.gifts.SupportProviderChooserDialog
@@ -60,9 +60,9 @@ import com.primebox.app.pro.ui.theme.Accent
 import com.primebox.app.pro.ui.theme.AppFontFamily
 import com.primebox.app.pro.ui.theme.AppGlassTypography
 import com.primebox.app.pro.ui.theme.Dimens
-import com.primebox.app.pro.ui.theme.PrimeBoxColors
-import com.primebox.app.pro.ui.theme.PrimeBoxGlassTokens
-import com.primebox.app.pro.ui.theme.PrimeBoxSlideUpTokens
+import com.primebox.app.pro.ui.theme.EuthopiarColors
+import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarSlideUpTokens
 import com.primebox.app.pro.ui.theme.ShapeL
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -115,7 +115,7 @@ fun SupportEuthopiarSheet(
         } catch (_: Exception) {}
     }
 
-    PrimeBoxSlideUpSheet(
+    EuthopiarSlideUpSheet(
         onDismiss = onDismiss,
         modifier = modifier,
         heightRatio = 0.90f,
@@ -151,18 +151,18 @@ private fun SupportPrimeBoxSheetBody(
             .fillMaxWidth()
             .verticalScroll(scrollState)
             .padding(horizontal = Dimens.spacing24)
-            .padding(bottom = PrimeBoxSlideUpTokens.BottomContentPadding)
+            .padding(bottom = EuthopiarSlideUpTokens.BottomContentPadding)
     ) {
         Text(
             text = "Support PrimeBox",
-            style = PrimeBoxGlassTokens.HeaderTitle
+            style = EuthopiarGlassTokens.HeaderTitle
         )
 
         Spacer(modifier = Modifier.height(4.dp))
 
         Text(
             text = "Free and open source. If it is part of your evenings, your support helps keep it going.",
-            style = PrimeBoxGlassTokens.HeaderSubtitle
+            style = EuthopiarGlassTokens.HeaderSubtitle
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -170,8 +170,8 @@ private fun SupportPrimeBoxSheetBody(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(PrimeBoxGlassTokens.HairlineWidth)
-                .background(PrimeBoxGlassTokens.HairlineDivider)
+                .height(EuthopiarGlassTokens.HairlineWidth)
+                .background(EuthopiarGlassTokens.HairlineDivider)
         )
 
         Spacer(modifier = Modifier.height(18.dp))
@@ -265,12 +265,12 @@ private fun SupportPrimeBoxSheetBody(
             HorizontalDivider(
                 modifier = Modifier.weight(1f),
                 thickness = Dimens.HairlineWidth,
-                color = PrimeBoxColors.HairlineDivider
+                color = EuthopiarColors.HairlineDivider
             )
             Text(
                 text = "Or scan from another device",
                 style = AppGlassTypography.caption.copy(
-                    color = PrimeBoxColors.TextWhite45,
+                    color = EuthopiarColors.TextWhite45,
                     textAlign = TextAlign.Center
                 ),
                 modifier = Modifier.padding(horizontal = Dimens.spacing12)
@@ -278,7 +278,7 @@ private fun SupportPrimeBoxSheetBody(
             HorizontalDivider(
                 modifier = Modifier.weight(1f),
                 thickness = Dimens.HairlineWidth,
-                color = PrimeBoxColors.HairlineDivider
+                color = EuthopiarColors.HairlineDivider
             )
         }
 
