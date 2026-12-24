@@ -2198,6 +2198,7 @@ fun ResponsiveDialogueBoostControl(
     }
 }
 
+@Composable
 private fun SmartSourcesPanelContent(
     servers: List<ServerSourceOption>,
     selectedServer: ServerSourceOption?,

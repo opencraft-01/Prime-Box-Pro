@@ -141,7 +141,8 @@ data class ServerSourceOption(
     val description: String? = null,
     // v1.9.8: needed for the audio auto-match scoring.
     val audioLanguages: List<String> = emptyList(),
-    val isMultiAudio: Boolean = false
+    val isMultiAudio: Boolean = false,
+    val isCloudStream: Boolean = false
 )
 
 data class VideoQualityOption(
