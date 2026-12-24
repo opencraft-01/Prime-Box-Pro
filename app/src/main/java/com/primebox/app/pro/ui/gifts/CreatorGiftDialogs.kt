@@ -398,10 +398,12 @@ fun PostUnboxEquipDialog(
     val activeList = when (activeSlotTab) {
         CosmeticSlot.PIXEL_BANNER -> sceneItems
         CosmeticSlot.AVATAR_PRESET -> avatarItems
+        CosmeticSlot.APP_ICON -> emptyList()
     }
     val activeIndex = when (activeSlotTab) {
         CosmeticSlot.PIXEL_BANNER -> selectedSceneIndex
         CosmeticSlot.AVATAR_PRESET -> selectedAvatarIndex
+        CosmeticSlot.APP_ICON -> 0
     }
     val selectedCosmetic = activeList.getOrNull(activeIndex) ?: equippableCosmetics.firstOrNull()
 
@@ -547,6 +549,7 @@ fun PostUnboxEquipDialog(
                                 when (slot) {
                                     CosmeticSlot.PIXEL_BANNER -> slot to "Scenes · ${sceneItems.size}"
                                     CosmeticSlot.AVATAR_PRESET -> slot to "Avatars · ${avatarItems.size}"
+                                    CosmeticSlot.APP_ICON -> slot to "Icons"
                                 }
                             }.forEach { (slot, label) ->
                                 val selected = activeSlotTab == slot
@@ -756,6 +759,10 @@ fun PostUnboxEquipDialog(
                                 }
                             }
                         }
+
+                        CosmeticSlot.APP_ICON -> {
+                            // Launcher icons are picked in Settings -> Appearance.
+                        }
                     }
                 }
 
@@ -772,6 +779,7 @@ fun PostUnboxEquipDialog(
                         val alreadyEquipped = when (selectedCosmetic.slot) {
                             CosmeticSlot.AVATAR_PRESET -> soleProfile.avatarId == cleanKey
                             CosmeticSlot.PIXEL_BANNER -> soleProfile.equippedCosmetics[slotWire] == cleanKey
+                            CosmeticSlot.APP_ICON -> soleProfile.equippedCosmetics[slotWire] == cleanKey
                         }
 
                         CosmeticActionButtons(
@@ -869,6 +877,7 @@ fun QuickCosmeticEquipDialog(
                 badgeLabel = when (cosmetic.slot) {
                     CosmeticSlot.PIXEL_BANNER -> "Pixel Scene"
                     CosmeticSlot.AVATAR_PRESET -> "Collector Avatar"
+                    CosmeticSlot.APP_ICON -> "App Icon"
                 },
                 accentColor = GoldAccent,
                 slot = cosmetic.slot,
@@ -897,6 +906,7 @@ fun QuickCosmeticEquipDialog(
                     text = when (cosmetic.slot) {
                         CosmeticSlot.PIXEL_BANNER -> "Appears on your Profile header, Settings & Switcher"
                         CosmeticSlot.AVATAR_PRESET -> "Exclusive collector avatar for your household profile"
+                        CosmeticSlot.APP_ICON -> "Your launcher icon, changeable in Settings -> Appearance"
                     },
                     style = AppGlassTypography.caption.copy(color = EuthopiarColors.TextWhite54),
                 )
@@ -908,6 +918,7 @@ fun QuickCosmeticEquipDialog(
                     val alreadyEquipped = when (cosmetic.slot) {
                         CosmeticSlot.AVATAR_PRESET -> soleProfile.avatarId == cleanKey
                         CosmeticSlot.PIXEL_BANNER -> soleProfile.equippedCosmetics[slotWire] == cleanKey
+                        CosmeticSlot.APP_ICON -> soleProfile.equippedCosmetics[slotWire] == cleanKey
                     }
                     CosmeticActionButtons(
                         primaryLabel = if (alreadyEquipped) "Remove from ${soleProfile.name}" else "Equip on ${soleProfile.name}",
