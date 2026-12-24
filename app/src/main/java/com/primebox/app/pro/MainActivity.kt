@@ -215,11 +215,22 @@ class MainActivity : ComponentActivity() {
             ) {
                 EuthopiarTheme {
                     var showSplash by rememberSaveable { mutableStateOf(!isWarmStart) }
+                    // Compose the app behind the splash only after the splash has painted a frame.
+                    // Composing AppNavHost in the same frame made the splash wait for the whole
+                    // app's first composition — that was the startup lag on app open.
+                    var composeApp by remember { mutableStateOf(!showSplash) }
 
                     androidx.compose.runtime.LaunchedEffect(showSplash) {
                         if (!showSplash) {
                             hasShownSplashInProcess = true
                             com.primebox.app.pro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
+                        }
+                    }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        if (showSplash && !composeApp) {
+                            androidx.compose.runtime.withFrameNanos { }
+                            androidx.compose.runtime.withFrameNanos { }
+                            composeApp = true
                         }
                     }
 
@@ -228,7 +239,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background)
                     ) {
-                        AppNavHost(registry = PluginRegistry.Default)
+                        if (composeApp) AppNavHost(registry = PluginRegistry.Default)
 
                         if (showSplash) {
                             PrimeBoxSplash(

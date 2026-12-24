@@ -61,13 +61,17 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
         com.primebox.app.pro.core.browser.HeadlessWebResolver.getInstance(this)
 
         // CloudStream extensions: reload what is installed, then refresh in the background.
+        // warmUp scans the extensions folder and loads every .cs3 from disk, so it must not
+        // run on the main thread — that stalled the splash's first frame.
         runCatching {
             com.lagradost.api.CloudStreamStartup.setRepo(
                 this,
                 com.lagradost.api.CloudStreamStartup.savedRepo(this) ?: DEFAULT_CS_REPO
             )
-            com.lagradost.api.CloudStreamStartup.warmUp(this)
-            Thread { runCatching { com.lagradost.api.CloudStreamStartup.refresh(this) } }.start()
+            Thread {
+                runCatching { com.lagradost.api.CloudStreamStartup.warmUp(this) }
+                runCatching { com.lagradost.api.CloudStreamStartup.refresh(this) }
+            }.start()
         }
 
         // Community providers install themselves once, exactly like the settings sync does.
