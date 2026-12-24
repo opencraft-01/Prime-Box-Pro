@@ -53,10 +53,10 @@ data class DialogMotionSpec(
  */
 object EuthopiarDialogTokens {
     // Geometry & Touch Floor (4dp grid)
-    val RadiusModal: Dp = PrimeBoxRadii.dialog
-    val RadiusIconTile: Dp = PrimeBoxRadii.m
-    val RadiusInput: Dp = PrimeBoxRadii.m
-    val RadiusThumb: Dp = PrimeBoxRadii.s
+    val RadiusModal: Dp = EuthopiarRadii.dialog
+    val RadiusIconTile: Dp = EuthopiarRadii.m
+    val RadiusInput: Dp = EuthopiarRadii.m
+    val RadiusThumb: Dp = EuthopiarRadii.s
     val ShapeModal: Shape = ShapeDialog
     val ShapePill: Shape = ShapeFull
     val ShapeIconTile: Shape = ShapeM
@@ -95,14 +95,14 @@ object EuthopiarDialogTokens {
     val DestructiveSubstrateColor: Color = Color(0xFF0E1016).copy(alpha = 0.72f)
     val DestructiveFillColor: Color = Color(0xFFFF453A).copy(alpha = 0.16f)
     val DestructiveBorderColor: Color = Color(0xFFFF453A).copy(alpha = 0.40f)
-    val DestructiveTextColor: Color = PrimeBoxColors.DestructiveText
+    val DestructiveTextColor: Color = EuthopiarColors.DestructiveText
 
-    val DecorativeGlyphColor: Color get() = PrimeBoxColors.TextWhite42
-    val CaptionColor: Color get() = PrimeBoxColors.TextWhite54
-    val BodyColor: Color get() = PrimeBoxColors.TextWhite72
-    val TitleColor: Color get() = PrimeBoxColors.TextWhite96
-    val PrimaryButtonFg: Color get() = PrimeBoxColors.TextDark
-    val SecondaryButtonFg: Color get() = PrimeBoxColors.TextWhite96
+    val DecorativeGlyphColor: Color get() = EuthopiarColors.TextWhite42
+    val CaptionColor: Color get() = EuthopiarColors.TextWhite54
+    val BodyColor: Color get() = EuthopiarColors.TextWhite72
+    val TitleColor: Color get() = EuthopiarColors.TextWhite96
+    val PrimaryButtonFg: Color get() = EuthopiarColors.TextDark
+    val SecondaryButtonFg: Color get() = EuthopiarColors.TextWhite96
 
     // Unified Modal Motion Physics
     val ExitEasing get() = HudExitEasing
@@ -197,13 +197,13 @@ object EuthopiarDialogTokens {
     /** Exact pinned dock tint matching Liquid vs Frosted acrylic (replaces alpha cleanly). */
     fun footerDockTint(glassStyle: GlassStyle, isAmoled: Boolean): Color =
         if (glassStyle == GlassStyle.LIQUID) Color.Black.copy(alpha = 0.24f)
-        else PrimeBoxGlassTokens.cardFill(isAmoled).copy(alpha = 0.36f)
+        else EuthopiarGlassTokens.cardFill(isAmoled).copy(alpha = 0.36f)
 
     fun primaryButtonBg(glassStyle: GlassStyle): Color =
         if (glassStyle == GlassStyle.LIQUID) Color.White.copy(alpha = 0.96f) else Color.White
 
     fun secondaryButtonBg(glassStyle: GlassStyle): Color =
-        if (glassStyle == GlassStyle.LIQUID) Color.White.copy(alpha = 0.11f) else PrimeBoxColors.SurfaceSubtle
+        if (glassStyle == GlassStyle.LIQUID) Color.White.copy(alpha = 0.11f) else EuthopiarColors.SurfaceSubtle
 
     /**
      * Strict vertical max-height budget so header + close button + primary footer stay reachable

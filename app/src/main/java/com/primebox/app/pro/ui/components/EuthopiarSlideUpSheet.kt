@@ -55,8 +55,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.primebox.app.pro.data.preferences.GlassStyle
+import com.primebox.app.pro.ui.components.EuthopiarSheetDragHandle
 import com.primebox.app.pro.ui.theme.ApplyWindowBlurEffect
-import com.primebox.app.pro.ui.theme.PrimeBoxDialogTokens
+import com.primebox.app.pro.ui.theme.EuthopiarDialogTokens
 import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
 import com.primebox.app.pro.ui.theme.EuthopiarSlideUpTokens
 import com.primebox.app.pro.ui.theme.GlassSurfaceRole
@@ -407,7 +408,7 @@ fun EuthopiarSlideUpSheet(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        PrimeBoxSheetDragHandle(
+                        EuthopiarSheetDragHandle(
                             isLiquidGlass = isLiquidGlass,
                             isAmoled = isAmoled,
                             drawTopRim = false // Single curved top rim drawn once by euthopiarGlassCard(MODAL_SHEET)
@@ -430,7 +431,7 @@ fun EuthopiarSlideUpSheet(
             IsolateSeparateWindowOverlayLocals {
                 ApplyWindowBlurEffect(
                     enabled = effectiveBlur && !isOverVideo,
-                    blurRadiusPx = PrimeBoxDialogTokens.DefaultWindowBlurPx,
+                    blurRadiusPx = EuthopiarDialogTokens.DefaultWindowBlurPx,
                     dismissing = isDismissing,
                     adjustResizeOnLegacy = true
                 )

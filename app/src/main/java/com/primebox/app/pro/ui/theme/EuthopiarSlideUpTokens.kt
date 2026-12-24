@@ -13,13 +13,13 @@ import dev.chrisbanes.haze.HazeTint
 /**
  * Single source of truth for PrimeBox **Slide-Up Bottom Sheets** (Wave 0–4 unified tokens).
  *
- * Linked directly to [PrimeBoxLiquidGlassTokens] and [PrimeBoxDialogTokens] so centered dialogs
+ * Linked directly to [PrimeBoxLiquidGlassTokens] and [EuthopiarDialogTokens] so centered dialogs
  * and bottom sheets share one luminous glass language while keeping geometry and motion distinct.
  * Non-sheet surfaces (1.9.7 Settings, Navbar, TopHeaderBar, Snackbars) are completely unaffected.
  */
 object EuthopiarSlideUpTokens {
-    // 1. Geometry (4dp grid, concentric with PrimeBoxRadii.sheet = 28.dp)
-    val TopCornerRadius: Dp = PrimeBoxRadii.sheet          // 28.dp
+    // 1. Geometry (4dp grid, concentric with EuthopiarRadii.sheet = 28.dp)
+    val TopCornerRadius: Dp = EuthopiarRadii.sheet          // 28.dp
     val SheetShape: Shape = ShapeSheet                     // topStart = topEnd = 28.dp, bottom = 0.dp
     val MaxWidth: Dp = Dimens.maxSheetWidth                // 560.dp
     val MaxCompactMenuWidth: Dp = 360.dp                   // GlassMenuSheet floating capsule
@@ -43,11 +43,11 @@ object EuthopiarSlideUpTokens {
     val HandleColorFrosted: Color = Color.White.copy(alpha = 0.36f)
 
     // 2. Scrim-First Glass Surfaces (guarantees >= 4.7:1 body contrast even over pure white posters)
-    const val LiquidScrimAlpha: Float = PrimeBoxDialogTokens.LiquidScrimCenterAlpha      // 0.44f
-    const val FrostedScrimAlpha: Float = PrimeBoxDialogTokens.FrostedScrimCenterAlpha    // 0.56f
+    const val LiquidScrimAlpha: Float = EuthopiarDialogTokens.LiquidScrimCenterAlpha      // 0.44f
+    const val FrostedScrimAlpha: Float = EuthopiarDialogTokens.FrostedScrimCenterAlpha    // 0.56f
     const val FallbackScrimAlpha: Float = 0.58f
-    const val NestedLiquidScrimAlpha: Float = PrimeBoxDialogTokens.NestedLiquidScrimAlpha
-    const val NestedFrostedScrimAlpha: Float = PrimeBoxDialogTokens.NestedFrostedScrimAlpha
+    const val NestedLiquidScrimAlpha: Float = EuthopiarDialogTokens.NestedLiquidScrimAlpha
+    const val NestedFrostedScrimAlpha: Float = EuthopiarDialogTokens.NestedFrostedScrimAlpha
     const val ScrimFadeDistanceFraction: Float = 0.65f
 
     val FrostedGlazeDark: Color = Color(0xFF161A24).copy(alpha = 0.62f)
@@ -103,7 +103,7 @@ object EuthopiarSlideUpTokens {
         overlayDepth: Int = 0
     ): List<HazeTint> {
         val scrimAlpha = if (overlayDepth > 0) {
-            FrostedScrimAlpha * PrimeBoxDialogTokens.NestedScrimMultiplier
+            FrostedScrimAlpha * EuthopiarDialogTokens.NestedScrimMultiplier
         } else {
             FrostedScrimAlpha
         }

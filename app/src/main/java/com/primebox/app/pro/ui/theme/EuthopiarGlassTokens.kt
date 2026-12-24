@@ -380,6 +380,8 @@ object EuthopiarHeaderHazeTokens {
 enum class GlassSurfaceRole {
     /** Large modal dialogs, alert cards, bottom sheets, and popovers. */
     MODAL_DIALOG,
+    /** Bottom slide-up modal sheets (scrim-first glass, curved top rim only). */
+    MODAL_SHEET,
     /** Compact floating pills, snackbars, and small interactive chips. */
     COMPACT_PILL
 }
@@ -398,7 +400,9 @@ fun Modifier.euthopiarGlassCard(
     surfaceRole: GlassSurfaceRole = GlassSurfaceRole.MODAL_DIALOG,
     useLocalActiveHaze: Boolean = true,
     // v1.9.8: a dialog drawn over a scrim uses the dialog fallback fill instead of the live haze.
-    scrimBacked: Boolean = false
+    scrimBacked: Boolean = false,
+    // Drawn over the video surface: never sample the window haze.
+    isOverVideo: Boolean = false
 ): Modifier = composed {
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val resolvedAmoled = isAmoled ?: LocalAmoledMode.current
@@ -408,7 +412,7 @@ fun Modifier.euthopiarGlassCard(
     // Never sample Activity-window HazeState across separate OS Dialog/Popup windows (would block
     // ApplyWindowBlurEffect with opaque backdropBaseColor or draw stale/missing window pixels).
     val resolvedHazeState = when {
-        inSeparateWindow -> null
+        inSeparateWindow || isOverVideo -> null
         hazeState != null -> hazeState
         useLocalActiveHaze -> LocalActiveHazeState.current
         else -> null
