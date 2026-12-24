@@ -305,7 +305,10 @@ fun MediaDetailsScreen(
     var showNoPluginsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        com.primebox.app.pro.core.p2p.P2pStreamingEngine.prewarmEngine(context)
+        // Prewarm touches SharedPreferences and starts the engine: keep it off the frame thread.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.primebox.app.pro.core.p2p.P2pStreamingEngine.prewarmEngine(context)
+        }
     }
 
     val hasAnyStreamProviders = remember(installedPlugins, addonState.addons) {
@@ -1370,8 +1373,9 @@ fun MediaDetailsScreen(
                                                 alignment = Alignment.CenterStart
                                             )
                                         } else {
+                                            val cleanDetailTitle = remember(detail.title) { sanitizeTitle(detail.title) }
                                             Text(
-                                                text = sanitizeTitle(detail.title),
+                                                text = cleanDetailTitle,
                                                 style = TextStyle(
                                                     fontFamily = AppFontFamily,
                                                     fontSize = 15.sp,
@@ -1920,8 +1924,9 @@ fun MediaDetailsScreen(
                                     alignment = Alignment.CenterStart
                                 )
                             } else {
+                                val cleanTrailerTitle = remember(trailerDetail.title) { sanitizeTitle(trailerDetail.title) }
                                 Text(
-                                    text = sanitizeTitle(trailerDetail.title),
+                                    text = cleanTrailerTitle,
                                     style = TextStyle(
                                         fontFamily = AppFontFamily,
                                         fontSize = 16.sp,
@@ -2530,9 +2535,11 @@ private fun DetailsMetaBlock(
         detail.url.contains("stremio_type:live", ignoreCase = true)
     val isTv = !isLiveTv && (detail.type == MediaType.TV_SERIES || detail.type == MediaType.ANIME)
     val liveTvLabel = stringResource(R.string.search_type_live_tv)
-    val totalSeasons = if (isTv && detail.episodes.isNotEmpty()) {
-        detail.episodes.map { it.seasonNumber }.distinct().size
-    } else 0
+    val totalSeasons = remember(detail.episodes, isTv) {
+        if (isTv && detail.episodes.isNotEmpty()) {
+            detail.episodes.map { it.seasonNumber }.distinct().size
+        } else 0
+    }
     val seasonsLabel = if (totalSeasons > 1) {
         stringResource(R.string.details_seasons_many, totalSeasons)
     } else if (totalSeasons == 1) {
