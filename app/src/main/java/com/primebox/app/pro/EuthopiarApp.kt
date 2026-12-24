@@ -47,6 +47,12 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
         com.primebox.app.pro.core.js.JsPluginStorage.getInstance(this)
         com.primebox.app.pro.core.addons.AddonRepository.getInstance(this)
         com.primebox.app.pro.core.p2p.P2pStreamingEngine.initialize(this)
+        // Stream badges: reload the packs saved from a previous run, so they show without
+        // the user having to re-open the settings screen.
+        runCatching {
+            com.primebox.app.pro.data.badges.StreamBadgeManager.getInstance(this).warmUp()
+        }
+
         com.primebox.app.pro.core.browser.HeadlessWebResolver.getInstance(this)
 
         // CloudStream extensions: reload what is installed, then refresh in the background.
