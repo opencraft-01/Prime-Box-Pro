@@ -932,65 +932,69 @@ fun PlayerScreen(
             // Layer 8: Isolated Leaf Bottom Controls (collects high-frequency playbackProgress locally!)
             PlayerBottomControlsWithProgress(
                 viewModel = viewModel,
-                visible = showHud,
-                isScrubbing = uiState.isScrubbing,
-                scrubPositionMs = uiState.scrubPositionMs,
-                playbackSpeed = uiState.playbackSpeed,
-                isTvSeries = isMultiEpisode,
-                isLiveStream = uiState.isLiveStream,
-                hasNextEpisode = uiState.hasNextEpisode,
-                mediaTitle = uiState.mediaTitle,
-                episodeTitle = uiState.episodeTitle,
-                seasonNumber = uiState.seasonNumber,
-                episodeNumber = uiState.episodeNumber,
-                serverName = uiState.selectedServer?.serverName,
-                logoUrl = uiState.logoUrl,
-                genres = uiState.genres,
-                rating = uiState.rating,
-                contentRating = uiState.contentRating,
-                showRemainingTime = showRemainingTime,
-                aspectRatioMode = uiState.aspectRatioMode,
-                videoDecoderMode = uiState.videoDecoderMode,
-                activeVideoDecoderName = uiState.activeVideoDecoderName,
-                selectedServer = uiState.selectedServer,
-                selectedQuality = uiState.selectedQuality,
-                availableServers = uiState.availableServers,
-                activeSidePanel = uiState.activeSidePanel,
-                isEpisodeSelectorOpen = uiState.isEpisodeSelectorOpen,
-                sleepTimerRemainingSeconds = uiState.sleepTimerRemainingSeconds,
-                onToggleRemainingTime = { showRemainingTime = !showRemainingTime },
-                onScrubStart = { pos -> viewModel.onScrubStart(pos) },
-                onScrubProgress = { pos -> viewModel.onScrubProgress(pos) },
-                onScrubEnd = { pos -> viewModel.onScrubEnd(pos) },
-                onOpenEpisodes = {
+                state = PlayerBottomControlsWithProgressState(
+                    visible = showHud,
+                    isScrubbing = uiState.isScrubbing,
+                    scrubPositionMs = uiState.scrubPositionMs,
+                    playbackSpeed = uiState.playbackSpeed,
+                    isTvSeries = isMultiEpisode,
+                    isLiveStream = uiState.isLiveStream,
+                    hasNextEpisode = uiState.hasNextEpisode,
+                    mediaTitle = uiState.mediaTitle,
+                    episodeTitle = uiState.episodeTitle,
+                    seasonNumber = uiState.seasonNumber,
+                    episodeNumber = uiState.episodeNumber,
+                    serverName = uiState.selectedServer?.serverName,
+                    logoUrl = uiState.logoUrl,
+                    genres = uiState.genres,
+                    rating = uiState.rating,
+                    contentRating = uiState.contentRating,
+                    showRemainingTime = showRemainingTime,
+                    aspectRatioMode = uiState.aspectRatioMode,
+                    videoDecoderMode = uiState.videoDecoderMode,
+                    activeVideoDecoderName = uiState.activeVideoDecoderName,
+                    selectedServer = uiState.selectedServer,
+                    selectedQuality = uiState.selectedQuality,
+                    availableServers = uiState.availableServers,
+                    activeSidePanel = uiState.activeSidePanel,
+                    isEpisodeSelectorOpen = uiState.isEpisodeSelectorOpen,
+                    sleepTimerRemainingSeconds = uiState.sleepTimerRemainingSeconds,
+                    subtitlesActive = uiState.selectedSubtitle.id != "off" && !uiState.selectedSubtitle.label.equals("Off", ignoreCase = true),
+                    hideRightQuickPills = rightOverlayActive,
+                ),
+                callbacks = PlayerBottomControlsWithProgressCallbacks(
+                    onToggleRemainingTime = { showRemainingTime = !showRemainingTime },
+                    onScrubStart = { pos -> viewModel.onScrubStart(pos) },
+                    onScrubProgress = { pos -> viewModel.onScrubProgress(pos) },
+                    onScrubEnd = { pos -> viewModel.onScrubEnd(pos) },
+                    onOpenEpisodes = {
                     viewModel.closeSidePanel()
                     viewModel.setEpisodeSelectorOpen(true)
                 },
-                onOpenSources = { viewModel.openSidePanel(PlayerSidePanelType.SOURCES) },
-                onSelectServer = { server -> viewModel.selectServer(server) },
-                onOpenSpeed = { viewModel.openSidePanel(PlayerSidePanelType.SPEED) },
-                onOpenAudioSubtitles = { viewModel.openSidePanel(PlayerSidePanelType.AUDIO) },
-                onOpenAudio = { viewModel.openSidePanel(PlayerSidePanelType.AUDIO) },
-                onOpenSubtitles = { viewModel.openSidePanel(PlayerSidePanelType.SUBTITLES) },
-                onOpenQuality = { viewModel.openSidePanel(PlayerSidePanelType.VIDEO_QUALITY) },
-                onEnterPip = {
+                    onOpenSources = { viewModel.openSidePanel(PlayerSidePanelType.SOURCES) },
+                    onSelectServer = { server -> viewModel.selectServer(server) },
+                    onOpenSpeed = { viewModel.openSidePanel(PlayerSidePanelType.SPEED) },
+                    onOpenAudioSubtitles = { viewModel.openSidePanel(PlayerSidePanelType.AUDIO) },
+                    onOpenAudio = { viewModel.openSidePanel(PlayerSidePanelType.AUDIO) },
+                    onOpenSubtitles = { viewModel.openSidePanel(PlayerSidePanelType.SUBTITLES) },
+                    onOpenQuality = { viewModel.openSidePanel(PlayerSidePanelType.VIDEO_QUALITY) },
+                    onEnterPip = {
                     if (isPipSupported) {
                         try {
                             PipController.onRequestPip?.invoke() ?: (activity as? MainActivity)?.enterPipMode()
                         } catch (_: Exception) {}
                     }
                 },
-                onOpenCast = { showCastPickerSheet = true },
-                onOpenExternalPlayer = { showCastPickerSheet = true },
-                onCycleAspectRatio = { viewModel.cycleAspectRatio() },
-                onSelectAspectRatio = { mode -> viewModel.setAspectRatio(mode) },
-                onSelectVideoDecoderMode = { mode -> viewModel.setVideoDecoderMode(mode) },
-                onSelectSpeed = { speed -> viewModel.setPlaybackSpeed(speed) },
-                onLockScreen = { viewModel.setScreenLocked(true) },
-                onOpenSettings = { viewModel.openSidePanel(PlayerSidePanelType.SETTINGS) },
-                onNextEpisode = { viewModel.playNextEpisode() },
-                subtitlesActive = uiState.selectedSubtitle.id != "off" && !uiState.selectedSubtitle.label.equals("Off", ignoreCase = true),
-                hideRightQuickPills = rightOverlayActive,
+                    onOpenCast = { showCastPickerSheet = true },
+                    onOpenExternalPlayer = { showCastPickerSheet = true },
+                    onCycleAspectRatio = { viewModel.cycleAspectRatio() },
+                    onSelectAspectRatio = { mode -> viewModel.setAspectRatio(mode) },
+                    onSelectVideoDecoderMode = { mode -> viewModel.setVideoDecoderMode(mode) },
+                    onSelectSpeed = { speed -> viewModel.setPlaybackSpeed(speed) },
+                    onLockScreen = { viewModel.setScreenLocked(true) },
+                    onOpenSettings = { viewModel.openSidePanel(PlayerSidePanelType.SETTINGS) },
+                    onNextEpisode = { viewModel.playNextEpisode() },
+                ),
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
 
@@ -1593,61 +1597,120 @@ private fun PlayerSubtitleLayer(
     }
 }
 
+private data class PlayerBottomControlsWithProgressState(
+    val visible: Boolean,
+    val isScrubbing: Boolean,
+    val scrubPositionMs: Long,
+    val playbackSpeed: Float,
+    val isTvSeries: Boolean,
+    val isLiveStream: Boolean,
+    val hasNextEpisode: Boolean,
+    val mediaTitle: String,
+    val episodeTitle: String?,
+    val seasonNumber: Int?,
+    val episodeNumber: Int?,
+    val serverName: String?,
+    val logoUrl: String?,
+    val genres: List<String>,
+    val rating: String?,
+    val contentRating: String?,
+    val showRemainingTime: Boolean,
+    val aspectRatioMode: AspectRatioMode,
+    val videoDecoderMode: VideoDecoderMode,
+    val activeVideoDecoderName: String?,
+    val selectedServer: ServerSourceOption?,
+    val selectedQuality: VideoQualityOption,
+    val availableServers: List<ServerSourceOption>,
+    val activeSidePanel: PlayerSidePanelType,
+    val isEpisodeSelectorOpen: Boolean,
+    val sleepTimerRemainingSeconds: Int?,
+    val subtitlesActive: Boolean,
+    val hideRightQuickPills: Boolean,
+)
+
+private data class PlayerBottomControlsWithProgressCallbacks(
+    val onToggleRemainingTime: () -> Unit,
+    val onScrubStart: (Long) -> Unit,
+    val onScrubProgress: (Long) -> Unit,
+    val onScrubEnd: (Long) -> Unit,
+    val onOpenEpisodes: () -> Unit,
+    val onOpenSources: () -> Unit,
+    val onSelectServer: (ServerSourceOption) -> Unit,
+    val onOpenSpeed: () -> Unit,
+    val onOpenAudioSubtitles: () -> Unit,
+    val onOpenAudio: () -> Unit,
+    val onOpenSubtitles: () -> Unit,
+    val onOpenQuality: () -> Unit,
+    val onEnterPip: () -> Unit,
+    val onOpenCast: () -> Unit,
+    val onOpenExternalPlayer: () -> Unit,
+    val onCycleAspectRatio: () -> Unit,
+    val onSelectAspectRatio: (AspectRatioMode) -> Unit,
+    val onSelectVideoDecoderMode: (VideoDecoderMode) -> Unit,
+    val onSelectSpeed: (Float) -> Unit,
+    val onLockScreen: () -> Unit,
+    val onOpenSettings: () -> Unit,
+    val onNextEpisode: () -> Unit,
+)
+
 @Composable
 private fun PlayerBottomControlsWithProgress(
     viewModel: PlayerViewModel,
-    visible: Boolean,
-    isScrubbing: Boolean,
-    scrubPositionMs: Long,
-    playbackSpeed: Float,
-    isTvSeries: Boolean,
-    isLiveStream: Boolean,
-    hasNextEpisode: Boolean,
-    mediaTitle: String,
-    episodeTitle: String?,
-    seasonNumber: Int?,
-    episodeNumber: Int?,
-    serverName: String?,
-    logoUrl: String?,
-    genres: List<String>,
-    rating: String?,
-    contentRating: String?,
-    showRemainingTime: Boolean,
-    aspectRatioMode: AspectRatioMode,
-    videoDecoderMode: VideoDecoderMode,
-    activeVideoDecoderName: String?,
-    selectedServer: ServerSourceOption?,
-    selectedQuality: VideoQualityOption,
-    availableServers: List<ServerSourceOption>,
-    activeSidePanel: PlayerSidePanelType,
-    isEpisodeSelectorOpen: Boolean,
-    sleepTimerRemainingSeconds: Int?,
-    onToggleRemainingTime: () -> Unit,
-    onScrubStart: (Long) -> Unit,
-    onScrubProgress: (Long) -> Unit,
-    onScrubEnd: (Long) -> Unit,
-    onOpenEpisodes: () -> Unit,
-    onOpenSources: () -> Unit,
-    onSelectServer: (ServerSourceOption) -> Unit,
-    onOpenSpeed: () -> Unit,
-    onOpenAudioSubtitles: () -> Unit,
-    onOpenAudio: () -> Unit,
-    onOpenSubtitles: () -> Unit,
-    onOpenQuality: () -> Unit,
-    onEnterPip: () -> Unit,
-    onOpenCast: () -> Unit,
-    onOpenExternalPlayer: () -> Unit,
-    onCycleAspectRatio: () -> Unit,
-    onSelectAspectRatio: (AspectRatioMode) -> Unit,
-    onSelectVideoDecoderMode: (VideoDecoderMode) -> Unit,
-    onSelectSpeed: (Float) -> Unit,
-    onLockScreen: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onNextEpisode: () -> Unit,
-    subtitlesActive: Boolean,
-    hideRightQuickPills: Boolean,
+    state: PlayerBottomControlsWithProgressState,
+    callbacks: PlayerBottomControlsWithProgressCallbacks,
     modifier: Modifier = Modifier
 ) {
+    val visible = state.visible
+    val isScrubbing = state.isScrubbing
+    val scrubPositionMs = state.scrubPositionMs
+    val playbackSpeed = state.playbackSpeed
+    val isTvSeries = state.isTvSeries
+    val isLiveStream = state.isLiveStream
+    val hasNextEpisode = state.hasNextEpisode
+    val mediaTitle = state.mediaTitle
+    val episodeTitle = state.episodeTitle
+    val seasonNumber = state.seasonNumber
+    val episodeNumber = state.episodeNumber
+    val serverName = state.serverName
+    val logoUrl = state.logoUrl
+    val genres = state.genres
+    val rating = state.rating
+    val contentRating = state.contentRating
+    val showRemainingTime = state.showRemainingTime
+    val aspectRatioMode = state.aspectRatioMode
+    val videoDecoderMode = state.videoDecoderMode
+    val activeVideoDecoderName = state.activeVideoDecoderName
+    val selectedServer = state.selectedServer
+    val selectedQuality = state.selectedQuality
+    val availableServers = state.availableServers
+    val activeSidePanel = state.activeSidePanel
+    val isEpisodeSelectorOpen = state.isEpisodeSelectorOpen
+    val sleepTimerRemainingSeconds = state.sleepTimerRemainingSeconds
+    val subtitlesActive = state.subtitlesActive
+    val hideRightQuickPills = state.hideRightQuickPills
+    val onToggleRemainingTime = callbacks.onToggleRemainingTime
+    val onScrubStart = callbacks.onScrubStart
+    val onScrubProgress = callbacks.onScrubProgress
+    val onScrubEnd = callbacks.onScrubEnd
+    val onOpenEpisodes = callbacks.onOpenEpisodes
+    val onOpenSources = callbacks.onOpenSources
+    val onSelectServer = callbacks.onSelectServer
+    val onOpenSpeed = callbacks.onOpenSpeed
+    val onOpenAudioSubtitles = callbacks.onOpenAudioSubtitles
+    val onOpenAudio = callbacks.onOpenAudio
+    val onOpenSubtitles = callbacks.onOpenSubtitles
+    val onOpenQuality = callbacks.onOpenQuality
+    val onEnterPip = callbacks.onEnterPip
+    val onOpenCast = callbacks.onOpenCast
+    val onOpenExternalPlayer = callbacks.onOpenExternalPlayer
+    val onCycleAspectRatio = callbacks.onCycleAspectRatio
+    val onSelectAspectRatio = callbacks.onSelectAspectRatio
+    val onSelectVideoDecoderMode = callbacks.onSelectVideoDecoderMode
+    val onSelectSpeed = callbacks.onSelectSpeed
+    val onLockScreen = callbacks.onLockScreen
+    val onOpenSettings = callbacks.onOpenSettings
+    val onNextEpisode = callbacks.onNextEpisode
+
     // Only subscribe to the 20-50Hz progress stream while HUD is visible (or during scrubbing)
     val progress = if (visible || isScrubbing) {
         viewModel.playbackProgress.collectAsState().value
