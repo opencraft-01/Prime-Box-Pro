@@ -365,7 +365,6 @@ fun MediaDetailsScreen(
     val episodePlaybackMap by viewModel.episodePlaybackMap.collectAsState()
     val castMembers by viewModel.cast.collectAsState()
     val trailers by viewModel.trailers.collectAsState()
-    var showTrailerDialog by remember { mutableStateOf(false) }
     var activeTrailer by remember { mutableStateOf<MediaTrailer?>(null) }
     var isTrailerOverlayMounted by remember { mutableStateOf(false) }
     val batchDownloadState by viewModel.batchDownloadState.collectAsState()
