@@ -39,9 +39,9 @@ import com.primebox.app.pro.ui.settings.components.*
 import com.primebox.app.pro.ui.theme.*
 import kotlinx.coroutines.launch
 
-private val StatusAnsweredMint = PrimeBoxColors.Success
-private val StatusOpenCyan = PrimeBoxColors.TextWhite82
-private val StatusErrorRose = PrimeBoxColors.DestructiveText
+private val StatusAnsweredMint = EuthopiarColors.Success
+private val StatusOpenCyan = EuthopiarColors.TextWhite82
+private val StatusErrorRose = EuthopiarColors.DestructiveText
 
 /**
  * Settings -> Help & Feedback
@@ -434,11 +434,11 @@ private fun feedbackStatusLabel(rawStatus: String): String = when (rawStatus.low
 }
 
 private fun feedbackStatusColor(rawStatus: String): Color = when (rawStatus.lowercase()) {
-    "answered", "fixed", "resolved" -> PrimeBoxColors.Success
-    "needs_info" -> PrimeBoxColors.Warning
-    "acknowledged", "in_progress", "planned" -> PrimeBoxColors.TextWhite82
+    "answered", "fixed", "resolved" -> EuthopiarColors.Success
+    "needs_info" -> EuthopiarColors.Warning
+    "acknowledged", "in_progress", "planned" -> EuthopiarColors.TextWhite82
     "wont_fix", "closed" -> SettingsTokens.TextWhite54
-    else -> PrimeBoxColors.TextWhite82
+    else -> EuthopiarColors.TextWhite82
 }
 
 @Composable
@@ -580,7 +580,7 @@ private fun FeedbackComposerDialog(
                             text = "Submitted · $submittedCode",
                             style = AppTypography.titleMedium.copy(
                                 fontWeight = FontWeight.Medium,
-                                color = PrimeBoxColors.TextWhite96,
+                                color = EuthopiarColors.TextWhite96,
                             ),
                         )
                     }
@@ -614,7 +614,7 @@ private fun FeedbackComposerDialog(
                         style = AppTypography.titleLarge.copy(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Medium,
-                            color = PrimeBoxColors.TextWhite96,
+                            color = EuthopiarColors.TextWhite96,
                         ),
                     )
 
@@ -805,7 +805,7 @@ private fun TicketConversationDialog(
                         text = ticket.title,
                         style = AppTypography.titleMedium.copy(
                             fontWeight = FontWeight.Medium,
-                            color = PrimeBoxColors.TextWhite96,
+                            color = EuthopiarColors.TextWhite96,
                         ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -919,7 +919,7 @@ private fun ConversationBubble(
         )
         Text(
             text = message,
-            style = AppTypography.bodySmall.copy(color = PrimeBoxColors.TextWhite96),
+            style = AppTypography.bodySmall.copy(color = EuthopiarColors.TextWhite96),
         )
     }
 }
@@ -961,7 +961,7 @@ private fun GlassInputField(
                 singleLine = singleLine,
                 minLines = minLines,
                 maxLines = if (singleLine) 1 else 6,
-                textStyle = AppTypography.bodySmall.copy(color = PrimeBoxColors.TextWhite96),
+                textStyle = AppTypography.bodySmall.copy(color = EuthopiarColors.TextWhite96),
                 cursorBrush = SolidColor(Color.White),
                 modifier = Modifier.fillMaxWidth(),
             )

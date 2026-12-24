@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
  * - Tactile 0.96f button presses with Confirm haptic feedback
  */
 @Composable
-fun SupportPrimeBoxSheet(
+fun SupportEuthopiarSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null
