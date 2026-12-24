@@ -229,8 +229,22 @@ internal fun resolveWindowBlurRadiusPx(
     return if (isLiquidGlass) (requestedBlurPx * 0.68f).toInt().coerceAtLeast(30) else requestedBlurPx
 }
 
-private fun applyWindowBlurAttributes(window: Window, targetBlurPx: Int) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+private fun applyWindowBlurAttributes(
+    window: Window,
+    targetBlurPx: Int,
+    adjustResizeOnLegacy: Boolean = false
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        // Android 10-11: no window blur, but dialogs still need to resize for the keyboard.
+        if (adjustResizeOnLegacy) {
+            runCatching {
+                window.setDimAmount(0f)
+                @Suppress("DEPRECATION")
+                window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
+        }
+        return
+    }
     Api31WindowBlur.apply(window, targetBlurPx)
 }
 
@@ -280,7 +294,8 @@ fun rememberIsSheetDismissing(sheetState: SheetState): Boolean {
 fun ApplyWindowBlurEffect(
     enabled: Boolean = LocalUiBlurEnabled.current,
     blurRadiusPx: Int = 76,
-    dismissing: Boolean = false
+    dismissing: Boolean = false,
+    adjustResizeOnLegacy: Boolean = false
 ) {
     val view = LocalView.current
     val isLowEnd = LocalContext.current.isLowEndHardware()
@@ -291,13 +306,13 @@ fun ApplyWindowBlurEffect(
         requestedBlurPx = blurRadiusPx,
         isLiquidGlass = isLiquidGlass
     )
-    DisposableEffect(view, targetBlurPx) {
+    DisposableEffect(view, targetBlurPx, adjustResizeOnLegacy) {
         val window = (view.parent as? DialogWindowProvider)?.window
             ?: generateSequence(view.parent) { it.parent }
                 .filterIsInstance<DialogWindowProvider>()
                 .firstOrNull()?.window
         if (window != null) {
-            applyWindowBlurAttributes(window, targetBlurPx)
+            applyWindowBlurAttributes(window, targetBlurPx, adjustResizeOnLegacy)
         }
         onDispose {
             if (window != null) {

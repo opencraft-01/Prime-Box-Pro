@@ -537,7 +537,7 @@ private fun FeedbackComposerDialog(
         com.primebox.app.pro.ui.components.IsolateSeparateWindowOverlayLocals {
             ApplyWindowBlurEffect(
                 enabled = uiBlurEnabled && !isLowEnd,
-                blurRadiusPx = PrimeBoxDialogTokens.DefaultWindowBlurPx,
+                blurRadiusPx = EuthopiarDialogTokens.DefaultWindowBlurPx,
                 adjustResizeOnLegacy = true,
             )
             androidx.compose.foundation.layout.BoxWithConstraints(
@@ -548,19 +548,19 @@ private fun FeedbackComposerDialog(
             ) {
                 val spotlightRadiusPx = with(density) { maxOf(maxWidth, maxHeight).toPx() * 0.65f }
                 val spotlightBrush = remember(glassStyle, spotlightRadiusPx) {
-                    PrimeBoxDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = 0)
+                    EuthopiarDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = 0)
                 }
                 Box(modifier = Modifier.fillMaxSize().background(spotlightBrush))
-                val maxH = PrimeBoxDialogTokens.maxDialogHeight(maxHeight, isCuratedHero = false, imeVisible = false)
+                val maxH = EuthopiarDialogTokens.maxDialogHeight(maxHeight, isCuratedHero = false, imeVisible = false)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = PrimeBoxDialogTokens.OuterMarginWide)
+                        .padding(horizontal = EuthopiarDialogTokens.OuterMarginWide)
                         .widthIn(max = DialogSizeClass.WIDE.maxWidth)
                         .heightIn(max = maxH)
                         .euthopiarGlassCard(shape = ShapeDialog, isAmoled = isAmoled, useSpecularBrush = true, scrimBacked = true)
                         .dialogContentMorph(reduceMotion = reduceMotion)
-                        .padding(PrimeBoxDialogTokens.OuterMarginWide),
+                        .padding(EuthopiarDialogTokens.OuterMarginWide),
                 ) {
             if (submittedCode != null) {
                 Column(
@@ -769,7 +769,7 @@ private fun TicketConversationDialog(
         com.primebox.app.pro.ui.components.IsolateSeparateWindowOverlayLocals {
             ApplyWindowBlurEffect(
                 enabled = uiBlurEnabled && !isLowEnd,
-                blurRadiusPx = PrimeBoxDialogTokens.DefaultWindowBlurPx,
+                blurRadiusPx = EuthopiarDialogTokens.DefaultWindowBlurPx,
                 adjustResizeOnLegacy = true,
             )
             androidx.compose.foundation.layout.BoxWithConstraints(
@@ -780,19 +780,19 @@ private fun TicketConversationDialog(
             ) {
                 val spotlightRadiusPx = with(density) { maxOf(maxWidth, maxHeight).toPx() * 0.65f }
                 val spotlightBrush = remember(glassStyle, spotlightRadiusPx) {
-                    PrimeBoxDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = 0)
+                    EuthopiarDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = 0)
                 }
                 Box(modifier = Modifier.fillMaxSize().background(spotlightBrush))
-                val maxH = PrimeBoxDialogTokens.maxDialogHeight(maxHeight, isCuratedHero = true, imeVisible = false)
+                val maxH = EuthopiarDialogTokens.maxDialogHeight(maxHeight, isCuratedHero = true, imeVisible = false)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = PrimeBoxDialogTokens.OuterMarginWide)
+                        .padding(horizontal = EuthopiarDialogTokens.OuterMarginWide)
                         .widthIn(max = DialogSizeClass.WIDE.maxWidth)
                         .heightIn(max = maxH)
                         .euthopiarGlassCard(shape = ShapeDialog, isAmoled = isAmoled, useSpecularBrush = true, scrimBacked = true)
                         .dialogContentMorph(reduceMotion = reduceMotion)
-                        .padding(PrimeBoxDialogTokens.OuterMarginWide),
+                        .padding(EuthopiarDialogTokens.OuterMarginWide),
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacing12),
                 ) {
             Row(
