@@ -17,8 +17,16 @@ private const val MAX_FETCH_HEADER_VALUE_CHARS = 8 * 1024
 class FetchBridge : HostModule {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * FR-4: how many network calls this run made, so the provider log line shows a real
+     * "N req" count instead of a hardcoded zero.
+     */
+    private val requestCounter = java.util.concurrent.atomic.AtomicInteger(0)
+    val requestCount: Int get() = requestCounter.get()
+
     override fun register(runtime: QuickJs) {
         runtime.asyncFunction("__native_fetch") { args: Array<Any?> ->
+            requestCounter.incrementAndGet()
             val url = args.getOrNull(0)?.toString() ?: ""
             val method = args.getOrNull(1)?.toString() ?: "GET"
             val headersJson = args.getOrNull(2)?.toString() ?: "{}"

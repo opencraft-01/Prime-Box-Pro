@@ -141,6 +141,7 @@ object PluginRuntime {
                     if (repoId.isNotBlank()) registerRepoJob(repoId, job)
                 }
                 val startedAt = System.currentTimeMillis()
+                var requestsUsed = 0
                 try {
                     withTimeout(timeoutMs) {
                         val results = executePluginInternal(
@@ -166,7 +167,8 @@ object PluginRuntime {
                             romajiTitle = romajiTitle,
                             englishTitle = englishTitle,
                             seasonSpecificTitle = seasonSpecificTitle,
-                            timeoutMs = timeoutMs
+                            timeoutMs = timeoutMs,
+                            onRequestCount = { requestsUsed = it }
                         )
                         val normalized = ProviderResultNormalizer.normalize(results, scraperId)
                         val latency = System.currentTimeMillis() - startedAt
@@ -175,6 +177,7 @@ object PluginRuntime {
                             providerId = scraperId,
                             status = if (normalized.isEmpty()) ProviderStatus.EMPTY else ProviderStatus.OK,
                             elapsedMs = latency,
+                            requests = requestsUsed,
                             streams = normalized.size
                         )
                         normalized
@@ -184,7 +187,8 @@ object PluginRuntime {
                     ProviderLogBuffer.record(
                         providerId = scraperId,
                         status = ProviderStatus.TIMEOUT,
-                        elapsedMs = System.currentTimeMillis() - startedAt
+                        elapsedMs = System.currentTimeMillis() - startedAt,
+                        requests = requestsUsed
                     )
                     android.util.Log.w("PluginRuntime", "Plugin $scraperId timed out after ${timeoutMs}ms")
                     emptyList()
@@ -216,7 +220,8 @@ object PluginRuntime {
         romajiTitle: String? = null,
         englishTitle: String? = null,
         seasonSpecificTitle: String? = null,
-        timeoutMs: Long = PLUGIN_TIMEOUT_MS
+        timeoutMs: Long = PLUGIN_TIMEOUT_MS,
+        onRequestCount: (Int) -> Unit = {}
     ): List<PluginRuntimeResult> {
         val jsRuntime = JsRuntime()
         val deferred = CompletableDeferred<String>()
@@ -245,6 +250,7 @@ object PluginRuntime {
         ).toString()
 
         val domBridge = DomBridge()
+        val fetchBridge = FetchBridge()
         val hostRegistry = HostApiRegistry().apply {
             addModule(
                 HostFunctions(
@@ -254,7 +260,7 @@ object PluginRuntime {
                     onResult = { deferred.complete(it) }
                 )
             )
-            addModule(FetchBridge())
+            addModule(fetchBridge)
             addModule(UrlBridge())
             addModule(CryptoBridge())
             addModule(WasmBridge())
@@ -278,12 +284,14 @@ object PluginRuntime {
                 providerId = scraperId,
                 status = ProviderStatus.ERROR,
                 elapsedMs = 0L,
+                requests = fetchBridge.requestCount,
                 detail = e.message ?: e::class.simpleName
             )
             android.util.Log.e("PluginRuntime", "Error executing plugin $scraperId: ${e.message}", e)
             return emptyList()
         } finally {
             domBridge.clear()
+            onRequestCount(fetchBridge.requestCount)
         }
     }
 
