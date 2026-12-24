@@ -479,6 +479,9 @@ fun AppearanceSettingsPage(
             hazeState = hazeState
         )
 
+        // Stream badges — paste a badge pack URL to replace the duplicate quality pills.
+        StreamBadgesSettingsSection()
+
         // Bottom "Reset interface defaults" pill
         SettingsResetPill(
             text = stringResource(R.string.settings_appearance_reset_pill),

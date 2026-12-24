@@ -312,6 +312,8 @@ class PreferencesRepository private constructor(private val context: Context) {
         val USE_CONDENSED_METADATA = booleanPreferencesKey("use_condensed_metadata")
         val DISPLAY_NORMALIZE_ENABLED = booleanPreferencesKey("display_normalize_enabled")
         val MEDIA_DETAILS_LAYOUT_STYLE = stringPreferencesKey("media_details_layout_style")
+        val STREAM_BADGES_ENABLED = booleanPreferencesKey("stream_badges_enabled")
+        val STREAM_BADGE_URLS_JSON = stringPreferencesKey("stream_badge_urls_json")
         val EPISODE_LAYOUT_STYLE = stringPreferencesKey("episode_layout_style")
         val AUTO_CACHE_CLEANUP_ENABLED = booleanPreferencesKey("auto_cache_cleanup_enabled")
         val MAX_CACHE_LIMIT_MB = intPreferencesKey("max_cache_limit_mb")
@@ -381,6 +383,37 @@ class PreferencesRepository private constructor(private val context: Context) {
     suspend fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
         cachedEpisodeLayoutStyle = style
         context.preferencesDataStore.edit { it[PreferencesKeys.EPISODE_LAYOUT_STYLE] = style.id }
+    }
+
+    val streamBadgesEnabled: Flow<Boolean> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { it[PreferencesKeys.STREAM_BADGES_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setStreamBadgesEnabled(enabled: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.STREAM_BADGES_ENABLED] = enabled
+        }
+    }
+
+    val streamBadgeUrls: Flow<List<String>> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { prefs ->
+            val raw = prefs[PreferencesKeys.STREAM_BADGE_URLS_JSON].orEmpty().trim()
+            if (raw.isBlank()) emptyList()
+            else raw.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        }
+        .distinctUntilChanged()
+
+    suspend fun setStreamBadgeUrls(urls: List<String>) {
+        val clean = urls.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.STREAM_BADGE_URLS_JSON] = clean.joinToString("\n")
+        }
     }
 
     val typographyState: Flow<TypographyPreferencesState> = context.preferencesDataStore.data
