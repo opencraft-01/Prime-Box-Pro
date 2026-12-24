@@ -288,6 +288,7 @@ fun StreamBadgePill(
 fun SourceSortDropdown(
     selectedSort: SourceSortOption,
     onSelectSort: (SourceSortOption) -> Unit,
+    compactIconOnly: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember { mutableStateOf(false) }
@@ -299,7 +300,35 @@ fun SourceSortDropdown(
     )
 
     Box(modifier = modifier.wrapContentSize()) {
-        Box(
+        if (compactIconOnly) {
+            Box(
+                modifier = Modifier
+                    .size(Dimens.minTouchTarget)
+                    .playerPressable(
+                        role = Role.DropdownList,
+                        onClickLabel = "Sort sources: ${selectedSort.label}",
+                        onClick = { isExpanded = !isExpanded }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(PlayerTokens.RadiusSmall)
+                        .background(if (isExpanded) EuthopiarColors.SurfacePressed else EuthopiarColors.SurfaceSubtle)
+                        .border(HairlineWidth, EuthopiarColors.HairlineBorder, PlayerTokens.RadiusSmall)
+                        .tvFocusable(shape = PlayerTokens.RadiusSmall),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SwapVert,
+                        contentDescription = "Sort: ${selectedSort.label}",
+                        tint = if (selectedSort != SourceSortOption.BEST_MATCH || isExpanded) Color.White else EuthopiarColors.TextWhite82,
+                        modifier = Modifier.size(Dimens.iconS)
+                    )
+                }
+            }
+        } else Box(
             modifier = Modifier
                 .wrapContentWidth()
                 .heightIn(min = Dimens.minTouchTarget)

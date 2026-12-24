@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -2394,7 +2396,7 @@ private fun SmartSourcesPanelContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(HairlineWidth)
-                    .background(PrimeBoxColors.HairlineDivider)
+                    .background(EuthopiarColors.HairlineDivider)
             )
         }
 
@@ -2452,13 +2454,13 @@ private fun SmartSourcesPanelContent(
                         Text(
                             text = "No matching sources",
                             style = PlayerTokens.SheetSubtitle,
-                            color = PrimeBoxColors.TextWhite82
+                            color = EuthopiarColors.TextWhite82
                         )
                         if (activeSummary.isNotBlank()) {
                             Text(
                                 text = activeSummary,
                                 style = PlayerTokens.RowMeta.copy(fontSize = 12.sp),
-                                color = PrimeBoxColors.TextWhite54
+                                color = EuthopiarColors.TextWhite54
                             )
                         }
                         if (activeSummary.isNotBlank()) {
@@ -2652,24 +2654,24 @@ private fun <T> SourcesFilterDropdown(
     val bgColor by animateColorAsState(
         targetValue = when {
             isActive -> Color.White
-            isExpanded -> PrimeBoxColors.SurfacePressed
-            else -> PrimeBoxColors.SurfaceSubtle
+            isExpanded -> EuthopiarColors.SurfacePressed
+            else -> EuthopiarColors.SurfaceSubtle
         },
         animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast, easing = Motion.EaseOutQuint),
         label = "filterBgColor"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isActive) Color.White else PrimeBoxColors.HairlineBorder,
+        targetValue = if (isActive) Color.White else EuthopiarColors.HairlineBorder,
         animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast, easing = Motion.EaseOutQuint),
         label = "filterBorderColor"
     )
     val textColor by animateColorAsState(
-        targetValue = if (isActive) PlayerTokens.LabelDark else PrimeBoxColors.TextWhite82,
+        targetValue = if (isActive) PlayerTokens.LabelDark else EuthopiarColors.TextWhite82,
         animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast, easing = Motion.EaseOutQuint),
         label = "filterTextColor"
     )
     val chevronColor by animateColorAsState(
-        targetValue = if (isActive) PlayerTokens.LabelDark else PrimeBoxColors.TextWhite54,
+        targetValue = if (isActive) PlayerTokens.LabelDark else EuthopiarColors.TextWhite54,
         animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast, easing = Motion.EaseOutQuint),
         label = "filterChevronColor"
     )
@@ -2750,7 +2752,7 @@ private fun <T> SourcesFilterDropdown(
                                     .fillMaxWidth()
                                     .heightIn(min = Dimens.minTouchTarget)
                                     .clip(PlayerTokens.RadiusSmall)
-                                    .background(if (isSelected) PrimeBoxColors.SurfacePressed else Color.Transparent)
+                                    .background(if (isSelected) EuthopiarColors.SurfacePressed else Color.Transparent)
                                     .tvFocusable(shape = PlayerTokens.RadiusSmall)
                                     .playerPressable(
                                         role = Role.Button,
@@ -2765,7 +2767,7 @@ private fun <T> SourcesFilterDropdown(
                             ) {
                                 Text(
                                     text = item.label,
-                                    color = if (isZero) PrimeBoxColors.TextWhite38 else Color.White,
+                                    color = if (isZero) EuthopiarColors.TextWhite38 else Color.White,
                                     style = PlayerTokens.RowTitle.copy(fontSize = 13.sp),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -2779,7 +2781,7 @@ private fun <T> SourcesFilterDropdown(
                                     Text(
                                         text = "${item.count}",
                                         style = PlayerTokens.RowMeta.copy(fontSize = 12.sp).tabularNumbers(),
-                                        color = if (isZero) PrimeBoxColors.TextWhite38 else PrimeBoxColors.TextWhite54,
+                                        color = if (isZero) EuthopiarColors.TextWhite38 else EuthopiarColors.TextWhite54,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -2810,12 +2812,12 @@ private fun <T> SourcesFilterDropdown(
                                     .fillMaxWidth()
                                     .padding(horizontal = Dimens.spacing8)
                                     .height(HairlineWidth)
-                                    .background(PrimeBoxColors.HairlineDivider)
+                                    .background(EuthopiarColors.HairlineDivider)
                             )
                             Text(
                                 text = footerHint,
                                 style = PlayerTokens.RowMeta.copy(fontSize = 11.sp),
-                                color = PrimeBoxColors.TextWhite54,
+                                color = EuthopiarColors.TextWhite54,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing8)
