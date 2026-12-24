@@ -48,7 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import com.primebox.app.pro.core.registry.PluginRegistry
 import com.primebox.app.pro.ui.navigation.AppNavHost
 import com.primebox.app.pro.ui.player.PipController
-import com.primebox.app.pro.ui.splash.AppIgnitionSequence
+import com.primebox.app.pro.ui.splash.PrimeBoxSplash
 import com.primebox.app.pro.ui.theme.EuthopiarTheme
 
 class MainActivity : ComponentActivity() {
@@ -220,12 +220,6 @@ class MainActivity : ComponentActivity() {
                         if (!showSplash) {
                             hasShownSplashInProcess = true
                             com.primebox.app.pro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
-                        } else {
-                            // Safety watchdog prevents any OS frame/animator stall from holding a black splash curtain.
-                            delay(com.primebox.app.pro.ui.splash.AppIgnitionTokens.OpticalHoldSafetyCeilingMs + 2_500L)
-                            hasShownSplashInProcess = true
-                            com.primebox.app.pro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
-                            showSplash = false
                         }
                     }
 
@@ -237,8 +231,8 @@ class MainActivity : ComponentActivity() {
                         AppNavHost(registry = PluginRegistry.Default)
 
                         if (showSplash) {
-                            AppIgnitionSequence(
-                                onIgnitionFinished = {
+                            PrimeBoxSplash(
+                                onFinished = {
                                     hasShownSplashInProcess = true
                                     showSplash = false
                                 }
