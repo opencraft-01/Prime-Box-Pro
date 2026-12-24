@@ -908,21 +908,12 @@ private fun SelectingStateContent(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // One-time / Monthly concentric Pill segmented control (48dp touch, zero relayout offset!)
-            val billingOptions = remember {
-                listOf(
-                    com.primebox.app.pro.ui.components.PrimeBoxSegmentOption(value = false, label = "One-time"),
-                    com.primebox.app.pro.ui.components.PrimeBoxSegmentOption(value = true, label = "Monthly"),
-                )
-            }
-            com.primebox.app.pro.ui.components.PrimeBoxSegmentedControl(
-                options = billingOptions,
-                selectedValue = isMonthly,
-                onSelect = onSelectMonthly,
-                shape = com.primebox.app.pro.ui.components.PrimeBoxSegmentShape.PILL,
-                size = com.primebox.app.pro.ui.components.PrimeBoxSegmentSize.REGULAR,
-                equalWidth = true,
-                selectionRole = Role.Tab,
+            // One-time / Monthly segmented control (48dp touch, zero relayout offset!)
+            com.primebox.app.pro.ui.components.AppSegmentedControl(
+                items = listOf("One-time", "Monthly"),
+                selectedIndex = if (isMonthly) 1 else 0,
+                onItemSelected = { onSelectMonthly(it == 1) },
+                modifier = Modifier.fillMaxWidth()
             )
 
             // Tier selector (pure white + depth shadow on active selection)
