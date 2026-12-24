@@ -3415,7 +3415,7 @@ private fun DetailsTabsContent(
                     )
                 }
                 recsIdx -> {
-                    RecommendationsTabContent(
+                    MoreLikeThisSection(
                         detail = detail,
                         recommendations = detail.recommendations,
                         onNavigateToMedia = onNavigateToMedia,
