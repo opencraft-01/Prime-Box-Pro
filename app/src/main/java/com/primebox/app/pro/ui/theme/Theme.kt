@@ -88,16 +88,17 @@ fun EuthopiarTheme(
 
     val reduceMotion = userReduceMotion || systemReduceMotion
 
-    val appTextScale by remember(context) {
+    val typographyScale by remember(context) {
         try {
             PreferencesRepository.getInstance(context.applicationContext)
                 .typographyState
-                .let { flow -> flow }
-                .map { it.textScale }
+                .map { it.textScale to it.displayNormalizeEnabled }
         } catch (_: Exception) {
-            flowOf(com.primebox.app.pro.data.preferences.AppTextScale.STANDARD)
+            flowOf(com.primebox.app.pro.data.preferences.AppTextScale.STANDARD to true)
         }
-    }.collectAsState(initial = com.primebox.app.pro.data.preferences.AppTextScale.STANDARD)
+    }.collectAsState(initial = com.primebox.app.pro.data.preferences.AppTextScale.STANDARD to true)
+    val appTextScale = typographyScale.first
+    val normalizeDisplayScaling = typographyScale.second
 
     val preferenceAmoled by remember(context) {
         try {
@@ -161,8 +162,11 @@ fun EuthopiarTheme(
     // App text size: Compact / Standard / Large multiplies the system font scale so every
     // sp in the app follows the choice. Previously the factor was stored but never applied.
     val baseDensity = LocalDensity.current
-    val appDensity = remember(baseDensity, appTextScale) {
-        Density(density = baseDensity.density, fontScale = baseDensity.fontScale * appTextScale.factor)
+    val appDensity = remember(baseDensity, appTextScale, normalizeDisplayScaling) {
+        // "Normalize phone scaling" on: ignore the Android display size and use the app's own
+        // text size only, so cards and pills stay the same across phones.
+        val baseFontScale = if (normalizeDisplayScaling) 1f else baseDensity.fontScale
+        Density(density = baseDensity.density, fontScale = baseFontScale * appTextScale.factor)
     }
 
     CompositionLocalProvider(
