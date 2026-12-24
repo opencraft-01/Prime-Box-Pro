@@ -1709,7 +1709,6 @@ fun PlayerBottomControls(
     val onLockScreen = callbacks.onLockScreen
     val onOpenSettings = callbacks.onOpenSettings
     val onNextEpisode = callbacks.onNextEpisode
-{
     val density = LocalDensity.current
     val reduceMotion = LocalReduceMotion.current
 
