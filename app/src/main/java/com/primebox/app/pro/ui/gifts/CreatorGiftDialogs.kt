@@ -1201,6 +1201,9 @@ private fun CosmeticHeroStage(
                     }
                 }
             }
+            CosmeticSlot.APP_ICON -> {
+                // Launcher icons are picked in Settings -> Appearance.
+            }
         }
     }
 }
@@ -1306,6 +1309,7 @@ private fun HouseholdProfileEquipPicker(
             val alreadyOnThis = when (slot) {
                 CosmeticSlot.AVATAR_PRESET -> prof.avatarId == cleanKey
                 CosmeticSlot.PIXEL_BANNER -> prof.equippedCosmetics[slotWire] == cleanKey
+                CosmeticSlot.APP_ICON -> prof.equippedCosmetics[slotWire] == cleanKey
             }
             val currentOwner = ProfileRepository.findProfileWearingCosmetic(
                 slot = slotWire,
