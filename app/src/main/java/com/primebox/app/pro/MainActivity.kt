@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -215,22 +216,18 @@ class MainActivity : ComponentActivity() {
             ) {
                 EuthopiarTheme {
                     var showSplash by rememberSaveable { mutableStateOf(!isWarmStart) }
-                    // Compose the app behind the splash only after the splash has painted a frame.
-                    // Composing AppNavHost in the same frame made the splash wait for the whole
-                    // app's first composition — that was the startup lag on app open.
                     var composeApp by remember { mutableStateOf(!showSplash) }
+                    // 0 = zoom has not started, 1 = the home screen is fully open
+                    val openProgress = remember {
+                        androidx.compose.runtime.mutableFloatStateOf(if (showSplash) 0f else 1f)
+                    }
 
                     androidx.compose.runtime.LaunchedEffect(showSplash) {
                         if (!showSplash) {
                             hasShownSplashInProcess = true
                             com.primebox.app.pro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
-                        }
-                    }
-                    androidx.compose.runtime.LaunchedEffect(Unit) {
-                        if (showSplash && !composeApp) {
-                            androidx.compose.runtime.withFrameNanos { }
-                            androidx.compose.runtime.withFrameNanos { }
-                            composeApp = true
+                            com.primebox.app.pro.ui.splash.SplashArtworkCache.release()
+                            com.primebox.app.pro.ui.splash.AfterSplash.release()
                         }
                     }
 
@@ -239,14 +236,35 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background)
                     ) {
-                        if (composeApp) AppNavHost(registry = PluginRegistry.Default)
+                        if (composeApp) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        // iPhone style: a little smaller, easing to the full screen
+                                        val q = 1f - openProgress.floatValue
+                                        val scale = 1f - 0.1f * q * q * q * q
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                            ) {
+                                AppNavHost(registry = PluginRegistry.Default)
+                            }
+                        }
 
                         if (showSplash) {
-                            PrimeBoxSplash(
-                                onFinished = {
-                                    hasShownSplashInProcess = true
-                                    showSplash = false
-                                }
+                            com.primebox.app.pro.ui.splash.PrimeBoxSplash(
+                                onComposeContent = { composeApp = true },
+                                awaitContentReady = {
+                                    com.primebox.app.pro.ui.splash.AppLaunchCoordinator.isHomeDataReady.first { it }
+                                },
+                                onRevealProgress = { p ->
+                                    openProgress.floatValue = p
+                                    if (p > 0f) {
+                                        com.primebox.app.pro.ui.splash.AppLaunchCoordinator.updateHomeRevealProgress(1f)
+                                    }
+                                },
+                                onFinished = { showSplash = false }
                             )
                         }
                     }

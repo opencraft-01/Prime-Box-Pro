@@ -1,8 +1,5 @@
 package com.primebox.app.pro.ui.splash
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -24,25 +21,50 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.imageResource
-import androidx.compose.foundation.background
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.MotionDurationScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.coroutineContext
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.sin
-import com.primebox.app.pro.R
 
-private const val TOTAL_MS = 3000
+private const val TOTAL_MS = 3300
+private const val PORTAL_START = 2650        // ekhan theke zoom-in shuru
+private const val START_AT = 220f            // prothom faka frame gulo baad
+private const val HOLD_AT = 2050f            // sob kichu eshe geche, ekhon home screen banano hobe
+private const val MAX_FRAME_MS = 34f         // atke gele animation lafabe na
+private const val MAX_DATA_WAIT_MS = 700L
+
+// Play triangle er outline (x, y, x, y ...)
+private val PortalPoints = floatArrayOf(
+    405f, 215f, 386f, 217f, 362f, 225f, 341f, 236f, 326f, 247f,
+    311f, 261f, 298f, 280f, 288f, 302f, 283f, 319f, 281f, 332f,
+    281f, 921f, 281f, 934f, 283f, 947f, 291f, 975f, 302f, 997f,
+    316f, 1016f, 334f, 1032f, 346f, 1041f, 356f, 1046f, 384f, 1057f,
+    397f, 1060f, 409f, 1061f, 435f, 1060f, 449f, 1058f, 475f, 1050f,
+    490f, 1043f, 806f, 862f, 1006f, 742f, 1022f, 730f, 1033f, 721f,
+    1043f, 709f, 1053f, 695f, 1059f, 682f, 1064f, 666f, 1067f, 652f,
+    1068f, 635f, 1066f, 624f, 1062f, 603f, 1058f, 593f, 1053f, 582f,
+    1045f, 570f, 1036f, 559f, 1027f, 550f, 1016f, 542f, 692f, 352f,
+    494f, 238f, 466f, 225f, 448f, 219f, 433f, 216f
+)
+private val PortalCenter = Offset(581f, 640f)   // triangle er bhitorer centre
+private const val PORTAL_INRADIUS = 300f
 
 // Sob coordinate original 1254x1254 image er pixel e
 private const val IMAGE_SIZE = 1254
@@ -74,54 +96,69 @@ private fun silk(p: Float) = p * p * p * (p * (p * 6f - 15f) + 10f)
 private fun settle(p: Float): Float { val q = p - 1f; return 1f + 2.1f * q * q * q + 1.1f * q * q }
 private fun lerp(a: Float, b: Float, p: Float) = a + (b - a) * p
 
-private class SplashArtwork(
-    val ring: ImageBitmap,
-    val art: ImageBitmap,
-    val dot: ImageBitmap,
-    val pro: ImageBitmap
-)
-
 @Composable
 fun PrimeBoxSplash(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    onComposeContent: () -> Unit = {},
+    awaitContentReady: suspend () -> Unit = {},
+    onRevealProgress: (Float) -> Unit = {},
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
-    val background = if (darkTheme) Color.Black else Color.White
-
-    // Decode the four 1254x1254 bitmaps off the main thread. Decoding them inside composition
-    // stalled the first frame, which is what made the splash start late on app open.
-    val decoded by produceState<SplashArtwork?>(initialValue = null) {
-        value = withContext(Dispatchers.IO) {
-            fun load(id: Int) = android.graphics.BitmapFactory
-                .decodeResource(context.resources, id)
-                .asImageBitmap()
-            SplashArtwork(
-                ring = load(R.drawable.logo_ring),
-                art = load(R.drawable.logo_art),
-                dot = load(R.drawable.logo_dot),
-                pro = load(R.drawable.logo_pro)
-            )
-        }
+    val decoded by produceState(initialValue = SplashArtworkCache.peek()) {
+        if (value == null) value = withContext(Dispatchers.IO) { SplashArtworkCache.load(context) }
     }
     val artwork = decoded
     if (artwork == null) {
-        Box(Modifier.fillMaxSize().background(background))
+        Box(Modifier.fillMaxSize().background(if (darkTheme) Color.Black else Color.White))
         return
     }
     val ring = artwork.ring
     val art = artwork.art
     val dot = artwork.dot
     val pro = artwork.pro
+
+    val background = if (darkTheme) Color.Black else Color.White
     // kalo background e "PRO" sada hobe, noile dekha jabe na
     val proTint = if (darkTheme) ColorFilter.tint(Color.White) else null
     val glowStrength = if (darkTheme) 0.26f else 0.13f
 
-    val clock = remember { Animatable(0f) }
+    val portal = remember {
+        Path().apply {
+            moveTo(PortalPoints[0], PortalPoints[1])
+            for (i in 2 until PortalPoints.size step 2) lineTo(PortalPoints[i], PortalPoints[i + 1])
+            close()
+        }
+    }
+    val clock = remember { mutableFloatStateOf(START_AT) }
     val finished by rememberUpdatedState(onFinished)
+    val composeContent by rememberUpdatedState(onComposeContent)
+    val contentReady by rememberUpdatedState(awaitContentReady)
+    val reveal by rememberUpdatedState(onRevealProgress)
 
     LaunchedEffect(Unit) {
-        clock.animateTo(TOTAL_MS.toFloat(), tween(TOTAL_MS, easing = LinearEasing))
+        // phone er "remove animations" setting on thakle sorasori sesh
+        if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+            composeContent()
+            reveal(1f)
+            finished()
+            return@LaunchedEffect
+        }
+        suspend fun playUntil(target: Float) {
+            var last = withFrameNanos { it }
+            while (clock.floatValue < target) {
+                val now = withFrameNanos { it }
+                val step = ((now - last) / 1_000_000f).coerceAtMost(MAX_FRAME_MS)
+                last = now
+                clock.floatValue = (clock.floatValue + step).coerceAtMost(target)
+                reveal(seg(clock.floatValue, PORTAL_START, TOTAL_MS))
+            }
+        }
+        playUntil(HOLD_AT)
+        composeContent()                          // bhari kaj ta logo sthir thakar somoy
+        repeat(2) { withFrameNanos { } }
+        withTimeoutOrNull(MAX_DATA_WAIT_MS) { contentReady() }
+        playUntil(TOTAL_MS.toFloat())
         finished()
     }
 
@@ -133,17 +170,35 @@ fun PrimeBoxSplash(
                     while (true) awaitPointerEvent().changes.forEach { it.consume() }
                 }
             }
-            .graphicsLayer { alpha = 1f - silk(seg(clock.value, 2650, TOTAL_MS)) }
     ) {
         // Background + halka ambient aurora
-        Canvas(Modifier.fillMaxSize()) {
-            val t = clock.value
+        // Offscreen dorkar, jate triangle er jayga ta kete app dekha jay
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // boro offscreen buffer shudhu zoom-in er somoy
+                    compositingStrategy = if (clock.floatValue > PORTAL_START) {
+                        CompositingStrategy.Offscreen
+                    } else {
+                        CompositingStrategy.Auto
+                    }
+                }
+        ) {
+            val t = clock.floatValue
             drawRect(background)
             inImageSpace(1f) {
                 val a = glowStrength * silk(seg(t, 0, 1400))
-                val drift = silk(seg(t, 0, TOTAL_MS))
+                val drift = silk(seg(t, 0, 3000))
                 glowBlob(Purple, a, Offset(lerp(360f, 500f, drift), lerp(480f, 420f, drift)), 800f)
                 glowBlob(Pink, a * 0.8f, Offset(lerp(820f, 690f, drift), lerp(760f, 820f, drift)), 700f)
+            }
+
+            val p = seg(t, PORTAL_START, TOTAL_MS)
+            if (p > 0f) {
+                inPortalSpace(p) { _ ->
+                    drawPath(portal, Color.Black, alpha = silk(seg(p, 0f, 0.3f)), blendMode = BlendMode.DstOut)
+                }
             }
         }
 
@@ -151,14 +206,20 @@ fun PrimeBoxSplash(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.Offscreen
-                    // sesh e logo ta samner dike egiye miliye jay
-                    val e = seg(clock.value, 2650, TOTAL_MS)
-                    scaleX = 1f + 0.12f * e * e
+                    // offscreen shudhu shine (SrcAtop) theke sesh porjonto
+                    compositingStrategy = if (clock.floatValue > HOLD_AT) {
+                        CompositingStrategy.Offscreen
+                    } else {
+                        CompositingStrategy.Auto
+                    }
+                    // zoom-in shuru hole logo samner dike egiye miliye jay
+                    val p = seg(clock.floatValue, PORTAL_START, TOTAL_MS)
+                    alpha = 1f - silk(seg(p, 0f, 0.35f))
+                    scaleX = 1f + 1.2f * p * p
                     scaleY = scaleX
                 }
         ) {
-            val t = clock.value
+            val t = clock.floatValue
             // puro somoy dhore dhire cinematic push-in
             inImageSpace(lerp(0.93f, 1f, glide(seg(t, 0, 2600)))) {
 
@@ -202,7 +263,7 @@ fun PrimeBoxSplash(
                         scale(s, s, DotEnd)
                     }) { picture(dot, alpha = seg(t, 1150, 1300)) }
                 }
-                val w = seg(t, 1500, 2150)
+                val w = seg(t, 1450, 2050)
                 if (w > 0f && w < 1f) {
                     drawCircle(
                         color = Pink,
@@ -224,7 +285,7 @@ fun PrimeBoxSplash(
                 }
 
                 // 5) Ekbar halka shine
-                val h = seg(t, 1850, 2600)
+                val h = seg(t, 2050, 2650)
                 if (h > 0f && h < 1f) {
                     val x = lerp(-500f, 1750f, silk(h))
                     drawRect(
@@ -242,7 +303,43 @@ fun PrimeBoxSplash(
                 }
             }
         }
+
+        // Portal er ujjwol kinara
+        Canvas(Modifier.fillMaxSize()) {
+            val p = seg(clock.floatValue, PORTAL_START, TOTAL_MS)
+            if (p > 0f && p < 1f) {
+                val strokePx = 18f * size.minDimension * 0.64f / 1017f
+                val a = seg(p, 0f, 0.15f) * (1f - seg(p, 0.75f, 1f))
+                inPortalSpace(p) { total ->
+                    drawPath(
+                        path = portal,
+                        brush = Brush.linearGradient(
+                            listOf(Pink, Purple),
+                            start = Offset(280f, 230f),
+                            end = Offset(1080f, 1070f)
+                        ),
+                        alpha = a,
+                        style = Stroke(width = strokePx / total)
+                    )
+                }
+            }
+        }
     }
+}
+
+/** triangle outline boro hoye puro screen chhariye jay */
+private fun DrawScope.inPortalSpace(p: Float, block: DrawScope.(scale: Float) -> Unit) {
+    val k = size.minDimension * 0.64f / 1017f
+    val from = center + (PortalCenter - LogoCenter) * k
+    val move = silk(p)
+    val at = Offset(lerp(from.x, center.x, move), lerp(from.y, center.y, move))
+    // screen er kona porjonto dhakte joto boro howa lage
+    val maxZoom = hypot(size.width, size.height) / 2f / (PORTAL_INRADIUS * k) * 1.15f
+    val total = k * maxZoom.pow(p * p)
+    withTransform({
+        translate(at.x - PortalCenter.x * total, at.y - PortalCenter.y * total)
+        scale(total, total, Offset.Zero)
+    }) { block(total) }
 }
 
 /** logo ke screen er majhkhane boshay, bhitore image pixel coordinate */
@@ -339,6 +436,6 @@ private fun DrawScope.picture(image: ImageBitmap, alpha: Float = 1f, filter: Col
         dstSize = IntSize(IMAGE_SIZE, IMAGE_SIZE),
         alpha = alpha,
         colorFilter = filter,
-        filterQuality = FilterQuality.High
+        filterQuality = FilterQuality.Medium
     )
 }

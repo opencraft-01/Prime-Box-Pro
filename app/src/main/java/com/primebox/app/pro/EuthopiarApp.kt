@@ -40,25 +40,30 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        com.primebox.app.pro.ui.splash.SplashArtworkCache.preload(this)
         com.primebox.app.pro.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
         // Lightweight non-blocking reference wiring on main thread
         com.primebox.app.pro.core.util.TmdbBridge.initDiskCache(cacheDir)
         com.primebox.app.pro.core.util.TmdbBridge.configureStaticCatalog(com.primebox.app.pro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
         com.primebox.app.pro.core.js.JsPluginStorage.getInstance(this)
         com.primebox.app.pro.core.addons.AddonRepository.getInstance(this)
-        com.primebox.app.pro.core.p2p.P2pStreamingEngine.initialize(this)
-        // Stream badges: reload the packs saved from a previous run, so they show without
-        // the user having to re-open the settings screen.
-        runCatching {
-            com.primebox.app.pro.data.badges.StreamBadgeManager.getInstance(this).warmUp()
-        }
 
         // Typography: re-apply the font the user picked, so a restart keeps it.
         runCatching {
             com.primebox.app.pro.data.preferences.AppFontManager.restoreSync(this)
         }
 
-        com.primebox.app.pro.core.browser.HeadlessWebResolver.getInstance(this)
+        // These three are heavy and nothing on screen needs them during the splash:
+        // run them one by one once the splash has finished.
+        com.primebox.app.pro.ui.splash.AfterSplash.run {
+            com.primebox.app.pro.core.p2p.P2pStreamingEngine.initialize(this)
+        }
+        com.primebox.app.pro.ui.splash.AfterSplash.run {
+            com.primebox.app.pro.data.badges.StreamBadgeManager.getInstance(this).warmUp()
+        }
+        com.primebox.app.pro.ui.splash.AfterSplash.run {
+            com.primebox.app.pro.core.browser.HeadlessWebResolver.getInstance(this)
+        }
 
         // CloudStream extensions: reload what is installed, then refresh in the background.
         // warmUp scans the extensions folder and loads every .cs3 from disk, so it must not
@@ -69,6 +74,7 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                 com.lagradost.api.CloudStreamStartup.savedRepo(this) ?: DEFAULT_CS_REPO
             )
             Thread {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                 runCatching { com.lagradost.api.CloudStreamStartup.warmUp(this) }
                 runCatching { com.lagradost.api.CloudStreamStartup.refresh(this) }
             }.start()
