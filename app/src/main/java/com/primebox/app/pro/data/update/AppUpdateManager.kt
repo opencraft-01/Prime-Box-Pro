@@ -369,6 +369,10 @@ class AppUpdateManager private constructor(private val context: Context) {
         return File(updatesDir, "Euthopiar-${release.versionName}.apk")
     }
 
+    /** Partial download: only renamed to the real .apk once it is complete and valid. */
+    private fun tmpFileFor(release: ReleaseInfo): File =
+        File(apkFileFor(release).parentFile, "Euthopiar-${release.versionName}.apk.tmp")
+
     fun downloadAndInstallUpdate(release: ReleaseInfo) {
         val downloadUrl = release.apkDownloadUrl
         if (downloadUrl.isNullOrBlank()) {
@@ -378,10 +382,10 @@ class AppUpdateManager private constructor(private val context: Context) {
         activeRelease = release
         downloadJob?.cancel()
         val apkFile = apkFileFor(release)
-        if (apkFile.exists()) {
-            apkFile.delete()
-        }
-        startDownload(release, apkFile, resumeFrom = 0L, knownTotal = release.apkSizeBytes)
+        val tmpFile = tmpFileFor(release)
+        if (apkFile.exists()) apkFile.delete()
+        if (tmpFile.exists()) tmpFile.delete()
+        startDownload(release, tmpFile, resumeFrom = 0L, knownTotal = release.apkSizeBytes)
     }
 
     /** Tap on the update pill: pause a running download, resume a paused one. */
@@ -389,8 +393,8 @@ class AppUpdateManager private constructor(private val context: Context) {
         val state = _downloadState.value as? ApkDownloadState.Downloading ?: return
         val release = activeRelease ?: return
         if (state.isPaused) {
-            val apkFile = apkFileFor(release)
-            startDownload(release, apkFile, resumeFrom = apkFile.length(), knownTotal = state.totalBytes)
+            val tmpFile = tmpFileFor(release)
+            startDownload(release, tmpFile, resumeFrom = tmpFile.length(), knownTotal = state.totalBytes)
         } else {
             downloadJob?.cancel()
             downloadJob = null
@@ -470,15 +474,55 @@ class AppUpdateManager private constructor(private val context: Context) {
                     }
                 }
 
-                _downloadState.value = ApkDownloadState.ReadyToInstall(apkFile)
+                // Guard against truncated downloads or HTML/redirect error pages before installing.
+                val finalApk = apkFileFor(release)
+                if (downloadedBytes <= 0L || (totalBytes > 0L && downloadedBytes != totalBytes)) {
+                    apkFile.delete()
+                    _downloadState.value = ApkDownloadState.Error(
+                        "Download incomplete ($downloadedBytes / $totalBytes bytes). Please try again."
+                    )
+                    return@launch
+                }
+                if (!isValidApkArchive(apkFile)) {
+                    apkFile.delete()
+                    _downloadState.value = ApkDownloadState.Error(
+                        "Downloaded APK is corrupted or incompatible. Please retry or download from Chrome."
+                    )
+                    return@launch
+                }
+                if (finalApk.exists()) finalApk.delete()
+                if (!apkFile.renameTo(finalApk)) {
+                    apkFile.copyTo(finalApk, overwrite = true)
+                    apkFile.delete()
+                }
+
+                _downloadState.value = ApkDownloadState.ReadyToInstall(finalApk)
                 withContext(Dispatchers.Main) {
-                    triggerInstallApk(apkFile, release.htmlUrl)
+                    triggerInstallApk(finalApk, release.htmlUrl)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 _downloadState.value = ApkDownloadState.Error(e.message ?: "Download failed")
             }
+        }
+    }
+
+    private fun isValidApkArchive(apkFile: File): Boolean {
+        if (!apkFile.exists() || apkFile.length() <= 0L) return false
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            }
+            info != null && info.packageName == context.packageName
+        } catch (_: Exception) {
+            false
         }
     }
 

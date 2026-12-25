@@ -1634,6 +1634,7 @@ fun ProfileStudioSheet(
                                             com.primebox.app.pro.data.gifts.GiftManager
                                                 .getInstance(context)
                                                 .requestOpenGiftBox(null)
+                                            onDismiss()
                                         }
                                     }
                                 )
