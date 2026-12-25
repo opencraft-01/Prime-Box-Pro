@@ -68,6 +68,8 @@ import com.primebox.app.pro.ui.components.ContinueWatchingRow
 import com.primebox.app.pro.ui.components.ErrorState
 import com.primebox.app.pro.ui.components.HeroCarousel
 import com.primebox.app.pro.ui.details.sheets.MediaDetailsActionSheet
+import com.primebox.app.pro.ui.details.sheets.MediaDetailsActionSheetState
+import com.primebox.app.pro.ui.details.sheets.MediaDetailsActionSheetCallbacks
 import com.primebox.app.pro.ui.details.sheets.SheetScreen
 import com.primebox.app.pro.ui.components.rememberHeroStretchState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -991,17 +993,20 @@ fun HomeScreen(
     watchlistSheetMedia?.let { media ->
         val currentStatus = watchlistStatusMap[media.id]
         MediaDetailsActionSheet(
-            mediaId = media.id,
-            title = media.title,
-            posterUrl = media.posterUrl ?: media.backdropUrl,
-            backdropUrl = media.backdropUrl ?: media.posterUrl,
-            isTvSeries = media.type == com.primebox.app.pro.core.model.MediaType.TV_SERIES || media.type == com.primebox.app.pro.core.model.MediaType.ANIME,
-            year = media.year,
-            provider = media.provider,
-            initialScreen = SheetScreen.WATCHLIST_CATEGORY,
-            watchlistStatus = currentStatus,
-            hazeState = homeHazeState,
-            onSelectWatchlistCategory = { statusKey, label ->
+            state = MediaDetailsActionSheetState(
+                mediaId = media.id,
+                title = media.title,
+                posterUrl = media.posterUrl ?: media.backdropUrl,
+                backdropUrl = media.backdropUrl ?: media.posterUrl,
+                isTvSeries = media.type == com.primebox.app.pro.core.model.MediaType.TV_SERIES || media.type == com.primebox.app.pro.core.model.MediaType.ANIME,
+                year = media.year,
+                provider = media.provider,
+                initialScreen = SheetScreen.WATCHLIST_CATEGORY,
+                watchlistStatus = currentStatus,
+                hazeState = homeHazeState,
+            ),
+            callbacks = MediaDetailsActionSheetCallbacks(
+                onSelectWatchlistCategory = { statusKey, label ->
                 val isMove = !currentStatus.isNullOrBlank() && currentStatus != statusKey
                 val toastMsg = if (isMove) {
                     context.getString(R.string.home_moved_to_status, label)
@@ -1011,7 +1016,7 @@ fun HomeScreen(
                 viewModel.setWatchlistStatus(media, statusKey)
                 snackbarController.show(toastMsg)
             },
-            onRemoveFromWatchlist = {
+                onRemoveFromWatchlist = {
                 val previousStatus = currentStatus ?: "TO_BE_WATCHED"
                 viewModel.removeFromWatchlist(media.id)
                 snackbarController.show(
@@ -1022,8 +1027,9 @@ fun HomeScreen(
                     viewModel.setWatchlistStatus(media, previousStatus)
                 }
             },
-            onPlaylistAction = { msg -> snackbarController.show(msg) },
-            onDismiss = { watchlistSheetMedia = null }
+                onPlaylistAction = { msg -> snackbarController.show(msg) },
+                onDismiss = { watchlistSheetMedia = null },
+            )
         )
     }
 

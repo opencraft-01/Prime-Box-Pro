@@ -126,6 +126,8 @@ import com.primebox.app.pro.data.recommender.RecommenderLaunchIntent
 import com.primebox.app.pro.data.recommender.SeedMediaItem
 import com.primebox.app.pro.ui.theme.LocalReduceMotion
 import com.primebox.app.pro.ui.details.sheets.MediaDetailsActionSheet
+import com.primebox.app.pro.ui.details.sheets.MediaDetailsActionSheetState
+import com.primebox.app.pro.ui.details.sheets.MediaDetailsActionSheetCallbacks
 import com.primebox.app.pro.ui.details.sheets.SheetScreen
 import com.primebox.app.pro.ui.library.components.AddToPlaylistSheet
 import com.primebox.app.pro.ui.library.components.AddToPlaylistSheetState
@@ -1579,21 +1581,24 @@ fun MediaDetailsScreen(
             } else null
 
             MediaDetailsActionSheet(
-                mediaId = detail.id,
-                title = detail.title,
-                posterUrl = detail.posterUrl ?: detail.backdropUrl,
-                backdropUrl = detail.backdropUrl ?: detail.posterUrl,
-                isTvSeries = isTv,
-                year = detail.year,
-                provider = provider,
-                seasonNumber = currentEp?.seasonNumber,
-                episodeNumber = currentEp?.episodeNumber,
-                episodeTitle = currentEp?.title,
-                episodeData = currentEp?.data,
-                initialScreen = SheetScreen.WATCHLIST_CATEGORY,
-                watchlistStatus = watchlistStatus,
-                hazeState = detailsHazeState,
-                onSelectWatchlistCategory = { statusKey, label ->
+                state = MediaDetailsActionSheetState(
+                    mediaId = detail.id,
+                    title = detail.title,
+                    posterUrl = detail.posterUrl ?: detail.backdropUrl,
+                    backdropUrl = detail.backdropUrl ?: detail.posterUrl,
+                    isTvSeries = isTv,
+                    year = detail.year,
+                    provider = provider,
+                    seasonNumber = currentEp?.seasonNumber,
+                    episodeNumber = currentEp?.episodeNumber,
+                    episodeTitle = currentEp?.title,
+                    episodeData = currentEp?.data,
+                    initialScreen = SheetScreen.WATCHLIST_CATEGORY,
+                    watchlistStatus = watchlistStatus,
+                    hazeState = detailsHazeState,
+                ),
+                callbacks = MediaDetailsActionSheetCallbacks(
+                    onSelectWatchlistCategory = { statusKey, label ->
                     val isMove = !watchlistStatus.isNullOrBlank() && watchlistStatus != statusKey
                     val toastMsg = if (isMove) {
                         context.getString(R.string.home_moved_to_status, label)
@@ -1603,7 +1608,7 @@ fun MediaDetailsScreen(
                     viewModel.setWatchlistCategory(statusKey) { err -> snackbarController.show(err) }
                     snackbarController.show(toastMsg)
                 },
-                onRemoveFromWatchlist = {
+                    onRemoveFromWatchlist = {
                     val previousStatus = watchlistStatus ?: "TO_BE_WATCHED"
                     viewModel.setWatchlistCategory("REMOVE") { err -> snackbarController.show(err) }
                     snackbarController.show(
@@ -1614,8 +1619,9 @@ fun MediaDetailsScreen(
                         viewModel.setWatchlistCategory(previousStatus) { err -> snackbarController.show(err) }
                     }
                 },
-                onPlaylistAction = { msg -> snackbarController.show(msg) },
-                onDismiss = { showWatchlistSheet = false }
+                    onPlaylistAction = { msg -> snackbarController.show(msg) },
+                    onDismiss = { showWatchlistSheet = false },
+                )
             )
         }
 

@@ -127,28 +127,54 @@ enum class SheetScreen {
  *
  * Implements smooth 60fps in-sheet transitions with back stack preservation.
  */
+data class MediaDetailsActionSheetState(
+    val mediaId: String,
+    val title: String,
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+    val isTvSeries: Boolean = false,
+    val year: Int? = null,
+    val provider: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val episodeTitle: String? = null,
+    val episodeData: String? = null,
+    val initialScreen: SheetScreen = SheetScreen.WATCHLIST_CATEGORY,
+    val watchlistStatus: String? = null,
+    val hazeState: HazeState? = null
+)
+
+data class MediaDetailsActionSheetCallbacks(
+    val onSelectWatchlistCategory: ((categoryKey: String, categoryLabel: String) -> Unit)? = null,
+    val onRemoveFromWatchlist: (() -> Unit)? = null,
+    val onPlaylistAction: ((message: String) -> Unit)? = null,
+    val onDismiss: () -> Unit
+)
+
 @Composable
 fun MediaDetailsActionSheet(
-    mediaId: String,
-    title: String,
-    posterUrl: String? = null,
-    backdropUrl: String? = null,
-    isTvSeries: Boolean = false,
-    year: Int? = null,
-    provider: String? = null,
-    seasonNumber: Int? = null,
-    episodeNumber: Int? = null,
-    episodeTitle: String? = null,
-    episodeData: String? = null,
-    initialScreen: SheetScreen = SheetScreen.WATCHLIST_CATEGORY,
-    watchlistStatus: String? = null,
-    onSelectWatchlistCategory: ((categoryKey: String, categoryLabel: String) -> Unit)? = null,
-    onRemoveFromWatchlist: (() -> Unit)? = null,
-    onPlaylistAction: ((message: String) -> Unit)? = null,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    state: MediaDetailsActionSheetState,
+    callbacks: MediaDetailsActionSheetCallbacks,
+    modifier: Modifier = Modifier
 ) {
+    val mediaId = state.mediaId
+    val title = state.title
+    val posterUrl = state.posterUrl
+    val backdropUrl = state.backdropUrl
+    val isTvSeries = state.isTvSeries
+    val year = state.year
+    val provider = state.provider
+    val seasonNumber = state.seasonNumber
+    val episodeNumber = state.episodeNumber
+    val episodeTitle = state.episodeTitle
+    val episodeData = state.episodeData
+    val initialScreen = state.initialScreen
+    val watchlistStatus = state.watchlistStatus
+    val hazeState = state.hazeState
+    val onSelectWatchlistCategory = callbacks.onSelectWatchlistCategory
+    val onRemoveFromWatchlist = callbacks.onRemoveFromWatchlist
+    val onPlaylistAction = callbacks.onPlaylistAction
+    val onDismiss = callbacks.onDismiss
     val context = LocalContext.current
     val playlistRepository = remember { PlaylistRepository.getInstance(context) }
     val userPlaylists by playlistRepository.userPlaylists.collectAsState()
