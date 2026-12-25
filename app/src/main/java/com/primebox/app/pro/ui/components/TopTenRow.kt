@@ -277,7 +277,8 @@ private fun TopTenRankCardPosterTinted(
 ) {
     val scaleMode = LocalCardScaleMode.current
     val sharedCtx = com.primebox.app.pro.ui.navigation.LocalSharedCtx.current
-    val transformKey = com.primebox.app.pro.ui.navigation.rememberCardTransformKey(item.id)
+    val cardTransform = com.primebox.app.pro.ui.navigation.rememberCardTransform(item.id)
+    val transformKey = cardTransform.key
     val posterWidth = CardDimensions.verticalWidth(scaleMode)
     val posterHeight = posterWidth / Dimens.posterAspectRatio
 
@@ -331,7 +332,7 @@ private fun TopTenRankCardPosterTinted(
                 scaleDown = 1f,
                 interactionSource = interactionSource,
                 onClick = {
-                    com.primebox.app.pro.ui.navigation.ContainerTaps.tapped(item.id, transformKey)
+                    cardTransform.tap()
                     onClick()
                 },
                 onLongClick = onLongClick
@@ -384,6 +385,7 @@ private fun TopTenRankCardPosterTinted(
                 .width(posterWidth)
                 .fillMaxHeight()
                 .align(Alignment.CenterEnd)
+                .then(cardTransform.tracker)
                 .zIndex(2f)
                 .graphicsLayer {
                     scaleX = cardScale
@@ -425,7 +427,8 @@ private fun TopTenRankCardCinemaOutline(
 ) {
     val scaleMode = LocalCardScaleMode.current
     val sharedCtx = com.primebox.app.pro.ui.navigation.LocalSharedCtx.current
-    val transformKey = com.primebox.app.pro.ui.navigation.rememberCardTransformKey(item.id)
+    val cardTransform = com.primebox.app.pro.ui.navigation.rememberCardTransform(item.id)
+    val transformKey = cardTransform.key
     val posterWidth = CardDimensions.verticalWidth(scaleMode)
     val posterHeight = posterWidth / Dimens.posterAspectRatio
     val isAmoled = com.primebox.app.pro.ui.theme.LocalAmoledMode.current
@@ -472,7 +475,7 @@ private fun TopTenRankCardCinemaOutline(
                 scaleDown = 1f,
                 interactionSource = interactionSource,
                 onClick = {
-                    com.primebox.app.pro.ui.navigation.ContainerTaps.tapped(item.id, transformKey)
+                    cardTransform.tap()
                     onClick()
                 },
                 onLongClick = onLongClick
@@ -524,6 +527,7 @@ private fun TopTenRankCardCinemaOutline(
                 .width(posterWidth)
                 .fillMaxHeight()
                 .align(Alignment.CenterEnd)
+                .then(cardTransform.tracker)
                 .zIndex(2f)
                 .drawBehind {
                     val shadowW = 18.dp.toPx()

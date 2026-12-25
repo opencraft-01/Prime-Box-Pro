@@ -1,5 +1,8 @@
 package com.primebox.app.pro.ui.details
 
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.flow.first
 import android.app.Activity
@@ -499,7 +502,8 @@ fun MediaDetailsScreen(
     }
     // Building the full page mid-animation drops frames, so it waits until the page has opened.
     val pageTransition = sharedCtx?.av?.transition
-    var pageSettled by remember { mutableStateOf(pageTransition == null) }
+    // Saveable: coming back from the player must show the page at once, not the loader again.
+    var pageSettled by rememberSaveable(mediaId) { mutableStateOf(pageTransition == null) }
     LaunchedEffect(pageTransition) {
         if (!pageSettled && pageTransition != null) {
             kotlinx.coroutines.withTimeoutOrNull(900L) {
@@ -512,7 +516,27 @@ fun MediaDetailsScreen(
         }
     }
     val loaded = uiState
-    val displayState = if (!pageSettled && loaded is MediaDetailsUiState.Success) {
+    // Fetch the header art and title logo first, so the page arrives whole instead of in pieces.
+    var artReady by rememberSaveable(mediaId) { mutableStateOf(false) }
+    val artContext = LocalContext.current
+    val successDetail = (loaded as? MediaDetailsUiState.Success)?.detail
+    LaunchedEffect(successDetail?.id, pageSettled) {
+        if (successDetail != null && pageSettled && !artReady) {
+            kotlinx.coroutines.withTimeoutOrNull(700L) {
+                val loader = coil3.SingletonImageLoader.get(artContext)
+                kotlinx.coroutines.coroutineScope {
+                    listOfNotNull(
+                        successDetail.backdropUrl ?: successDetail.posterUrl,
+                        successDetail.logoUrl
+                    ).map { url ->
+                        async { loader.execute(ImageRequest.Builder(artContext).data(url).build()) }
+                    }.awaitAll()
+                }
+            }
+            artReady = true
+        }
+    }
+    val displayState = if (loaded is MediaDetailsUiState.Success && !artReady) {
         MediaDetailsUiState.Loading(
             title = initialTitle,
             posterUrl = initialPosterUrl,
@@ -525,7 +549,6 @@ fun MediaDetailsScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(screenBg)
                 // Target side of the container transform: the thumbnail grows into this page.
                 .let { base ->
                     base.detailTransformTarget(
@@ -533,17 +556,21 @@ fun MediaDetailsScreen(
                         key = transformKey
                     )
                 }
+                // Inside the transform: painted before it, this covered the whole screen in black.
+                .background(screenBg)
         ) {
-            Crossfade(
+            AnimatedContent(
                 targetState = displayState,
-                animationSpec = if (rootReduceMotion) {
-                    snap()
-                } else {
-                    tween(
-                        durationMillis = Motion.DurationEnter,
-                        easing = Motion.EaseOutQuint
-                    )
+                transitionSpec = {
+                    if (rootReduceMotion) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (fadeIn(tween(420, delayMillis = 60)) +
+                            slideInVertically(tween(480, easing = Motion.EaseOutQuint)) { it / 24 }) togetherWith
+                            fadeOut(tween(260))
+                    }
                 },
+                contentKey = { it::class },
                 label = "MediaDetailsTransition"
             ) { state ->
             when (state) {
@@ -560,7 +587,8 @@ fun MediaDetailsScreen(
                         logoUrl = resolvedLogo,
                         screenBg = screenBg,
                         onBack = onBack,
-                        heroPosterUrl = initialPosterUrl.takeIf { openedFromCard && !windowDims.isWideViewport }
+                        heroPosterUrl = initialPosterUrl.takeIf { openedFromCard && !windowDims.isWideViewport },
+                        settled = pageSettled
                     )
                 }
 
@@ -2361,7 +2389,8 @@ private fun MediaDetailsLoadingView(
     screenBg: Color,
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
-    heroPosterUrl: String? = null
+    heroPosterUrl: String? = null,
+    settled: Boolean = false
 ) {
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
@@ -2409,10 +2438,40 @@ private fun MediaDetailsLoadingView(
         ) {
         // 1. Opened from a thumbnail: the same artwork, full strength, so the card itself grows
         if (!heroPosterUrl.isNullOrBlank()) {
+            val screen = LocalConfiguration.current
+            val headerHeight = (screen.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
+            // full poster while the card grows, then it glides up into the page header
+            val heroHeight by animateDpAsState(
+                targetValue = if (settled) headerHeight else (screen.screenWidthDp * 1.5f).dp,
+                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.9f, stiffness = 220f),
+                label = "heroSettle"
+            )
+            val skeletonAlpha by animateFloatAsState(
+                targetValue = if (settled) 1f else 0f,
+                animationSpec = tween(320),
+                label = "skeletonIn"
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = headerHeight + 88.dp, start = 16.dp, end = 16.dp)
+                    .graphicsLayer { alpha = skeletonAlpha },
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                listOf(0.45f to 12.dp, 1f to 48.dp, 1f to 52.dp, 1f to 12.dp, 0.92f to 12.dp, 0.7f to 12.dp)
+                    .forEach { (widthFraction, barHeight) ->
+                        Box(
+                            Modifier
+                                .fillMaxWidth(widthFraction)
+                                .height(barHeight)
+                                .background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(barHeight / 3))
+                        )
+                    }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
+                    .height(heroHeight)
                     .align(Alignment.TopCenter)
             ) {
                 AsyncImage(
@@ -2473,7 +2532,7 @@ private fun MediaDetailsLoadingView(
                 // below the artwork when the poster is showing
                 .align(
                     if (heroPosterUrl.isNullOrBlank()) Alignment.Center
-                    else androidx.compose.ui.BiasAlignment(0f, 0.62f)
+                    else androidx.compose.ui.BiasAlignment(-0.85f, -0.04f)
                 )
                 .padding(horizontal = Dimens.spacing32)
                 .graphicsLayer {

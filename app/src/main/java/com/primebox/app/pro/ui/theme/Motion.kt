@@ -613,11 +613,11 @@ object EuthopiarNavTransitions {
         fadeOut(tween(ContainerCloseMillis), targetAlpha = 0.99f)
 
     fun containerListExit(): ExitTransition =
-        scaleOut(tween(ContainerCloseMillis, easing = ContainerCloseEasing), targetScale = ContainerRecedeScale) +
+        scaleOut(tween(ContainerCloseMillis, easing = ContainerCloseEasing), targetScale = ContainerRecedeScale, transformOrigin = com.primebox.app.pro.ui.navigation.ContainerTaps.origin) +
             fadeOut(tween(ContainerCloseMillis, easing = ContainerCloseEasing), targetAlpha = ContainerRecedeAlpha)
 
     fun containerListEnter(): EnterTransition =
-        scaleIn(tween(ContainerCloseMillis, easing = ContainerCloseEasing), initialScale = ContainerRecedeScale) +
+        scaleIn(tween(ContainerCloseMillis, easing = ContainerCloseEasing), initialScale = ContainerRecedeScale, transformOrigin = com.primebox.app.pro.ui.navigation.ContainerTaps.origin) +
             fadeIn(tween(ContainerCloseMillis, easing = ContainerCloseEasing), initialAlpha = ContainerRecedeAlpha)
 
     fun detailsEnter(reduceMotion: Boolean): EnterTransition =

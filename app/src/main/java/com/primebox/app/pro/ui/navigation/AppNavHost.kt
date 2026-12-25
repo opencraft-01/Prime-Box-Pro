@@ -762,6 +762,8 @@ fun AppNavHost(
                     )
                 },
                 exitTransition = {
+                    com.primebox.app.pro.ui.navigation.ContainerTaps.depthActive =
+                        !reduceMotion && targetState.isCardDetails()
                     if (!reduceMotion && targetState.isCardDetails()) {
                         EuthopiarNavTransitions.containerListExit()
                     } else {
@@ -775,6 +777,8 @@ fun AppNavHost(
                     }
                 },
                 popEnterTransition = {
+                    com.primebox.app.pro.ui.navigation.ContainerTaps.depthActive =
+                        !reduceMotion && initialState.isCardDetails()
                     if (!reduceMotion && initialState.isCardDetails()) {
                         EuthopiarNavTransitions.containerListEnter()
                     } else {
@@ -809,6 +813,7 @@ fun AppNavHost(
                     onOpenRecommender = { navController.navigateSafely("recommender") },
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(this@composable.cardDepthBlur())
                         .then(navbarHazeModifier),
                     onMediaClick = { item: MediaItem ->
                         navController.navigateSafely(

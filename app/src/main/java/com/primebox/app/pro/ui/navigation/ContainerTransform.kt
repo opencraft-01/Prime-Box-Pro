@@ -7,6 +7,15 @@
 
 package com.primebox.app.pro.ui.navigation
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.AnimatedVisibilityScope
 import android.os.Build
 import android.view.RoundedCorner
 import android.view.View
@@ -48,15 +57,23 @@ const val ContainerCloseMillis = 520
 val ContainerCloseEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 /** how far the list behind shrinks and fades while the page is open */
-const val ContainerRecedeScale = 0.92f
-const val ContainerRecedeAlpha = 0.45f
+const val ContainerRecedeScale = 1.12f
+const val ContainerRecedeAlpha = 0.4f
 
 /** Which card was tapped last, so only that one (not its twin in another row) morphs into the page. */
 object ContainerTaps {
     private var mediaId: String? = null
     private var sourceKey: String? = null
 
-    fun tapped(id: String, key: String) {
+    /** Where the tapped card sits on screen (0..1): the list zooms around this point. */
+    var origin = TransformOrigin.Center
+        private set
+
+    /** True while the list is zooming behind (or back from behind) a card's page. */
+    var depthActive = false
+
+    fun tapped(id: String, key: String, at: TransformOrigin) {
+        origin = at
         mediaId = id
         sourceKey = key
     }
@@ -73,9 +90,41 @@ object ContainerTaps {
 
 /** Per card instance, survives the trip to the details page and back. */
 @Composable
-fun rememberCardTransformKey(mediaId: String): String {
+fun rememberCardTransform(mediaId: String): CardTransform {
     val token = rememberSaveable(mediaId) { UUID.randomUUID().toString() }
-    return "detail|$mediaId|$token"
+    val view = LocalView.current
+    return remember(mediaId, token, view) { CardTransform(mediaId, "detail|$mediaId|$token", view) }
+}
+
+class CardTransform(private val mediaId: String, val key: String, private val view: View) {
+    private var bounds = Rect.Zero
+
+    val tracker: Modifier = Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }
+
+    fun tap() {
+        val w = view.rootView.width.toFloat()
+        val h = view.rootView.height.toFloat()
+        val at = if (w > 0f && h > 0f) {
+            TransformOrigin((bounds.center.x / w).coerceIn(0f, 1f), (bounds.center.y / h).coerceIn(0f, 1f))
+        } else {
+            TransformOrigin.Center
+        }
+        ContainerTaps.tapped(mediaId, key, at)
+    }
+}
+
+/** Soft-focus on everything around the card while it opens or closes, like iOS. Android 12+. */
+@Composable
+fun AnimatedVisibilityScope.cardDepthBlur(): Modifier {
+    val radius = transition.animateFloat(
+        transitionSpec = { tween(ContainerCloseMillis, easing = ContainerCloseEasing) },
+        label = "cardDepthBlur"
+    ) { if (it == EnterExitState.Visible) 0f else 1f }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Modifier
+    return Modifier.graphicsLayer {
+        val px = radius.value * 16.dp.toPx()
+        renderEffect = if (ContainerTaps.depthActive && px > 0.5f) BlurEffect(px, px, TileMode.Clamp) else null
+    }
 }
 
 private object ContainerRegistry {

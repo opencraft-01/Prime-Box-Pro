@@ -1,5 +1,9 @@
 package com.primebox.app.pro.ui.components
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -400,11 +404,14 @@ fun UpdateInfoDialog(
         if (reduceMotion) {
             dialogProgress.snapTo(1f)
         } else {
+            // let the dialog compose and measure first, so that cost does not eat the motion
+            withFrameNanos { }
+            withFrameNanos { }
             dialogProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = if (openedFromPill) {
                     // soft, slightly bouncy: the drop falls, then blooms and wobbles
-                    spring(dampingRatio = 0.72f, stiffness = 150f, visibilityThreshold = 0.001f)
+                    spring(dampingRatio = 0.82f, stiffness = 210f, visibilityThreshold = 0.001f)
                 } else {
                     EuthopiarMotionTokens.SpringDialogScale
                 }
@@ -426,7 +433,7 @@ fun UpdateInfoDialog(
                     dialogProgress.animateTo(
                         targetValue = 0f,
                         animationSpec = if (latestOrigin?.isEmpty == false) {
-                            tween(durationMillis = 480, easing = FastOutSlowInEasing)
+                            tween(durationMillis = 440, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f))
                         } else {
                             tween(durationMillis = Motion.DurationExit, easing = HudExitEasing)
                         }
@@ -440,15 +447,9 @@ fun UpdateInfoDialog(
     BackHandler { dismissWithAnim() }
 
     val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
-    val animValue = dialogProgress.value
     val targetScrim = if (isLiquidGlass) EuthopiarLiquidGlassTokens.DialogScrimAlpha else EuthopiarGlassTokens.ScrimAlpha
     val scrimTint = if (isLiquidGlass) EuthopiarLiquidGlassTokens.DialogScrimTint else Color.Black
-    val scrimAlpha = if (reduceMotion) targetScrim else (targetScrim * animValue).coerceIn(0f, targetScrim)
     val initialScale = if (isLiquidGlass) EuthopiarMotionTokens.LiquidDialogInitialScale else EuthopiarMotionTokens.DialogInitialScale
-    val cardScale = if (reduceMotion) 1f else initialScale + (1f - initialScale) * animValue
-    val cardTranslationY = if (reduceMotion) 0f else (1f - animValue) * (if (isLiquidGlass) 28f else 24f)
-    val cardAlpha = if (reduceMotion) 1f else animValue.coerceIn(0f, 1f)
-
     val cardFill = EuthopiarGlassTokens.cardFill(isAmoled)
     val isDownloading = downloadState is ApkDownloadState.Downloading
     val isReadyToInstall = downloadState is ApkDownloadState.ReadyToInstall
@@ -469,19 +470,22 @@ fun UpdateInfoDialog(
     val dialogRadius = with(density) { EuthopiarGlassTokens.RadiusDialog.toPx() }
 
     val restRect = restTopLeft?.let { Rect(it, cardSize.toSize()) }
-    val frame = if (pill != null && restRect != null) {
-        liquidFrame(animValue, pill, restRect, dialogRadius, density.density)
-    } else null
-    // the same frame in the card's own coordinates
-    val localRect = if (frame != null && restRect != null) {
-        frame.rect.translate(-restRect.left, -restRect.top)
-    } else null
-    val surfaceShape = if (frame == null || abs(animValue - 1f) < 0.002f) {
-        ShapeDialog
-    } else {
-        RoundedCornerShape(with(density) { frame.radius.toDp() })
+    // Progress is only read in layout / draw, so a frame of motion never recomposes the dialog.
+    val frameNow: () -> LiquidFrame? = {
+        if (pill != null && restRect != null) {
+            liquidFrame(dialogProgress.value, pill, restRect, dialogRadius)
+        } else null
     }
-    val contentAlpha = if (growFromPill) ((animValue - 0.68f) / 0.3f).coerceIn(0f, 1f) else 1f
+    // the same frame in the card's own coordinates
+    val localRectNow: () -> Rect? = {
+        val rest = restRect
+        if (rest != null) frameNow()?.rect?.translate(-rest.left, -rest.top) else null
+    }
+    val latestFrame by rememberUpdatedState(frameNow)
+    val morphShape = remember(dialogRadius) { MorphShape { latestFrame()?.radius ?: dialogRadius } }
+    val surfaceShape = if (growFromPill) morphShape else ShapeDialog
+    // the soft shadow is costly to redraw at a new size, so it joins once the glass is at rest
+    val moving by remember { derivedStateOf { abs(dialogProgress.value - 1f) > 0.02f } }
 
     Box(
         modifier = modifier
@@ -498,14 +502,20 @@ fun UpdateInfoDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(scrimTint.copy(alpha = scrimAlpha))
+                .drawBehind {
+                    val a = if (reduceMotion) 1f else dialogProgress.value.coerceIn(0f, 1f)
+                    drawRect(scrimTint.copy(alpha = targetScrim * a))
+                }
         )
 
-        if (pill != null && frame != null) {
+        if (pill != null) {
             LiquidNeck(
-                progress = animValue,
+                progress = { dialogProgress.value },
                 pill = pill,
-                body = frame.copy(rect = frame.rect.translate(0f, swipeOffsetY * animValue.coerceIn(0f, 1f)))
+                body = {
+                    val p = dialogProgress.value.coerceIn(0f, 1f)
+                    frameNow()?.let { it.copy(rect = it.rect.translate(0f, swipeOffsetY * p)) }
+                }
             )
         }
 
@@ -557,15 +567,18 @@ fun UpdateInfoDialog(
                         }
                     }
                     .graphicsLayer {
+                        val p = dialogProgress.value
                         if (growFromPill) {
                             // the shape itself morphs, so nothing is scaled or squashed
-                            translationY = swipeOffsetY * animValue.coerceIn(0f, 1f)
+                            translationY = swipeOffsetY * p.coerceIn(0f, 1f)
                             alpha = if (restRect == null) 0f else 1f
                         } else {
-                            scaleX = cardScale
-                            scaleY = cardScale
-                            translationY = cardTranslationY + swipeOffsetY
-                            alpha = cardAlpha
+                            val scale = if (reduceMotion) 1f else initialScale + (1f - initialScale) * p
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = swipeOffsetY +
+                                if (reduceMotion) 0f else (1f - p) * (if (isLiquidGlass) 28f else 24f)
+                            alpha = if (reduceMotion) 1f else p.coerceIn(0f, 1f)
                         }
                     }
                     .widthIn(max = if (windowDimensions.isWideViewport) 520.dp else 400.dp)
@@ -581,12 +594,14 @@ fun UpdateInfoDialog(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .liquidBounds(localRect)
-                        .glassElevationShadow(
-                        cornerRadius = EuthopiarGlassTokens.RadiusDialog,
-                        elevationAlpha = if (isLiquidGlass) 0.36f else 0.22f,
-                        ambientBlur = 20.dp,
-                        ambientDrop = 10.dp
+                        .liquidBounds(localRectNow)
+                        .then(
+                            if (growFromPill && moving) Modifier else Modifier.glassElevationShadow(
+                                cornerRadius = EuthopiarGlassTokens.RadiusDialog,
+                                elevationAlpha = if (isLiquidGlass) 0.36f else 0.22f,
+                                ambientBlur = 20.dp,
+                                ambientDrop = 10.dp
+                            )
                         )
                         .euthopiarGlassCard(
                             shape = surfaceShape,
@@ -600,11 +615,12 @@ fun UpdateInfoDialog(
                         .fillMaxWidth()
                         .drawWithContent {
                             val scope = this
-                            val rect = localRect ?: Rect(Offset.Zero, size)
+                            val frame = frameNow()
+                            val rect = localRectNow() ?: Rect(Offset.Zero, size)
                             val path = roundPath(rect, frame?.radius ?: dialogRadius)
                             clipPath(path) { scope.drawContent() }
                             // bright liquid rim + top glint, strongest while the glass is moving
-                            val wet = if (frame != null) (1f - animValue).coerceIn(0f, 1f) else 0f
+                            val wet = if (frame != null) (1f - dialogProgress.value).coerceIn(0f, 1f) else 0f
                             if (wet > 0.01f) {
                                 drawPath(
                                     path,
@@ -632,7 +648,11 @@ fun UpdateInfoDialog(
                                 )
                             }
                         }
-                        .graphicsLayer { alpha = contentAlpha }
+                        .graphicsLayer {
+                            alpha = if (growFromPill) {
+                                ((dialogProgress.value - 0.55f) / 0.4f).coerceIn(0f, 1f)
+                            } else 1f
+                        }
                 ) {
                     // Header Block
                     Column(

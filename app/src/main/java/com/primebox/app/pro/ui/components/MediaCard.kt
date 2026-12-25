@@ -189,17 +189,19 @@ fun MediaCard(
         add(typeLabel)
     }.joinToString(", ")
 
-    val transformKey = com.primebox.app.pro.ui.navigation.rememberCardTransformKey(item.id)
+    val cardTransform = com.primebox.app.pro.ui.navigation.rememberCardTransform(item.id)
+    val transformKey = cardTransform.key
 
     Column(
         modifier = modifier
+            .then(cardTransform.tracker)
             .width(cardWidth)
             .semantics(mergeDescendants = true) {
                 contentDescription = a11yDescription
             }
             .pressable(
                 onClick = {
-                    com.primebox.app.pro.ui.navigation.ContainerTaps.tapped(item.id, transformKey)
+                    cardTransform.tap()
                     onClick()
                 },
                 onLongClick = onLongClick
