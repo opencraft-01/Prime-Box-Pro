@@ -1,5 +1,9 @@
 package com.primebox.app.pro.ui.theme
 
+import com.primebox.app.pro.ui.navigation.ContainerCloseEasing
+import com.primebox.app.pro.ui.navigation.ContainerCloseMillis
+import com.primebox.app.pro.ui.navigation.ContainerRecedeAlpha
+import com.primebox.app.pro.ui.navigation.ContainerRecedeScale
 import android.os.SystemClock
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -600,6 +604,22 @@ object EuthopiarNavTransitions {
             targetOffsetX = { fullWidth -> if (isRtl) -fullWidth else fullWidth }
         ) + fadeOut(tween(210, delayMillis = 30, easing = Motion.EaseOutQuint))
 
+    // Card -> page (container transform). The page itself is animated by sharedBounds;
+    // these only keep both screens alive and let the list behind recede, like iOS.
+    fun containerPageEnter(): EnterTransition =
+        fadeIn(tween(600), initialAlpha = 0.99f)
+
+    fun containerPageExit(): ExitTransition =
+        fadeOut(tween(ContainerCloseMillis), targetAlpha = 0.99f)
+
+    fun containerListExit(): ExitTransition =
+        scaleOut(tween(ContainerCloseMillis, easing = ContainerCloseEasing), targetScale = ContainerRecedeScale) +
+            fadeOut(tween(ContainerCloseMillis, easing = ContainerCloseEasing), targetAlpha = ContainerRecedeAlpha)
+
+    fun containerListEnter(): EnterTransition =
+        scaleIn(tween(ContainerCloseMillis, easing = ContainerCloseEasing), initialScale = ContainerRecedeScale) +
+            fadeIn(tween(ContainerCloseMillis, easing = ContainerCloseEasing), initialAlpha = ContainerRecedeAlpha)
+
     fun detailsEnter(reduceMotion: Boolean): EnterTransition =
         if (reduceMotion) fadeIn(snap())
         else fadeIn(tween(260, easing = Motion.EaseOutQuint)) +
@@ -688,7 +708,10 @@ fun Modifier.gpuStaggeredEntrance(
 
     // Rows past the stagger window appear instantly. Animating them made the home feed
     // stutter whenever a new rail scrolled into view.
-    if (reduceMotion || alreadyRevealed || index > Motion.MaxStaggerIndex) {
+    // No row animation while the splash portal is opening: the portal is the entrance.
+    val duringSplash = com.primebox.app.pro.ui.splash.AppLaunchCoordinator.isIgnitionActive.value
+
+    if (reduceMotion || alreadyRevealed || duringSplash || index > Motion.MaxStaggerIndex) {
         LaunchedEffect(key) { revealedKeys?.add(key) }
         return@composed this
     }

@@ -578,6 +578,10 @@ class AppUpdateManager private constructor(private val context: Context) {
         _bannerDismissedForSession.value = true
     }
 
+    fun restoreBannerForSession() {
+        _bannerDismissedForSession.value = false
+    }
+
     fun markAutoPopupShownForSession() {
         _autoPopupShownForSession.value = true
     }

@@ -1,5 +1,6 @@
 package com.primebox.app.pro.ui.components
 
+import com.primebox.app.pro.ui.navigation.detailTransformSource
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -275,6 +276,8 @@ private fun TopTenRankCardPosterTinted(
     onLongClick: (() -> Unit)? = null
 ) {
     val scaleMode = LocalCardScaleMode.current
+    val sharedCtx = com.primebox.app.pro.ui.navigation.LocalSharedCtx.current
+    val transformKey = com.primebox.app.pro.ui.navigation.rememberCardTransformKey(item.id)
     val posterWidth = CardDimensions.verticalWidth(scaleMode)
     val posterHeight = posterWidth / Dimens.posterAspectRatio
 
@@ -327,7 +330,10 @@ private fun TopTenRankCardPosterTinted(
             .pressable(
                 scaleDown = 1f,
                 interactionSource = interactionSource,
-                onClick = onClick,
+                onClick = {
+                    com.primebox.app.pro.ui.navigation.ContainerTaps.tapped(item.id, transformKey)
+                    onClick()
+                },
                 onLongClick = onLongClick
             )
             .tvFocusable(shape = ShapeS)
@@ -387,6 +393,9 @@ private fun TopTenRankCardPosterTinted(
                 .background(SurfaceLow)
                 .border(Dimens.HairlineWidth, com.primebox.app.pro.ui.theme.EuthopiarColors.HairlineDividerSubtle, ShapeS)
                 .topTenPosterOpticalLip()
+                .let { base ->
+                    base.detailTransformSource(sharedCtx, transformKey, com.primebox.app.pro.ui.theme.EuthopiarRadii.s)
+                }
         ) {
             AppAsyncImage(
                 model = item.posterUrl ?: item.backdropUrl,
@@ -415,6 +424,8 @@ private fun TopTenRankCardCinemaOutline(
     onLongClick: (() -> Unit)? = null
 ) {
     val scaleMode = LocalCardScaleMode.current
+    val sharedCtx = com.primebox.app.pro.ui.navigation.LocalSharedCtx.current
+    val transformKey = com.primebox.app.pro.ui.navigation.rememberCardTransformKey(item.id)
     val posterWidth = CardDimensions.verticalWidth(scaleMode)
     val posterHeight = posterWidth / Dimens.posterAspectRatio
     val isAmoled = com.primebox.app.pro.ui.theme.LocalAmoledMode.current
@@ -460,7 +471,10 @@ private fun TopTenRankCardCinemaOutline(
             .pressable(
                 scaleDown = 1f,
                 interactionSource = interactionSource,
-                onClick = onClick,
+                onClick = {
+                    com.primebox.app.pro.ui.navigation.ContainerTaps.tapped(item.id, transformKey)
+                    onClick()
+                },
                 onLongClick = onLongClick
             )
             .tvFocusable(shape = ShapeS)
@@ -537,6 +551,9 @@ private fun TopTenRankCardCinemaOutline(
                 .background(SurfaceLow)
                 .border(Dimens.HairlineWidth, com.primebox.app.pro.ui.theme.EuthopiarColors.HairlineDividerSubtle, ShapeS)
                 .topTenPosterOpticalLip()
+                .let { base ->
+                    base.detailTransformSource(sharedCtx, transformKey, com.primebox.app.pro.ui.theme.EuthopiarRadii.s)
+                }
         ) {
             AppAsyncImage(
                 model = item.posterUrl ?: item.backdropUrl,

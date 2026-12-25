@@ -762,22 +762,30 @@ fun AppNavHost(
                     )
                 },
                 exitTransition = {
-                    EuthopiarNavTransitions.tabExit(
-                        fromRoute = initialState.destination.route,
-                        toRoute = targetState.destination.route,
-                        reduceMotion = reduceMotion,
-                        isLiquidGlass = isLiquidStyleActive,
-                        isRtl = isRtl
-                    )
+                    if (!reduceMotion && targetState.isCardDetails()) {
+                        EuthopiarNavTransitions.containerListExit()
+                    } else {
+                        EuthopiarNavTransitions.tabExit(
+                            fromRoute = initialState.destination.route,
+                            toRoute = targetState.destination.route,
+                            reduceMotion = reduceMotion,
+                            isLiquidGlass = isLiquidStyleActive,
+                            isRtl = isRtl
+                        )
+                    }
                 },
                 popEnterTransition = {
-                    EuthopiarNavTransitions.tabEnter(
-                        fromRoute = initialState.destination.route,
-                        toRoute = targetState.destination.route,
-                        reduceMotion = reduceMotion,
-                        isLiquidGlass = isLiquidStyleActive,
-                        isRtl = isRtl
-                    )
+                    if (!reduceMotion && initialState.isCardDetails()) {
+                        EuthopiarNavTransitions.containerListEnter()
+                    } else {
+                        EuthopiarNavTransitions.tabEnter(
+                            fromRoute = initialState.destination.route,
+                            toRoute = targetState.destination.route,
+                            reduceMotion = reduceMotion,
+                            isLiquidGlass = isLiquidStyleActive,
+                            isRtl = isRtl
+                        )
+                    }
                 },
                 popExitTransition = {
                     EuthopiarNavTransitions.tabExit(
@@ -961,10 +969,16 @@ fun AppNavHost(
                     navArgument("posterUrl") { type = NavType.StringType; nullable = true; defaultValue = null },
                     navArgument("logoUrl") { type = NavType.StringType; nullable = true; defaultValue = null }
                 ),
-                enterTransition = { EuthopiarNavTransitions.detailsEnter(reduceMotion) },
+                enterTransition = {
+                    if (!reduceMotion && targetState.isCardDetails()) EuthopiarNavTransitions.containerPageEnter()
+                    else EuthopiarNavTransitions.detailsEnter(reduceMotion)
+                },
                 exitTransition = { EuthopiarNavTransitions.detailsExit(reduceMotion) },
                 popEnterTransition = { EuthopiarNavTransitions.detailsPopEnter(reduceMotion) },
-                popExitTransition = { EuthopiarNavTransitions.detailsPopExit(reduceMotion) }
+                popExitTransition = {
+                    if (!reduceMotion && initialState.isCardDetails()) EuthopiarNavTransitions.containerPageExit()
+                    else EuthopiarNavTransitions.detailsPopExit(reduceMotion)
+                }
             ) { backStackEntry ->
                 val rawMediaId = backStackEntry.arguments?.getString("mediaId") ?: return@composable
                 val mediaId = safeDecode(rawMediaId)
@@ -2111,3 +2125,10 @@ internal fun buildPlayerRoute(
     val encodedEpTitle = episodeTitle?.let { rfc3986Encode(it) } ?: ""
     return "player/$encodedMediaId?provider=$encodedProv&type=$typeStr&episodeData=$encodedEpData&mediaTitle=$encodedTitle&episodeTitle=$encodedEpTitle&season=$season&episode=$episode"
 }
+
+/** True for a details page that was opened by tapping a thumbnail. */
+private fun androidx.navigation.NavBackStackEntry.isCardDetails(): Boolean =
+    destination.route?.startsWith("details/") == true &&
+        com.primebox.app.pro.ui.navigation.ContainerTaps.isFromCard(
+            arguments?.getString("mediaId")?.let { safeDecode(it) }
+        )

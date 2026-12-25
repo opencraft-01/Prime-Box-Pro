@@ -2,6 +2,8 @@ package com.primebox.app.pro.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,7 +18,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -24,24 +28,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
@@ -52,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import com.primebox.app.pro.data.update.ApkDownloadState
 import com.primebox.app.pro.data.update.AppUpdateManager
@@ -89,6 +100,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * Parsed node representation of a release changelog entry.
@@ -377,6 +389,10 @@ fun UpdateInfoDialog(
         }
     }
 
+    // Read through state: the gesture handlers keep the first lambda they were given.
+    val latestOrigin by rememberUpdatedState(originBounds)
+    // No pill yet when opening (launch auto-popup) -> open normally, but still collapse into it.
+    val openedFromPill = remember { originBounds != null && !originBounds.isEmpty }
     val dialogProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     var isDismissing by remember { mutableStateOf(false) }
 
@@ -386,7 +402,12 @@ fun UpdateInfoDialog(
         } else {
             dialogProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = EuthopiarMotionTokens.SpringDialogScale
+                animationSpec = if (openedFromPill) {
+                    // soft, slightly bouncy: the drop falls, then blooms and wobbles
+                    spring(dampingRatio = 0.72f, stiffness = 150f, visibilityThreshold = 0.001f)
+                } else {
+                    EuthopiarMotionTokens.SpringDialogScale
+                }
             )
         }
         delay(60L)
@@ -404,7 +425,11 @@ fun UpdateInfoDialog(
                 } else {
                     dialogProgress.animateTo(
                         targetValue = 0f,
-                        animationSpec = tween(durationMillis = Motion.DurationExit, easing = HudExitEasing)
+                        animationSpec = if (latestOrigin?.isEmpty == false) {
+                            tween(durationMillis = 480, easing = FastOutSlowInEasing)
+                        } else {
+                            tween(durationMillis = Motion.DurationExit, easing = HudExitEasing)
+                        }
                     )
                     onDismiss()
                 }
@@ -428,14 +453,35 @@ fun UpdateInfoDialog(
     val isDownloading = downloadState is ApkDownloadState.Downloading
     val isReadyToInstall = downloadState is ApkDownloadState.ReadyToInstall
 
-    // The pill the dialog grows out of: its resting size and centre, measured after layout.
+    // The pill the dialog drips out of, and the popup's own resting bounds (window coords).
     var cardSize by remember { mutableStateOf(IntSize.Zero) }
-    var containerCentre by remember { mutableStateOf(Offset.Zero) }
-    val growFromPill = originBounds != null && !reduceMotion
+    var restTopLeft by remember { mutableStateOf<Offset?>(null) }
+    var dockHeight by remember { mutableStateOf(0) }
+    val pill = originBounds?.takeIf {
+        !it.isEmpty && !reduceMotion && (openedFromPill || isDismissing)
+    }
+    val growFromPill = pill != null
 
-    // Swipe the bottom of the card upward -> the card slides back into the small pill.
+    // Swipe the bottom of the card upward -> the card flows back into the small pill.
     var swipeOffsetY by remember { mutableFloatStateOf(0f) }
-    val swipeUpThreshold = with(LocalDensity.current) { 56.dp.toPx() }
+    val density = LocalDensity.current
+    val swipeUpThreshold = with(density) { 44.dp.toPx() }
+    val dialogRadius = with(density) { EuthopiarGlassTokens.RadiusDialog.toPx() }
+
+    val restRect = restTopLeft?.let { Rect(it, cardSize.toSize()) }
+    val frame = if (pill != null && restRect != null) {
+        liquidFrame(animValue, pill, restRect, dialogRadius, density.density)
+    } else null
+    // the same frame in the card's own coordinates
+    val localRect = if (frame != null && restRect != null) {
+        frame.rect.translate(-restRect.left, -restRect.top)
+    } else null
+    val surfaceShape = if (frame == null || abs(animValue - 1f) < 0.002f) {
+        ShapeDialog
+    } else {
+        RoundedCornerShape(with(density) { frame.radius.toDp() })
+    }
+    val contentAlpha = if (growFromPill) ((animValue - 0.68f) / 0.3f).coerceIn(0f, 1f) else 1f
 
     Box(
         modifier = modifier
@@ -455,13 +501,20 @@ fun UpdateInfoDialog(
                 .background(scrimTint.copy(alpha = scrimAlpha))
         )
 
+        if (pill != null && frame != null) {
+            LiquidNeck(
+                progress = animValue,
+                pill = pill,
+                body = frame.copy(rect = frame.rect.translate(0f, swipeOffsetY * animValue.coerceIn(0f, 1f)))
+            )
+        }
+
         // Modal Dialog Card wrapped with full safeDrawing insets & outer margin
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = Dimens.spacing20, vertical = Dimens.spacing20)
-                .onGloballyPositioned { containerCentre = it.boundsInWindow().center },
+                .padding(horizontal = Dimens.spacing20, vertical = Dimens.spacing20),
             contentAlignment = Alignment.Center
         ) {
             val maxCardHeight = (windowDimensions.heightDp * if (windowDimensions.isCompactHeight) 0.88f else 0.78f)
@@ -469,22 +522,45 @@ fun UpdateInfoDialog(
             Box(
                 modifier = Modifier
                     .onSizeChanged { cardSize = it }
+                    // Both of these sit outside graphicsLayer, so the drag offset never moves them.
+                    .onGloballyPositioned { restTopLeft = it.positionInWindow() }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            // only a drag that starts on the bottom dock of the popup
+                            if (down.position.y < size.height - dockHeight) return@awaitEachGesture
+                            var dragging = false
+                            while (true) {
+                                // Initial pass: the buttons under the finger cannot steal the swipe
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val delta = change.position - down.position
+                                if (!dragging && change.pressed) {
+                                    if (delta.y < -viewConfiguration.touchSlop && -delta.y > abs(delta.x)) {
+                                        dragging = true
+                                    } else if (delta.getDistance() > viewConfiguration.touchSlop) {
+                                        break
+                                    }
+                                }
+                                if (dragging) {
+                                    change.consume()
+                                    swipeOffsetY = delta.y.coerceAtMost(0f)
+                                }
+                                if (!change.pressed) break
+                            }
+                            if (dragging && swipeOffsetY < -swipeUpThreshold) {
+                                // keep the offset: it eases out with the collapse, no jump back
+                                dismissWithAnim()
+                            } else if (!isDismissing) {
+                                swipeOffsetY = 0f
+                            }
+                        }
+                    }
                     .graphicsLayer {
-                        if (growFromPill && cardSize.width > 0 && cardSize.height > 0) {
-                            // Container transform: the card starts as the small pill and opens
-                            // out to its resting size, so it reads as the pill expanding.
-                            val e = animValue.coerceIn(0f, 1f)
-                            val restW = cardSize.width.toFloat()
-                            val restH = cardSize.height.toFloat()
-                            val w = originBounds!!.width + (restW - originBounds.width) * e
-                            val h = originBounds.height + (restH - originBounds.height) * e
-                            scaleX = (w / restW).coerceAtLeast(0.01f)
-                            scaleY = (h / restH).coerceAtLeast(0.01f)
-                            val cx = originBounds.center.x + (containerCentre.x - originBounds.center.x) * e
-                            val cy = originBounds.center.y + (containerCentre.y - originBounds.center.y) * e
-                            translationX = cx - containerCentre.x
-                            translationY = cy - containerCentre.y + swipeOffsetY
-                            alpha = cardAlpha
+                        if (growFromPill) {
+                            // the shape itself morphs, so nothing is scaled or squashed
+                            translationY = swipeOffsetY * animValue.coerceIn(0f, 1f)
+                            alpha = if (restRect == null) 0f else 1f
                         } else {
                             scaleX = cardScale
                             scaleY = cardScale
@@ -500,21 +576,63 @@ fun UpdateInfoDialog(
                         indication = null,
                         onClick = { /* prevent modal dismiss on card click */ }
                     )
-                    .glassElevationShadow(
+            ) {
+                // The glass body: really resized every frame so blur and rim follow the droplet.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .liquidBounds(localRect)
+                        .glassElevationShadow(
                         cornerRadius = EuthopiarGlassTokens.RadiusDialog,
                         elevationAlpha = if (isLiquidGlass) 0.36f else 0.22f,
                         ambientBlur = 20.dp,
                         ambientDrop = 10.dp
-                    )
-                    .euthopiarGlassCard(
-                        shape = ShapeDialog,
-                        hazeState = hazeState,
-                        isAmoled = isAmoled,
-                        useSpecularBrush = true
-                    )
-            ) {
+                        )
+                        .euthopiarGlassCard(
+                            shape = surfaceShape,
+                            hazeState = hazeState,
+                            isAmoled = isAmoled,
+                            useSpecularBrush = true
+                        )
+                )
                 Column(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawWithContent {
+                            val scope = this
+                            val rect = localRect ?: Rect(Offset.Zero, size)
+                            val path = roundPath(rect, frame?.radius ?: dialogRadius)
+                            clipPath(path) { scope.drawContent() }
+                            // bright liquid rim + top glint, strongest while the glass is moving
+                            val wet = if (frame != null) (1f - animValue).coerceIn(0f, 1f) else 0f
+                            if (wet > 0.01f) {
+                                drawPath(
+                                    path,
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.75f * wet),
+                                            Color.White.copy(alpha = 0.08f * wet),
+                                            Color.White.copy(alpha = 0.40f * wet)
+                                        ),
+                                        start = rect.topLeft,
+                                        end = rect.bottomRight
+                                    ),
+                                    style = Stroke(width = 1.5.dp.toPx())
+                                )
+                                val glint = min(rect.width, rect.height) * 0.22f
+                                val centre = Offset(rect.left + rect.width * 0.32f, rect.top + glint)
+                                drawCircle(
+                                    Brush.radialGradient(
+                                        listOf(Color.White.copy(alpha = 0.38f * wet), Color.Transparent),
+                                        center = centre,
+                                        radius = glint
+                                    ),
+                                    radius = glint,
+                                    center = centre
+                                )
+                            }
+                        }
+                        .graphicsLayer { alpha = contentAlpha }
                 ) {
                     // Header Block
                     Column(
@@ -649,26 +767,7 @@ fun UpdateInfoDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pointerInput(Unit) {
-                                var total = 0f
-                                detectVerticalDragGestures(
-                                    onDragStart = { total = 0f },
-                                    onVerticalDrag = { change, dragAmount ->
-                                        total += dragAmount
-                                        swipeOffsetY = total.coerceAtMost(0f)
-                                        change.consume()
-                                    },
-                                    onDragEnd = {
-                                        if (total < -swipeUpThreshold) {
-                                            swipeOffsetY = 0f
-                                            dismissWithAnim()
-                                        } else {
-                                            swipeOffsetY = 0f
-                                        }
-                                    },
-                                    onDragCancel = { swipeOffsetY = 0f }
-                                )
-                            }
+                            .onSizeChanged { dockHeight = it.height }
                             .background(
                                 if (isLiquidGlass) Color.Black.copy(alpha = 0.16f)
                                 else cardFill.copy(alpha = 0.36f)

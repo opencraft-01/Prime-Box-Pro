@@ -18,7 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlin.math.abs
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
@@ -50,7 +54,8 @@ fun HomeUpdateBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
-    onBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {}
+    onBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    hidden: Boolean = false
 ) {
     val context = LocalContext.current
     val updateManager = remember(context) { AppUpdateManager.getInstance(context) }
@@ -92,6 +97,10 @@ fun HomeUpdateBanner(
         modifier = modifier.fillMaxWidth()
     ) {
         if (availableRelease != null) {
+            // Pill gone (dismissed / skipped): forget its position.
+            DisposableEffect(Unit) {
+                onDispose { onBoundsChanged(androidx.compose.ui.geometry.Rect.Zero) }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -128,10 +137,20 @@ fun HomeUpdateBanner(
                 val expandFromPill: () -> Unit = {
                     onOpenUpdatePopup(availableRelease, currentVersion)
                 }
+                val currentExpand by rememberUpdatedState(expandFromPill)
+                val haptics = LocalHapticFeedback.current
                 val swipeDownThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
+
+                // While the popup is open the pill has "become" it, so hide the original.
+                val pillAlpha by animateFloatAsState(
+                    targetValue = if (hidden) 0f else 1f,
+                    animationSpec = if (reduceMotion) snap() else tween(if (hidden) 90 else 140),
+                    label = "updatePillHandOff"
+                )
 
                 Box(
                     modifier = Modifier
+                        .graphicsLayer { alpha = pillAlpha }
                         .widthIn(max = 460.dp)
                         .clip(ShapeFull)
                         .then(
@@ -178,40 +197,42 @@ fun HomeUpdateBanner(
                         }
                         .pointerInput(availableRelease.versionName) {
                             awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                var total = 0f
-                                var expanded = false
-                                var released = false
-                                // AwaitPointerEventScope's own withTimeoutOrNull - the restricted
-                                // scope does not allow kotlinx.coroutines' one.
-                                withTimeoutOrNull(3000L) {
+                                // Initial pass: this runs before the pill's own tap handler.
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                // true = swiped down, false = let go / moved away, null = held 3 seconds
+                                val result: Boolean? = withTimeoutOrNull(3000L) {
+                                    var swiped = false
+                                    var movedAway = false
                                     while (true) {
-                                        val event = awaitPointerEvent()
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!change.pressed) {
-                                            released = true
-                                            break
-                                        }
-                                        total += change.positionChange().y
-                                        if (total > swipeDownThreshold) {
-                                            expanded = true
-                                            break
-                                        }
-                                    }
-                                }
-                                if (!released && !expanded) {
-                                    // held for the full 3 seconds without letting go
-                                    expanded = true
-                                }
-                                if (expanded) {
-                                    // swallow the rest so the tap action does not also fire
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        change.consume()
                                         if (!change.pressed) break
+                                        val delta = change.position - down.position
+                                        if (delta.y > swipeDownThreshold && delta.y > abs(delta.x)) {
+                                            change.consume()
+                                            swiped = true
+                                            break
+                                        }
+                                        // a drag sideways or up is not a hold
+                                        if (abs(delta.x) > viewConfiguration.touchSlop * 3 ||
+                                            delta.y < -viewConfiguration.touchSlop * 3
+                                        ) {
+                                            movedAway = true
+                                            break
+                                        }
                                     }
-                                    expandFromPill()
+                                    swiped && !movedAway
+                                }
+                                if (result != false) {
+                                    // open right now, while the finger is still down
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    currentExpand()
+                                    // swallow the rest so the tap (pause / resume) does not also fire
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        event.changes.forEach { it.consume() }
+                                        if (event.changes.none { it.pressed }) break
+                                    }
                                 }
                             }
                         }

@@ -44,12 +44,13 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 
-private const val TOTAL_MS = 3300
+private const val TOTAL_MS = 3400
 private const val PORTAL_START = 2650        // ekhan theke zoom-in shuru
 private const val START_AT = 220f            // prothom faka frame gulo baad
 private const val HOLD_AT = 2050f            // sob kichu eshe geche, ekhon home screen banano hobe
 private const val MAX_FRAME_MS = 34f         // atke gele animation lafabe na
 private const val MAX_DATA_WAIT_MS = 700L
+private const val MAX_SETTLE_WAIT_MS = 600L
 
 // Play triangle er outline (x, y, x, y ...)
 private val PortalPoints = floatArrayOf(
@@ -160,6 +161,16 @@ fun PrimeBoxSplash(
         composeContent()                          // bhari kaj ta logo sthir thakar somoy
         repeat(2) { withFrameNanos { } }
         withTimeoutOrNull(MAX_DATA_WAIT_MS) { contentReady() }
+        // open the portal only once home has stopped dropping frames (5 smooth ones in a row)
+        withTimeoutOrNull(MAX_SETTLE_WAIT_MS) {
+            var smooth = 0
+            var last = withFrameNanos { it }
+            while (smooth < 5) {
+                val now = withFrameNanos { it }
+                smooth = if (now - last < 25_000_000L) smooth + 1 else 0
+                last = now
+            }
+        }
         playUntil(TOTAL_MS.toFloat())
         finished()
     }
@@ -337,7 +348,7 @@ private fun DrawScope.inPortalSpace(p: Float, block: DrawScope.(scale: Float) ->
     val at = Offset(lerp(from.x, center.x, move), lerp(from.y, center.y, move))
     // screen er kona porjonto dhakte joto boro howa lage
     val maxZoom = hypot(size.width, size.height) / 2f / (PORTAL_INRADIUS * k) * 1.15f
-    val total = k * maxZoom.pow(p * p)
+    val total = k * maxZoom.pow(p * p * (3f - 2f * p))   // ease in and out, no last-moment jump
     withTransform({
         translate(at.x - PortalCenter.x * total, at.y - PortalCenter.y * total)
         scale(total, total, Offset.Zero)

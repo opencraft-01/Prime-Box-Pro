@@ -106,6 +106,9 @@ import com.primebox.app.pro.ui.theme.QuietRecedeMotionTokens
 import com.primebox.app.pro.ui.theme.liquidBackdropSource
 import androidx.compose.ui.draw.drawWithContent
 
+/** Outlives the screen, so coming back from details does not replay every row's entrance. */
+private val homeRevealedRowKeys = mutableSetOf<Any>()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -177,6 +180,11 @@ fun HomeScreen(
             }
             updateManager.checkForUpdates(forceManual = false)
         }
+    }
+
+    // Closing the big popup always lands on the pill, even if the pill was X-ed earlier.
+    LaunchedEffect(showUpdateDialog) {
+        if (showUpdateDialog) updateManager.restoreBannerForSession()
     }
 
     // Auto-popup update dialog once per app session when update is available and not skipped
@@ -333,7 +341,7 @@ fun HomeScreen(
     val screenBg = if (isAmoled) EuthopiarColors.AmoledBackground else EuthopiarColors.Background
     val navLayout = LocalNavigationLayout.current
     val isIgnitionActive by com.primebox.app.pro.ui.splash.AppLaunchCoordinator.isIgnitionActive.collectAsState()
-    val revealedRowKeys = remember { mutableSetOf<Any>() }
+    val revealedRowKeys = remember { homeRevealedRowKeys }
 
     CompositionLocalProvider(LocalLongPressHazeState provides homeHazeState) {
         Box(
@@ -575,7 +583,10 @@ fun HomeScreen(
                                                 onMediaClick(item)
                                             }
                                         },
-                                        onDetailsClick = { onMediaClick(it) },
+                                        onDetailsClick = {
+                                                com.primebox.app.pro.ui.navigation.ContainerTaps.clear()
+                                                onMediaClick(it)
+                                            },
                                         onBookmarkClick = { watchlistSheetMedia = it },
                                         isOffScreen = isHeroOffScreen || isIgnitionActive,
                                         isFeedScrolling = { isFeedScrolling },
@@ -872,7 +883,8 @@ fun HomeScreen(
                     hazeState = if (isPreviewActive) null else homeHazeState,
                     onOpenUpdatePopup = { _, _ -> showUpdateDialog = true },
                     onDismiss = { updateManager.dismissBannerForSession() },
-                    onBoundsChanged = { updatePillBounds = it }
+                    onBoundsChanged = { updatePillBounds = it },
+                    hidden = showUpdateDialog
                 )
             }
             if (onOpenGiftBox != null) {

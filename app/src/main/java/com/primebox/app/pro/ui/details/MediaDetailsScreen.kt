@@ -1,5 +1,7 @@
 package com.primebox.app.pro.ui.details
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.flow.first
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -281,7 +283,7 @@ import android.os.Build
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 fun MediaDetailsScreen(
     mediaId: String,
@@ -489,6 +491,36 @@ fun MediaDetailsScreen(
     val rootReduceMotion = LocalReduceMotion.current
 
     val sharedCtx = com.primebox.app.pro.ui.navigation.LocalSharedCtx.current
+    val transformKey = rememberSaveable(mediaId) {
+        com.primebox.app.pro.ui.navigation.ContainerTaps.keyFor(mediaId)
+    }
+    val openedFromCard = rememberSaveable(mediaId) {
+        com.primebox.app.pro.ui.navigation.ContainerTaps.isFromCard(mediaId)
+    }
+    // Building the full page mid-animation drops frames, so it waits until the page has opened.
+    val pageTransition = sharedCtx?.av?.transition
+    var pageSettled by remember { mutableStateOf(pageTransition == null) }
+    LaunchedEffect(pageTransition) {
+        if (!pageSettled && pageTransition != null) {
+            kotlinx.coroutines.withTimeoutOrNull(900L) {
+                androidx.compose.runtime.snapshotFlow {
+                    pageTransition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+                        !pageTransition.isRunning
+                }.first { it }
+            }
+            pageSettled = true
+        }
+    }
+    val loaded = uiState
+    val displayState = if (!pageSettled && loaded is MediaDetailsUiState.Success) {
+        MediaDetailsUiState.Loading(
+            title = initialTitle,
+            posterUrl = initialPosterUrl,
+            logoUrl = initialLogoUrl ?: loaded.detail.logoUrl
+        )
+    } else {
+        loaded
+    }
     CompositionLocalProvider(LocalLongPressHazeState provides detailsHazeState) {
         Box(
             modifier = modifier
@@ -498,12 +530,12 @@ fun MediaDetailsScreen(
                 .let { base ->
                     base.detailTransformTarget(
                         ctx = sharedCtx,
-                        key = "detail|$mediaId"
+                        key = transformKey
                     )
                 }
         ) {
             Crossfade(
-                targetState = uiState,
+                targetState = displayState,
                 animationSpec = if (rootReduceMotion) {
                     snap()
                 } else {
@@ -527,7 +559,8 @@ fun MediaDetailsScreen(
                         posterUrl = state.posterUrl ?: initialPosterUrl,
                         logoUrl = resolvedLogo,
                         screenBg = screenBg,
-                        onBack = onBack
+                        onBack = onBack,
+                        heroPosterUrl = initialPosterUrl.takeIf { openedFromCard && !windowDims.isWideViewport }
                     )
                 }
 
@@ -2327,7 +2360,8 @@ private fun MediaDetailsLoadingView(
     logoUrl: String?,
     screenBg: Color,
     onBack: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    heroPosterUrl: String? = null
 ) {
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
@@ -2373,8 +2407,37 @@ private fun MediaDetailsLoadingView(
                 .hazeSource(state = loadingBackdropHaze)
                 .background(screenBg)
         ) {
-        // 1. Atmospheric Ambient Backdrop (Dimmed & Scrimmed)
-        if (!posterUrl.isNullOrBlank()) {
+        // 1. Opened from a thumbnail: the same artwork, full strength, so the card itself grows
+        if (!heroPosterUrl.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .align(Alignment.TopCenter)
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(heroPosterUrl)
+                        // already in memory from the card: show it on the very first frame
+                        .placeholderMemoryCacheKey(heroPosterUrl)
+                        .build(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.55f to Color.Transparent,
+                                1f to screenBg
+                            )
+                        )
+                )
+            }
+        } else if (!posterUrl.isNullOrBlank()) {
+        // Atmospheric Ambient Backdrop (Dimmed & Scrimmed)
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(posterUrl)
@@ -2407,6 +2470,11 @@ private fun MediaDetailsLoadingView(
 
         Box(
             modifier = Modifier
+                // below the artwork when the poster is showing
+                .align(
+                    if (heroPosterUrl.isNullOrBlank()) Alignment.Center
+                    else androidx.compose.ui.BiasAlignment(0f, 0.62f)
+                )
                 .padding(horizontal = Dimens.spacing32)
                 .graphicsLayer {
                     scaleX = breatheScale

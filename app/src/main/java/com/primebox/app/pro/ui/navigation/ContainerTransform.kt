@@ -21,6 +21,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import java.util.UUID
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -38,16 +40,43 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 
 /** the soft spring the page grows out of its card on (~0.6 s), interruptible like iOS opening an app */
-const val ContainerOpenDamping = 0.88f
-const val ContainerOpenStiffness = 150f
+const val ContainerOpenDamping = 0.86f
+const val ContainerOpenStiffness = 190f
 
-/** the way back is a fixed ease, not a spring: it starts gently so the list can rebuild its first frame */
-const val ContainerCloseMillis = 560
-val ContainerCloseEasing = CubicBezierEasing(0.4f, 0f, 0.1f, 1f)
+/** the way back: the iOS sheet curve, quick to answer the finger and long soft landing */
+const val ContainerCloseMillis = 520
+val ContainerCloseEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 /** how far the list behind shrinks and fades while the page is open */
 const val ContainerRecedeScale = 0.92f
 const val ContainerRecedeAlpha = 0.45f
+
+/** Which card was tapped last, so only that one (not its twin in another row) morphs into the page. */
+object ContainerTaps {
+    private var mediaId: String? = null
+    private var sourceKey: String? = null
+
+    fun tapped(id: String, key: String) {
+        mediaId = id
+        sourceKey = key
+    }
+
+    fun clear() {
+        mediaId = null
+        sourceKey = null
+    }
+
+    fun isFromCard(id: String?): Boolean = id != null && id == mediaId
+
+    fun keyFor(id: String): String = sourceKey?.takeIf { id == mediaId } ?: "detail|$id"
+}
+
+/** Per card instance, survives the trip to the details page and back. */
+@Composable
+fun rememberCardTransformKey(mediaId: String): String {
+    val token = rememberSaveable(mediaId) { UUID.randomUUID().toString() }
+    return "detail|$mediaId|$token"
+}
 
 private object ContainerRegistry {
     val sourceWidths = HashMap<String, Float>()
@@ -128,8 +157,9 @@ fun Modifier.detailTransformSource(ctx: SharedCtx?, key: String?, cornerRadius: 
                 sharedContentState = rememberSharedContentState(key),
                 animatedVisibilityScope = ctx.av,
                 // the opened page is drawn above the card, so the card only has to be gone underneath it
-                enter = fadeIn(tween(220, delayMillis = 100)),
-                exit = fadeOut(tween(220, delayMillis = 40)),
+                // the card stays solid until the page on top of it is opaque, so nothing dips to black
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(90, delayMillis = 200)),
                 boundsTransform = ContainerBoundsTransform,
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                     ContentScale.FillWidth,
@@ -151,10 +181,10 @@ fun Modifier.detailTransformTarget(ctx: SharedCtx?, key: String?, sourceCornerRa
             .sharedBounds(
                 sharedContentState = rememberSharedContentState(key),
                 animatedVisibilityScope = ctx.av,
-                enter = fadeIn(tween(280)),
+                enter = fadeIn(tween(160)),
                 // on the way back it stays solid for the first stretch of the shrink so it doesn't ghost
                 // over the list while nearly full screen
-                exit = fadeOut(tween(200, delayMillis = 120)),
+                exit = fadeOut(tween(260, delayMillis = 140)),
                 boundsTransform = ContainerBoundsTransform,
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                     ContentScale.FillWidth,

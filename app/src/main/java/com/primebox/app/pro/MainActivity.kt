@@ -245,7 +245,7 @@ class MainActivity : ComponentActivity() {
                                     .graphicsLayer {
                                         // iPhone style: a little smaller, easing to the full screen
                                         val q = 1f - openProgress.floatValue
-                                        val scale = 1f - 0.1f * q * q * q * q
+                                        val scale = 1f - 0.08f * q * q * q
                                         scaleX = scale
                                         scaleY = scale
                                     }

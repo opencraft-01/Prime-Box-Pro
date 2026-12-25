@@ -189,13 +189,21 @@ fun MediaCard(
         add(typeLabel)
     }.joinToString(", ")
 
+    val transformKey = com.primebox.app.pro.ui.navigation.rememberCardTransformKey(item.id)
+
     Column(
         modifier = modifier
             .width(cardWidth)
             .semantics(mergeDescendants = true) {
                 contentDescription = a11yDescription
             }
-            .pressable(onClick = onClick, onLongClick = onLongClick)
+            .pressable(
+                onClick = {
+                    com.primebox.app.pro.ui.navigation.ContainerTaps.tapped(item.id, transformKey)
+                    onClick()
+                },
+                onLongClick = onLongClick
+            )
             .tvFocusable(shape = cardShape)
     ) {
         // 2:3 Poster — source of the container transform into the details page.
@@ -210,7 +218,7 @@ fun MediaCard(
                 .let { base ->
                     base.detailTransformSource(
                         ctx = sharedCtx,
-                        key = "detail|${item.id}",
+                        key = transformKey,
                         cornerRadius = CardDimensions.posterCornerRadius(scaleMode)
                     )
                 }
