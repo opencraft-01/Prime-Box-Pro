@@ -1074,31 +1074,35 @@ private fun EpisodeShelfMorphOrVerticalStage(
                         ?: state.episodeDownloadMap.second[episode.seasonNumber to episode.episodeNumber]
 
                     UnifiedEpisodeMorphCard(
-                        episode = episode,
-                        detail = state.detail,
-                        seasonPosterUrl = seasonPosterUrl,
-                        progress = progress,
-                        timeLeftLabel = if (!isWatched && progress > 0f) formatEpisodeTimeLeft(playback) else null,
-                        isWatched = isWatched,
-                        isCurrent = isCurrent,
-                        downloadItem = epDownload,
-                        morphProgress = 1f,
-                        rowWidth = contentW,
-                        isExpandedDesc = expandedDescEpId == episode.id,
-                        showDivider = idx < morphItems.lastIndex,
-                        interactive = true,
-                        onRowClick = { onToggleExpandedDesc(episode.id) },
-                        onPlay = { callbacks.onPlayEpisode(episode) },
-                        onDownload = { callbacks.onDownloadEpisode(episode) },
-                        onToggleWatched = { callbacks.onToggleWatched(episode) },
-                        onAddToPlaylist = { callbacks.onAddToPlaylistEpisode(episode) },
-                        onPlayOnTv = if (state.isTvConnected && callbacks.onPlayOnTvEpisode != null) {
-                            { callbacks.onPlayOnTvEpisode.invoke(episode) }
-                        } else null,
-                        connectedTvName = state.connectedTvName,
-                        onShowMessage = callbacks.onShowMessage,
-                        isAmoled = isAmoled,
-                        useColumnLayout = true
+                        state = UnifiedEpisodeMorphCardState(
+                            episode = episode,
+                            detail = state.detail,
+                            seasonPosterUrl = seasonPosterUrl,
+                            progress = progress,
+                            timeLeftLabel = if (!isWatched && progress > 0f) formatEpisodeTimeLeft(playback) else null,
+                            isWatched = isWatched,
+                            isCurrent = isCurrent,
+                            downloadItem = epDownload,
+                            morphProgress = 1f,
+                            rowWidth = contentW,
+                            isExpandedDesc = expandedDescEpId == episode.id,
+                            showDivider = idx < morphItems.lastIndex,
+                            interactive = true,
+                            connectedTvName = state.connectedTvName,
+                            isAmoled = isAmoled,
+                            useColumnLayout = true
+                        ),
+                        callbacks = UnifiedEpisodeMorphCardCallbacks(
+                            onRowClick = { onToggleExpandedDesc(episode.id) },
+                            onPlay = { callbacks.onPlayEpisode(episode) },
+                            onDownload = { callbacks.onDownloadEpisode(episode) },
+                            onToggleWatched = { callbacks.onToggleWatched(episode) },
+                            onAddToPlaylist = { callbacks.onAddToPlaylistEpisode(episode) },
+                            onPlayOnTv = if (state.isTvConnected && callbacks.onPlayOnTvEpisode != null) {
+                                { callbacks.onPlayOnTvEpisode.invoke(episode) }
+                            } else null,
+                            onShowMessage = callbacks.onShowMessage
+                        )
                     )
                 }
             }
@@ -1604,32 +1608,64 @@ private fun PrebakedGpuMorphCard(
  * Renders Download + 3-dot buttons, season poster overlay, IMDb badge overlay, and single progress line identically
  * across every frame — eliminating the button pop-in/refresh glitch when morph animations complete.
  */
+private data class UnifiedEpisodeMorphCardState(
+    val episode: EpisodeItem,
+    val detail: MediaDetail,
+    val seasonPosterUrl: String?,
+    val progress: Float,
+    val timeLeftLabel: String? = null,
+    val isWatched: Boolean,
+    val isCurrent: Boolean,
+    val downloadItem: DownloadItem?,
+    val morphProgress: Float,
+    val rowWidth: androidx.compose.ui.unit.Dp,
+    val isExpandedDesc: Boolean,
+    val showDivider: Boolean,
+    val interactive: Boolean,
+    val connectedTvName: String?,
+    val isAmoled: Boolean,
+    val useColumnLayout: Boolean,
+)
+
+private data class UnifiedEpisodeMorphCardCallbacks(
+    val onRowClick: () -> Unit,
+    val onPlay: () -> Unit,
+    val onDownload: () -> Unit,
+    val onToggleWatched: () -> Unit,
+    val onAddToPlaylist: () -> Unit,
+    val onPlayOnTv: (() -> Unit)?,
+    val onShowMessage: (String) -> Unit,
+)
+
 @Composable
 private fun UnifiedEpisodeMorphCard(
-    episode: EpisodeItem,
-    detail: MediaDetail,
-    seasonPosterUrl: String?,
-    progress: Float,
-    timeLeftLabel: String? = null,
-    isWatched: Boolean,
-    isCurrent: Boolean,
-    downloadItem: DownloadItem?,
-    morphProgress: Float,
-    rowWidth: androidx.compose.ui.unit.Dp,
-    isExpandedDesc: Boolean,
-    showDivider: Boolean,
-    interactive: Boolean,
-    onRowClick: () -> Unit,
-    onPlay: () -> Unit,
-    onDownload: () -> Unit,
-    onToggleWatched: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onPlayOnTv: (() -> Unit)?,
-    connectedTvName: String?,
-    onShowMessage: (String) -> Unit,
-    isAmoled: Boolean,
-    useColumnLayout: Boolean
+    state: UnifiedEpisodeMorphCardState,
+    callbacks: UnifiedEpisodeMorphCardCallbacks
 ) {
+    val episode = state.episode
+    val detail = state.detail
+    val seasonPosterUrl = state.seasonPosterUrl
+    val progress = state.progress
+    val timeLeftLabel = state.timeLeftLabel
+    val isWatched = state.isWatched
+    val isCurrent = state.isCurrent
+    val downloadItem = state.downloadItem
+    val morphProgress = state.morphProgress
+    val rowWidth = state.rowWidth
+    val isExpandedDesc = state.isExpandedDesc
+    val showDivider = state.showDivider
+    val interactive = state.interactive
+    val connectedTvName = state.connectedTvName
+    val isAmoled = state.isAmoled
+    val useColumnLayout = state.useColumnLayout
+    val onRowClick = callbacks.onRowClick
+    val onPlay = callbacks.onPlay
+    val onDownload = callbacks.onDownload
+    val onToggleWatched = callbacks.onToggleWatched
+    val onAddToPlaylist = callbacks.onAddToPlaylist
+    val onPlayOnTv = callbacks.onPlayOnTv
+    val onShowMessage = callbacks.onShowMessage
+
     val context = LocalContext.current
     val density = LocalDensity.current
     val reduceMotion = LocalReduceMotion.current
