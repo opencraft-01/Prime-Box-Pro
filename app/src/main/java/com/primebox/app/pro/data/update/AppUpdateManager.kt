@@ -428,6 +428,9 @@ class AppUpdateManager private constructor(private val context: Context) {
                     builder.header("Range", "bytes=$resumeFrom-")
                 }
 
+                var downloadedBytes = resumeFrom
+                var totalBytes = knownTotal
+
                 client.newCall(builder.build()).execute().use { response ->
                     if (!response.isSuccessful) {
                         _downloadState.value = ApkDownloadState.Error("HTTP download error: ${response.code}")
@@ -441,12 +444,12 @@ class AppUpdateManager private constructor(private val context: Context) {
 
                     // 206 means the server honoured the Range header and we continue the same file.
                     val appending = resumeFrom > 0L && response.code == 206
-                    val totalBytes = when {
+                    totalBytes = when {
                         body.contentLength() > 0 && appending -> body.contentLength() + resumeFrom
                         body.contentLength() > 0 -> body.contentLength()
                         else -> knownTotal
                     }
-                    var downloadedBytes = if (appending) resumeFrom else 0L
+                    downloadedBytes = if (appending) resumeFrom else 0L
 
                     body.byteStream().use { input ->
                         FileOutputStream(apkFile, appending).use { output ->

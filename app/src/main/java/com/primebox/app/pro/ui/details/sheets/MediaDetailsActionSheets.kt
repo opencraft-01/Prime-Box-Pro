@@ -95,6 +95,7 @@ import com.primebox.app.pro.data.repository.PlaylistRepository
 import com.primebox.app.pro.data.repository.LibraryRepository
 import com.primebox.app.pro.data.preferences.PreferencesRepository
 import com.primebox.app.pro.core.model.MediaType
+import com.primebox.app.pro.R
 import com.primebox.app.pro.core.model.MediaDetail
 import com.primebox.app.pro.ui.library.sanitizeTitle
 import com.primebox.app.pro.ui.navigation.LocalNavbarVisible
