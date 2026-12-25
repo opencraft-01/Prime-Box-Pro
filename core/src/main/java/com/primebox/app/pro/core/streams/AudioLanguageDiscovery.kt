@@ -59,6 +59,7 @@ object AudioLanguageDiscovery {
         "ja" to "JPN", "jpn" to "JPN",
         "es" to "SPA", "spa" to "SPA",
         "hi" to "HIN", "hin" to "HIN",
+        "bn" to "BEN", "ben" to "BEN", "bangla" to "BEN", "bengali" to "BEN",
         "ta" to "TAM", "tam" to "TAM",
         "te" to "TEL", "tel" to "TEL",
         "fr" to "FRA", "fra" to "FRA", "fre" to "FRA",

@@ -244,10 +244,12 @@ object DownloadTokens {
         includeResolution: Boolean = true
     ): List<String> {
         val pills = mutableListOf<String>()
-        // Say the language out loud on every row: Hindi and English are what people pick by.
+        // Say the language out loud on every row: Hindi, Bengali and English are what people pick by.
         when (stream.languageRank()) {
             0 -> pills.add("Hindi")
-            1 -> pills.add("English")
+            1 -> pills.add("Bengali")
+            2 -> pills.add("English")
+            3 -> pills.add("Multi")
         }
         if (includeResolution) {
             extractResolution(stream.quality, stream.name ?: stream.title)?.let { pills.add(it) }
@@ -283,6 +285,7 @@ object DownloadTokens {
                 clean == "dual" || clean.contains("dual") -> "MULTI"
                 clean.startsWith("en") -> "ENG"
                 clean.startsWith("hi") -> "HIN"
+                clean.startsWith("bn") || clean.startsWith("ben") || clean.startsWith("bangla") -> "BEN"
                 clean.startsWith("ja") || clean.startsWith("jp") -> "JPN"
                 clean.startsWith("ko") -> "KOR"
                 clean.startsWith("es") -> "SPA"
