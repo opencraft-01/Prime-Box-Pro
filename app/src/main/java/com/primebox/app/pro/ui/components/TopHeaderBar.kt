@@ -468,39 +468,6 @@ fun TopHeaderBar(
                     }
                 }
 
-                val headerEntitlements = com.primebox.app.pro.data.gifts.LocalEntitlements.current
-                val hasCollectorLook = (activeProfile.avatarId.startsWith("gift:") &&
-                    headerEntitlements.hasCosmetic(com.primebox.app.pro.core.gifts.CosmeticSlot.AVATAR_PRESET, activeProfile.avatarId)) ||
-                    (activeProfile.equippedPixelBannerKey()?.let { key ->
-                        headerEntitlements.hasCosmetic(com.primebox.app.pro.core.gifts.CosmeticSlot.PIXEL_BANNER, key)
-                    } == true)
-
-                HeaderGlassActionButton(
-                    onClickLabel = "Profile: ${activeProfile.name}",
-                    onClick = { showProfileSheet = true },
-                    floatingOverArtwork = isButtonsFloatingOverArtwork,
-                    hazeState = hazeState,
-                    isAmoled = isAmoled,
-                    reduceMotion = reduceMotion,
-                    innerPadding = Dimens.spacing2
-                ) { pressProgress ->
-                    val innerAvatarSize = EuthopiarHeaderTokens.ActionButtonSize - Dimens.spacing4
-                    com.primebox.app.pro.ui.profile.ProfileAvatarImage(
-                        avatarId = activeProfile.avatarId,
-                        size = innerAvatarSize,
-                        modifier = Modifier
-                            .size(innerAvatarSize)
-                            .aspectRatio(1f)
-                            .liquidButtonIconMotion(
-                                pressProgress = pressProgress,
-                                scaleBoost = 0.05f,
-                                reduceMotion = reduceMotion
-                            ),
-                        borderColor = if (hasCollectorLook) GoldAccent.copy(alpha = 0.72f) else Color.Transparent,
-                        borderWidth = if (hasCollectorLook) 1.25.dp else 0.dp,
-                        contentDescription = "Profile: ${activeProfile.name}"
-                    )
-                }
             }
         }
     }
