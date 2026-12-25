@@ -182,7 +182,9 @@ fun HomeUpdateBanner(
                                 var total = 0f
                                 var expanded = false
                                 var released = false
-                                kotlinx.coroutines.withTimeoutOrNull(3000L) {
+                                // AwaitPointerEventScope's own withTimeoutOrNull - the restricted
+                                // scope does not allow kotlinx.coroutines' one.
+                                withTimeoutOrNull(3000L) {
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
