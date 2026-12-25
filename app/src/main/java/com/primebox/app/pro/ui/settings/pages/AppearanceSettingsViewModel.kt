@@ -175,7 +175,9 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         entitlements: com.primebox.app.pro.core.gifts.EntitlementSnapshot
     ): Boolean {
         val option = com.primebox.app.pro.data.icons.AppIconManager.findById(iconId) ?: return false
-        if (!com.primebox.app.pro.data.icons.AppIconManager.isUnlocked(option, entitlements)) return false
+        if (!com.primebox.app.pro.data.icons.AppIconManager.isUnlocked(option, entitlements) &&
+            !com.primebox.app.pro.data.AdminGate.isAdmin(getApplication())
+        ) return false
         val applied = com.primebox.app.pro.data.icons.AppIconManager.applyAppIcon(getApplication(), option.id)
         if (applied) {
             _appIconId.value = option.id

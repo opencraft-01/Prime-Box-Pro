@@ -259,7 +259,10 @@ object AppIconManager {
             return loadPreviewBitmap(context, option.assetPath)
         }
         val key = option.cosmeticKey ?: return null
-        val file = SupporterVaultRegistry.bridge.getCachedAssetFile(key) ?: return null
+        val file = SupporterVaultRegistry.bridge.getCachedAssetFile(key)
+            // The premium artwork now ships in assets/app_icons, so use it when the vault
+            // has no cached copy for this device.
+            ?: return loadPreviewBitmap(context, option.assetPath)
         val cacheKey = "vault:${key}@${file.lastModified()}"
         bitmapCache[cacheKey]?.let { return it }
         val decoded = runCatching {

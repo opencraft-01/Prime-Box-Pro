@@ -532,7 +532,8 @@ fun AppearanceSettingsPage(
             ) {
                 items(visibleIcons, key = { it.id }) { icon ->
                     val unlocked = com.primebox.app.pro.data.icons.AppIconManager
-                        .isUnlocked(icon, appIconEntitlements)
+                        .isUnlocked(icon, appIconEntitlements) ||
+                        com.primebox.app.pro.data.AdminGate.isAdmin(appIconContext)
                     val selected = icon.id == activeAppIconId
                     val shape = RoundedCornerShape(16.dp)
                     Column(
