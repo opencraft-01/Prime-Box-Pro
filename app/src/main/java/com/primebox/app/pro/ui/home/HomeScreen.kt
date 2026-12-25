@@ -154,6 +154,8 @@ fun HomeScreen(
     val autoCheckUpdates by preferencesRepository.autoCheckUpdates.collectAsState(initial = true)
     val skippedUpdateVersion by preferencesRepository.skippedUpdateVersion.collectAsState(initial = "")
     var showUpdateDialog by remember { mutableStateOf(false) }
+    // Where the update pill sits on screen: the big popup opens out of it.
+    var updatePillBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var showDonationDialog by remember { mutableStateOf(false) }
 
     // Notify AppLaunchCoordinator when Home catalog data is ready for dynamic early release
@@ -869,7 +871,8 @@ fun HomeScreen(
                 HomeUpdateBanner(
                     hazeState = if (isPreviewActive) null else homeHazeState,
                     onOpenUpdatePopup = { _, _ -> showUpdateDialog = true },
-                    onDismiss = { updateManager.dismissBannerForSession() }
+                    onDismiss = { updateManager.dismissBannerForSession() },
+                    onBoundsChanged = { updatePillBounds = it }
                 )
             }
             if (onOpenGiftBox != null) {
@@ -1055,7 +1058,8 @@ fun HomeScreen(
                     onSkipVersion = { version ->
                         updateManager.skipVersion(version)
                         showUpdateDialog = false
-                    }
+                    },
+                    originBounds = updatePillBounds
                 )
             }
         }
@@ -1083,7 +1087,8 @@ fun HomeScreen(
                 onSkipVersion = { version ->
                     updateManager.skipVersion(version)
                     showUpdateDialog = false
-                }
+                },
+                originBounds = updatePillBounds
             )
         }
 

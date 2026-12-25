@@ -3,6 +3,7 @@ package com.primebox.app.pro.ui.components
 import android.os.Build
 import androidx.compose.animation.*
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +14,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -21,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.primebox.app.pro.data.preferences.GlassStyle
 import com.primebox.app.pro.data.preferences.PreferencesRepository
+import com.primebox.app.pro.data.update.ApkDownloadState
 import com.primebox.app.pro.data.update.AppUpdateManager
 import com.primebox.app.pro.data.update.ReleaseInfo
 import com.primebox.app.pro.data.update.UpdateCheckState
@@ -39,7 +45,8 @@ fun HomeUpdateBanner(
     onOpenUpdatePopup: (ReleaseInfo, String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    hazeState: HazeState? = null,
+    onBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {}
 ) {
     val context = LocalContext.current
     val updateManager = remember(context) { AppUpdateManager.getInstance(context) }
@@ -56,9 +63,17 @@ fun HomeUpdateBanner(
     val bannerFill = EuthopiarGlassTokens.chromeFill(isAmoled)
     val fallbackFill = EuthopiarGlassTokens.fallbackFill(isAmoled)
 
+    val downloadState by updateManager.downloadState.collectAsState()
+    val downloading = downloadState as? ApkDownloadState.Downloading
+    val readyToInstall = downloadState as? ApkDownloadState.ReadyToInstall
+
     val availableRelease = (updateState as? UpdateCheckState.UpdateAvailable)?.release
     val currentVersion = (updateState as? UpdateCheckState.UpdateAvailable)?.currentVersion.orEmpty()
-    val isVisible = availableRelease != null && !bannerDismissed && availableRelease.versionName != skippedVersion
+    // A running download keeps the pill on screen even if the banner was dismissed earlier.
+    val isVisible = availableRelease != null && (
+        downloading != null || readyToInstall != null ||
+            (!bannerDismissed && availableRelease.versionName != skippedVersion)
+        )
 
     AnimatedVisibility(
         visible = isVisible,
@@ -79,7 +94,34 @@ fun HomeUpdateBanner(
                     .padding(horizontal = Dimens.spacing16, vertical = Dimens.spacing4),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
+                val progressFraction = downloading?.progressFraction ?: 0f
+                val animatedProgress by animateFloatAsState(
+                    targetValue = progressFraction,
+                    animationSpec = if (reduceMotion) snap() else tween(180),
+                    label = "updatePillProgress"
+                )
+                val percent = (progressFraction * 100).toInt()
+                val pillText = when {
+                    downloading != null && downloading.isPaused -> "Paused · $percent%"
+                    downloading != null -> "Downloading · $percent%"
+                    readyToInstall != null -> "Install v${availableRelease.versionName}"
+                    else -> "Update v${availableRelease.versionName} available"
+                }
+                val pillIcon = when {
+                    downloading != null && downloading.isPaused -> LucideIcons.Play
+                    downloading != null -> LucideIcons.Pause
+                    else -> LucideIcons.Download
+                }
+                val pillClick: () -> Unit = {
+                    when {
+                        downloading != null -> updateManager.toggleDownloadPause()
+                        readyToInstall != null ->
+                            updateManager.triggerInstallApk(readyToInstall.apkFile, availableRelease.htmlUrl)
+                        else -> onOpenUpdatePopup(availableRelease, currentVersion)
+                    }
+                }
+
+                Box(
                     modifier = Modifier
                         .widthIn(max = 460.dp)
                         .clip(ShapeFull)
@@ -122,49 +164,82 @@ fun HomeUpdateBanner(
                                 )
                             }
                         )
+                        .onGloballyPositioned { coords ->
+                            onBoundsChanged(coords.boundsInWindow())
+                        }
                         .pressable(
                             scaleDown = 0.98f,
-                            onClickLabel = "View update v${availableRelease.versionName}",
-                            onClick = { onOpenUpdatePopup(availableRelease, currentVersion) }
+                            onClickLabel = pillText,
+                            onClick = pillClick
                         )
                         .tvFocusable(shape = ShapeFull, focusedScale = 1.02f)
-                        .padding(start = Dimens.spacing16, end = Dimens.spacing4, top = Dimens.spacing4, bottom = Dimens.spacing4),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                 ) {
-                    Icon(
-                        imageVector = LucideIcons.Download,
-                        contentDescription = null,
-                        tint = EuthopiarColors.TextWhite88,
-                        modifier = Modifier.size(Dimens.iconS)
-                    )
-                    Text(
-                        text = "Update v${availableRelease.versionName} available",
-                        style = AppTypography.labelMedium.tabularNumbers(),
-                        color = EuthopiarColors.TextWhite96,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(Dimens.minTouchTarget)
-                            .clip(ShapeFull)
-                            .pressable(
-                                role = Role.Button,
-                                onClickLabel = "Dismiss update banner",
-                                onClick = onDismiss
-                            )
-                            .tvFocusable(shape = ShapeFull)
-                            .semantics { contentDescription = "Dismiss update banner" },
-                        contentAlignment = Alignment.Center
+                    // App Store style: the pill fills up left to right with the download.
+                    if (downloading != null) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .drawBehind {
+                                    if (animatedProgress > 0f) {
+                                        drawRect(
+                                            color = Color.White.copy(
+                                                alpha = if (downloading.isPaused) 0.10f else 0.18f
+                                            ),
+                                            size = androidx.compose.ui.geometry.Size(
+                                                width = size.width * animatedProgress,
+                                                height = size.height
+                                            )
+                                        )
+                                    }
+                                }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.padding(
+                            start = Dimens.spacing16,
+                            end = Dimens.spacing4,
+                            top = Dimens.spacing4,
+                            bottom = Dimens.spacing4
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                     ) {
                         Icon(
-                            imageVector = LucideIcons.Close,
+                            imageVector = pillIcon,
                             contentDescription = null,
-                            tint = EuthopiarColors.TextWhite54,
+                            tint = EuthopiarColors.TextWhite88,
                             modifier = Modifier.size(Dimens.iconS)
                         )
+                        Text(
+                            text = pillText,
+                            style = AppTypography.labelMedium.tabularNumbers(),
+                            color = EuthopiarColors.TextWhite96,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (downloading == null && readyToInstall == null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(Dimens.minTouchTarget)
+                                    .clip(ShapeFull)
+                                    .pressable(
+                                        role = Role.Button,
+                                        onClickLabel = "Dismiss update banner",
+                                        onClick = onDismiss
+                                    )
+                                    .tvFocusable(shape = ShapeFull)
+                                    .semantics { contentDescription = "Dismiss update banner" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = LucideIcons.Close,
+                                    contentDescription = null,
+                                    tint = EuthopiarColors.TextWhite54,
+                                    modifier = Modifier.size(Dimens.iconS)
+                                )
+                            }
+                        }
                     }
                 }
             }

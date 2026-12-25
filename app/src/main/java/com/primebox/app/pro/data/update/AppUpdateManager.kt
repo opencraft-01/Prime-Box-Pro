@@ -70,7 +70,12 @@ sealed interface UpdateCheckState {
 
 sealed interface ApkDownloadState {
     data object Idle : ApkDownloadState
-    data class Downloading(val progressFraction: Float, val downloadedBytes: Long, val totalBytes: Long) : ApkDownloadState
+    data class Downloading(
+        val progressFraction: Float,
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+        val isPaused: Boolean = false
+    ) : ApkDownloadState
     data class ReadyToInstall(val apkFile: File) : ApkDownloadState
     data class Error(val message: String) : ApkDownloadState
 }
@@ -121,6 +126,9 @@ class AppUpdateManager private constructor(private val context: Context) {
 
     private val _downloadState = MutableStateFlow<ApkDownloadState>(ApkDownloadState.Idle)
     val downloadState: StateFlow<ApkDownloadState> = _downloadState.asStateFlow()
+
+    private var downloadJob: kotlinx.coroutines.Job? = null
+    private var activeRelease: ReleaseInfo? = null
 
     private val _bannerDismissedForSession = MutableStateFlow(false)
     val bannerDismissedForSession: StateFlow<Boolean> = _bannerDismissedForSession.asStateFlow()
@@ -353,33 +361,70 @@ class AppUpdateManager private constructor(private val context: Context) {
         }
     }
 
+    private fun apkFileFor(release: ReleaseInfo): File {
+        val updatesDir = File(context.cacheDir, "updates")
+        if (!updatesDir.exists()) {
+            updatesDir.mkdirs()
+        }
+        return File(updatesDir, "Euthopiar-${release.versionName}.apk")
+    }
+
     fun downloadAndInstallUpdate(release: ReleaseInfo) {
         val downloadUrl = release.apkDownloadUrl
         if (downloadUrl.isNullOrBlank()) {
             openInBrowser(release.htmlUrl)
             return
         }
+        activeRelease = release
+        downloadJob?.cancel()
+        val apkFile = apkFileFor(release)
+        if (apkFile.exists()) {
+            apkFile.delete()
+        }
+        startDownload(release, apkFile, resumeFrom = 0L, knownTotal = release.apkSizeBytes)
+    }
 
-        scope.launch(Dispatchers.IO) {
+    /** Tap on the update pill: pause a running download, resume a paused one. */
+    fun toggleDownloadPause() {
+        val state = _downloadState.value as? ApkDownloadState.Downloading ?: return
+        val release = activeRelease ?: return
+        if (state.isPaused) {
+            val apkFile = apkFileFor(release)
+            startDownload(release, apkFile, resumeFrom = apkFile.length(), knownTotal = state.totalBytes)
+        } else {
+            downloadJob?.cancel()
+            downloadJob = null
+            _downloadState.value = state.copy(isPaused = true)
+        }
+    }
+
+    private fun startDownload(
+        release: ReleaseInfo,
+        apkFile: File,
+        resumeFrom: Long,
+        knownTotal: Long
+    ) {
+        val downloadUrl = release.apkDownloadUrl ?: return
+        downloadJob?.cancel()
+        downloadJob = scope.launch(Dispatchers.IO) {
             try {
-                _downloadState.value = ApkDownloadState.Downloading(0f, 0L, release.apkSizeBytes)
-                val updatesDir = File(context.cacheDir, "updates")
-                if (!updatesDir.exists()) {
-                    updatesDir.mkdirs()
-                }
-
-                val apkFile = File(updatesDir, "Euthopiar-${release.versionName}.apk")
-                if (apkFile.exists()) {
-                    apkFile.delete()
-                }
+                val startFraction = if (knownTotal > 0L) (resumeFrom.toFloat() / knownTotal).coerceIn(0f, 1f) else 0f
+                _downloadState.value = ApkDownloadState.Downloading(
+                    progressFraction = startFraction,
+                    downloadedBytes = resumeFrom,
+                    totalBytes = knownTotal,
+                    isPaused = false
+                )
 
                 val client = DohDns.sharedBaseClient
-                val request = Request.Builder()
+                val builder = Request.Builder()
                     .url(downloadUrl)
                     .header("User-Agent", "Euthopiar-App")
-                    .build()
+                if (resumeFrom > 0L) {
+                    builder.header("Range", "bytes=$resumeFrom-")
+                }
 
-                client.newCall(request).execute().use { response ->
+                client.newCall(builder.build()).execute().use { response ->
                     if (!response.isSuccessful) {
                         _downloadState.value = ApkDownloadState.Error("HTTP download error: ${response.code}")
                         return@launch
@@ -390,11 +435,17 @@ class AppUpdateManager private constructor(private val context: Context) {
                         return@launch
                     }
 
-                    val totalBytes = if (body.contentLength() > 0) body.contentLength() else release.apkSizeBytes
-                    var downloadedBytes = 0L
+                    // 206 means the server honoured the Range header and we continue the same file.
+                    val appending = resumeFrom > 0L && response.code == 206
+                    val totalBytes = when {
+                        body.contentLength() > 0 && appending -> body.contentLength() + resumeFrom
+                        body.contentLength() > 0 -> body.contentLength()
+                        else -> knownTotal
+                    }
+                    var downloadedBytes = if (appending) resumeFrom else 0L
 
                     body.byteStream().use { input ->
-                        FileOutputStream(apkFile).use { output ->
+                        FileOutputStream(apkFile, appending).use { output ->
                             val buffer = ByteArray(8 * 1024)
                             var bytesRead: Int
                             var lastProgressUpdate = 0L
@@ -423,6 +474,8 @@ class AppUpdateManager private constructor(private val context: Context) {
                 withContext(Dispatchers.Main) {
                     triggerInstallApk(apkFile, release.htmlUrl)
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _downloadState.value = ApkDownloadState.Error(e.message ?: "Download failed")
             }

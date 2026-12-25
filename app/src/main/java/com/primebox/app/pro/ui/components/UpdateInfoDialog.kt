@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
@@ -45,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import com.primebox.app.pro.data.update.ApkDownloadState
 import com.primebox.app.pro.data.update.AppUpdateManager
@@ -337,7 +341,8 @@ fun UpdateInfoDialog(
     onTriggerInstall: (File, String) -> Unit,
     onSkipVersion: (String) -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    hazeState: HazeState? = null,
+    originBounds: androidx.compose.ui.geometry.Rect? = null
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -420,6 +425,11 @@ fun UpdateInfoDialog(
     val isDownloading = downloadState is ApkDownloadState.Downloading
     val isReadyToInstall = downloadState is ApkDownloadState.ReadyToInstall
 
+    // The pill the dialog grows out of: its resting size and centre, measured after layout.
+    var cardSize by remember { mutableStateOf(IntSize.Zero) }
+    var containerCentre by remember { mutableStateOf(Offset.Zero) }
+    val growFromPill = originBounds != null && !reduceMotion
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -443,18 +453,37 @@ fun UpdateInfoDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = Dimens.spacing20, vertical = Dimens.spacing20),
+                .padding(horizontal = Dimens.spacing20, vertical = Dimens.spacing20)
+                .onGloballyPositioned { containerCentre = it.boundsInWindow().center },
             contentAlignment = Alignment.Center
         ) {
             val maxCardHeight = (windowDimensions.heightDp * if (windowDimensions.isCompactHeight) 0.88f else 0.78f)
                 .coerceAtLeast(260.dp)
             Box(
                 modifier = Modifier
+                    .onSizeChanged { cardSize = it }
                     .graphicsLayer {
-                        scaleX = cardScale
-                        scaleY = cardScale
-                        translationY = cardTranslationY
-                        alpha = cardAlpha
+                        if (growFromPill && cardSize.width > 0 && cardSize.height > 0) {
+                            // Container transform: the card starts as the small pill and opens
+                            // out to its resting size, so it reads as the pill expanding.
+                            val e = animValue.coerceIn(0f, 1f)
+                            val restW = cardSize.width.toFloat()
+                            val restH = cardSize.height.toFloat()
+                            val w = originBounds!!.width + (restW - originBounds.width) * e
+                            val h = originBounds.height + (restH - originBounds.height) * e
+                            scaleX = (w / restW).coerceAtLeast(0.01f)
+                            scaleY = (h / restH).coerceAtLeast(0.01f)
+                            val cx = originBounds.center.x + (containerCentre.x - originBounds.center.x) * e
+                            val cy = originBounds.center.y + (containerCentre.y - originBounds.center.y) * e
+                            translationX = cx - containerCentre.x
+                            translationY = cy - containerCentre.y
+                            alpha = cardAlpha
+                        } else {
+                            scaleX = cardScale
+                            scaleY = cardScale
+                            translationY = cardTranslationY
+                            alpha = cardAlpha
+                        }
                     }
                     .widthIn(max = if (windowDimensions.isWideViewport) 520.dp else 400.dp)
                     .fillMaxWidth()
