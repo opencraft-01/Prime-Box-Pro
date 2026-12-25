@@ -1,6 +1,7 @@
 package com.primebox.app.pro.ui.splash
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,6 +90,7 @@ private val RingRadius = floatArrayOf(
 )
 
 private fun seg(t: Float, from: Int, to: Int) = ((t - from) / (to - from)).coerceIn(0f, 1f)
+private fun seg(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
 /** druto shuru, khub norom sesh */
 private fun glide(p: Float): Float { val q = 1f - p; return 1f - q * q * q * q }
 /** dui dikei norom (smootherstep) */
