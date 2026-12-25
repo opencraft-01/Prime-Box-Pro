@@ -215,7 +215,9 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides resolvedLayoutDir,
             ) {
                 EuthopiarTheme {
-                    var showSplash by rememberSaveable { mutableStateOf(!isWarmStart) }
+                    // PRD: "Remove animations" on -> straight to home, no splash.
+                    val reduceMotionForSplash = com.primebox.app.pro.ui.theme.LocalReduceMotion.current
+                    var showSplash by rememberSaveable { mutableStateOf(!isWarmStart && !reduceMotionForSplash) }
                     var composeApp by remember { mutableStateOf(!showSplash) }
                     // 0 = zoom has not started, 1 = the home screen is fully open
                     val openProgress = remember {
