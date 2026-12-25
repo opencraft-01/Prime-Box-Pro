@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.compose.animation.*
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
@@ -120,6 +124,11 @@ fun HomeUpdateBanner(
                         else -> onOpenUpdatePopup(availableRelease, currentVersion)
                     }
                 }
+                // Hold the pill 3 seconds, or pull it down, and the full popup opens out of it.
+                val expandFromPill: () -> Unit = {
+                    onOpenUpdatePopup(availableRelease, currentVersion)
+                }
+                val swipeDownThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
 
                 Box(
                     modifier = Modifier
@@ -166,6 +175,43 @@ fun HomeUpdateBanner(
                         )
                         .onGloballyPositioned { coords ->
                             onBoundsChanged(coords.boundsInWindow())
+                        }
+                        .pointerInput(availableRelease.versionName) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var total = 0f
+                                var expanded = false
+                                var released = false
+                                kotlinx.coroutines.withTimeoutOrNull(3000L) {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) {
+                                            released = true
+                                            break
+                                        }
+                                        total += change.positionChange().y
+                                        if (total > swipeDownThreshold) {
+                                            expanded = true
+                                            break
+                                        }
+                                    }
+                                }
+                                if (!released && !expanded) {
+                                    // held for the full 3 seconds without letting go
+                                    expanded = true
+                                }
+                                if (expanded) {
+                                    // swallow the rest so the tap action does not also fire
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        change.consume()
+                                        if (!change.pressed) break
+                                    }
+                                    expandFromPill()
+                                }
+                            }
                         }
                         .pressable(
                             scaleDown = 0.98f,

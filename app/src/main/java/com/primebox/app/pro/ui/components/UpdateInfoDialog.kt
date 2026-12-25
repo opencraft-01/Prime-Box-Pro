@@ -16,10 +16,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -430,6 +433,10 @@ fun UpdateInfoDialog(
     var containerCentre by remember { mutableStateOf(Offset.Zero) }
     val growFromPill = originBounds != null && !reduceMotion
 
+    // Swipe the bottom of the card upward -> the card slides back into the small pill.
+    var swipeOffsetY by remember { mutableFloatStateOf(0f) }
+    val swipeUpThreshold = with(LocalDensity.current) { 56.dp.toPx() }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -476,12 +483,12 @@ fun UpdateInfoDialog(
                             val cx = originBounds.center.x + (containerCentre.x - originBounds.center.x) * e
                             val cy = originBounds.center.y + (containerCentre.y - originBounds.center.y) * e
                             translationX = cx - containerCentre.x
-                            translationY = cy - containerCentre.y
+                            translationY = cy - containerCentre.y + swipeOffsetY
                             alpha = cardAlpha
                         } else {
                             scaleX = cardScale
                             scaleY = cardScale
-                            translationY = cardTranslationY
+                            translationY = cardTranslationY + swipeOffsetY
                             alpha = cardAlpha
                         }
                     }
@@ -642,6 +649,26 @@ fun UpdateInfoDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                var total = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { total = 0f },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        total += dragAmount
+                                        swipeOffsetY = total.coerceAtMost(0f)
+                                        change.consume()
+                                    },
+                                    onDragEnd = {
+                                        if (total < -swipeUpThreshold) {
+                                            swipeOffsetY = 0f
+                                            dismissWithAnim()
+                                        } else {
+                                            swipeOffsetY = 0f
+                                        }
+                                    },
+                                    onDragCancel = { swipeOffsetY = 0f }
+                                )
+                            }
                             .background(
                                 if (isLiquidGlass) Color.Black.copy(alpha = 0.16f)
                                 else cardFill.copy(alpha = 0.36f)
