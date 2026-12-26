@@ -370,7 +370,8 @@ fun DownloadSourcesSheet(
                 showP2pTab = p2pEnabled || hasActiveDebrid,
                 onDownloadClick = handleStreamDownload,
                 onLongClick = onLongClickCopy,
-                onRetry = onRetry
+                onRetry = onRetry,
+                playMode = playMode
             )
         }
     }
@@ -435,7 +436,8 @@ fun EditorialDownloadContent(
     isAnyLoading: Boolean = false,
     showP2pTab: Boolean = true,
     onLongClick: ((StreamItem) -> Unit)? = null,
-    onRetry: () -> Unit = {}
+    onRetry: () -> Unit = {},
+    playMode: Boolean = false
 ) {
     val reduceMotion = isReduceMotion()
     val configuration = LocalConfiguration.current

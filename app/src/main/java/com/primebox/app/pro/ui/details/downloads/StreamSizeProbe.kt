@@ -1,6 +1,6 @@
 package com.primebox.app.pro.ui.details.downloads
 
-import com.primebox.app.pro.core.model.StreamItem
+import com.primebox.app.pro.core.streams.StreamItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
