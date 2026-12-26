@@ -410,8 +410,8 @@ fun UpdateInfoDialog(
             dialogProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = if (openedFromPill) {
-                    // soft, slightly bouncy: the drop falls, then blooms and wobbles
-                    spring(dampingRatio = 0.82f, stiffness = 210f, visibilityThreshold = 0.001f)
+                    // crisp, immersive spring without awkward overshoot
+                    spring(dampingRatio = 0.88f, stiffness = 320f, visibilityThreshold = 0.001f)
                 } else {
                     EuthopiarMotionTokens.SpringDialogScale
                 }
@@ -423,6 +423,8 @@ fun UpdateInfoDialog(
         } catch (_: Exception) {}
     }
 
+    val swipeOffsetAnim = remember { Animatable(0f) }
+
     val dismissWithAnim: () -> Unit = {
         if (!isDismissing) {
             isDismissing = true
@@ -430,10 +432,17 @@ fun UpdateInfoDialog(
                 if (reduceMotion) {
                     onDismiss()
                 } else {
+                    val hasOrigin = latestOrigin?.isEmpty == false
+                    launch {
+                        swipeOffsetAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.92f, stiffness = 400f, visibilityThreshold = 0.5f)
+                        )
+                    }
                     dialogProgress.animateTo(
                         targetValue = 0f,
-                        animationSpec = if (latestOrigin?.isEmpty == false) {
-                            tween(durationMillis = 440, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f))
+                        animationSpec = if (hasOrigin) {
+                            spring(dampingRatio = 0.92f, stiffness = 380f, visibilityThreshold = 0.001f)
                         } else {
                             tween(durationMillis = Motion.DurationExit, easing = HudExitEasing)
                         }
@@ -464,9 +473,9 @@ fun UpdateInfoDialog(
     val growFromPill = pill != null
 
     // Swipe the bottom of the card upward -> the card flows back into the small pill.
-    var swipeOffsetY by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val swipeUpThreshold = with(density) { 44.dp.toPx() }
+    val maxSwipeUpPx = with(density) { 120.dp.toPx() }
     val dialogRadius = with(density) { EuthopiarGlassTokens.RadiusDialog.toPx() }
 
     val restRect = restTopLeft?.let { Rect(it, cardSize.toSize()) }
@@ -514,7 +523,7 @@ fun UpdateInfoDialog(
                 pill = pill,
                 body = {
                     val p = dialogProgress.value.coerceIn(0f, 1f)
-                    frameNow()?.let { it.copy(rect = it.rect.translate(0f, swipeOffsetY * p)) }
+                    frameNow()?.let { it.copy(rect = it.rect.translate(0f, swipeOffsetAnim.value * p)) }
                 }
             )
         }
@@ -554,15 +563,22 @@ fun UpdateInfoDialog(
                                 }
                                 if (dragging) {
                                     change.consume()
-                                    swipeOffsetY = delta.y.coerceAtMost(0f)
+                                    // Gentle rubber-band resistance so card never flies above the pill
+                                    val raw = delta.y.coerceAtMost(0f)
+                                    val damped = -maxSwipeUpPx * (1f - kotlin.math.exp(raw / maxSwipeUpPx))
+                                    coroutineScope.launch { swipeOffsetAnim.snapTo(damped) }
                                 }
                                 if (!change.pressed) break
                             }
-                            if (dragging && swipeOffsetY < -swipeUpThreshold) {
-                                // keep the offset: it eases out with the collapse, no jump back
+                            if (dragging && swipeOffsetAnim.value < -swipeUpThreshold) {
                                 dismissWithAnim()
                             } else if (!isDismissing) {
-                                swipeOffsetY = 0f
+                                coroutineScope.launch {
+                                    swipeOffsetAnim.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 380f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -570,13 +586,13 @@ fun UpdateInfoDialog(
                         val p = dialogProgress.value
                         if (growFromPill) {
                             // the shape itself morphs, so nothing is scaled or squashed
-                            translationY = swipeOffsetY * p.coerceIn(0f, 1f)
+                            translationY = swipeOffsetAnim.value * p.coerceIn(0f, 1f)
                             alpha = if (restRect == null) 0f else 1f
                         } else {
                             val scale = if (reduceMotion) 1f else initialScale + (1f - initialScale) * p
                             scaleX = scale
                             scaleY = scale
-                            translationY = swipeOffsetY +
+                            translationY = swipeOffsetAnim.value +
                                 if (reduceMotion) 0f else (1f - p) * (if (isLiquidGlass) 28f else 24f)
                             alpha = if (reduceMotion) 1f else p.coerceIn(0f, 1f)
                         }
@@ -650,7 +666,7 @@ fun UpdateInfoDialog(
                         }
                         .graphicsLayer {
                             alpha = if (growFromPill) {
-                                ((dialogProgress.value - 0.55f) / 0.4f).coerceIn(0f, 1f)
+                                ((dialogProgress.value - 0.22f) / 0.63f).coerceIn(0f, 1f)
                             } else 1f
                         }
                 ) {
@@ -883,6 +899,7 @@ fun UpdateInfoDialog(
                                             onTriggerInstall((downloadState as ApkDownloadState.ReadyToInstall).apkFile, release.htmlUrl)
                                         } else {
                                             onDownloadAndInstall(release)
+                                            dismissWithAnim()
                                         }
                                     }
                                 )

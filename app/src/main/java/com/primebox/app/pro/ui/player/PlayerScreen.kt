@@ -40,8 +40,18 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.WifiOff
 import com.primebox.app.pro.ui.icons.LucideIcons
 import androidx.compose.foundation.shape.CircleShape
@@ -128,6 +138,30 @@ fun PlayerScreen(
     var showTvCompanionSheet by remember { mutableStateOf(false) }
     var preselectedTvForSheet by remember { mutableStateOf<com.primebox.app.pro.data.tv.TvDevice?>(null) }
     var showRemainingTime by remember { mutableStateOf(true) }
+    var isLandscapeMode by remember { mutableStateOf(false) }
+    val liquidMorphProgress = remember { Animatable(0f) }
+    var isDismissingMorph by remember { mutableStateOf(false) }
+
+    // Same organic liquid-drop spring physics as Update pill <-> popup (LiquidDropMorph.kt)
+    LaunchedEffect(Unit) {
+        liquidMorphProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 320f)
+        )
+    }
+
+    val dismissWithMorph: () -> Unit = {
+        if (!isDismissingMorph) {
+            isDismissingMorph = true
+            coroutineScope.launch {
+                liquidMorphProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.92f, stiffness = 380f)
+                )
+                onBack()
+            }
+        }
+    }
     val playerFocusRequester = remember { FocusRequester() }
 
     val exoPlayer = remember(uiState.playerInstanceVersion) { viewModel.getPlayer() }
@@ -214,7 +248,8 @@ fun PlayerScreen(
             uiState.isEpisodeSelectorOpen -> viewModel.setEpisodeSelectorOpen(false)
             uiState.activeSidePanel != PlayerSidePanelType.NONE -> viewModel.closeSidePanel()
             uiState.isScreenLocked -> triggerShowUnlockButton()
-            else -> onBack()
+            isLandscapeMode -> isLandscapeMode = false
+            else -> dismissWithMorph()
         }
     }
 
@@ -310,8 +345,12 @@ fun PlayerScreen(
             0
         }
 
-        // Lock landscape & Keep screen on
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        // Portrait-first launch; switches to landscape when user taps Rotate/Fullscreen
+        activity?.requestedOrientation = if (isLandscapeMode) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         // Hide status & navigation bars (immersive sticky) + extend pure black into display cutout
@@ -358,6 +397,15 @@ fun PlayerScreen(
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }
+        }
+    }
+
+    // Live Portrait <-> Landscape toggle without tearing down the player
+    LaunchedEffect(activity, isLandscapeMode) {
+        activity?.requestedOrientation = if (isLandscapeMode) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
 
@@ -560,6 +608,22 @@ fun PlayerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    val p = liquidMorphProgress.value.coerceIn(0f, 1.025f)
+                    val q = p.coerceIn(0f, 1f)
+                    val eased = q * q * (3f - 2f * q)
+                    transformOrigin = TransformOrigin(0.5f, 0.82f)
+                    val scale = 0.18f + 0.82f * p
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = ((p - 0.04f) / 0.56f).coerceIn(0f, 1f)
+                    translationY = (1f - eased) * 48.dp.toPx()
+                    val cornerPx = (1f - eased) * 32.dp.toPx()
+                    if (cornerPx > 0.5f) {
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(cornerPx)
+                        clip = true
+                    }
+                }
                 .then(if (keepPlayerHazeSource) Modifier.hazeSource(state = playerHazeState) else Modifier)
         ) {
         // Layer 0: Startup Backdrop
@@ -815,18 +879,20 @@ fun PlayerScreen(
 
             // Layer 5: Top & Bottom Soft Gradients (yield cleanly whenever Cinema Episode Carousel is open)
             val showHud = uiState.controlsVisible && !uiState.isScreenLocked && !isEpisodeOverlayActive
+            val showLandscapeHud = showHud && isLandscapeMode
+            val showPortraitChrome = !isLandscapeMode && !isInPip && !isEpisodeOverlayActive && !uiState.isScreenLocked
             PlayerTopGradient(
-                visible = showHud,
+                visible = showLandscapeHud,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
             PlayerBottomGradient(
-                visible = showHud,
+                visible = showLandscapeHud,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
 
             // Layer 6: Top Bar
             PlayerTopBar(
-                visible = showHud,
+                visible = showLandscapeHud,
                 isScrubbing = uiState.isScrubbing,
                 title = uiState.mediaTitle,
                 subtitle = uiState.episodeTitle,
@@ -887,7 +953,7 @@ fun PlayerScreen(
                 (uiState.showUpNextCard && !uiState.isLiveStream)
 
             PlayerCenterCluster(
-                visible = showHud && !uiState.isScreenLocked,
+                visible = showLandscapeHud && !uiState.isScreenLocked,
                 isScrubbing = uiState.isScrubbing,
                 isPlaying = uiState.isPlaying,
                 isLoading = uiState.isLoading,
@@ -933,7 +999,7 @@ fun PlayerScreen(
             PlayerBottomControlsWithProgress(
                 viewModel = viewModel,
                 state = PlayerBottomControlsWithProgressState(
-                    visible = showHud,
+                    visible = showLandscapeHud,
                     isScrubbing = uiState.isScrubbing,
                     scrubPositionMs = uiState.scrubPositionMs,
                     playbackSpeed = uiState.playbackSpeed,
@@ -997,6 +1063,127 @@ fun PlayerScreen(
                 ),
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
+
+            // Layer 9.2: Landscape Exit-to-Portrait Pill (landscape mode only)
+            if (showLandscapeHud && !isInPip && !isEpisodeOverlayActive) {
+                val rotatePressState = rememberLiquidPressState()
+                val rotatePressProgress = animateLiquidPressProgress(rotatePressState.isPressed)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
+                        .padding(end = 16.dp)
+                        .size(42.dp)
+                        .playerPressable(
+                            pressState = rotatePressState,
+                            role = Role.Button,
+                            onClickLabel = "Switch to portrait",
+                            onClick = { isLandscapeMode = false }
+                        )
+                        .videoOverlayGlass(
+                            shape = PlayerTokens.RadiusPill,
+                            pressState = rotatePressState,
+                            pressProgress = rotatePressProgress
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FullscreenExit,
+                        contentDescription = "Exit landscape",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Layer 9.3: YouTube-style Portrait Player Chrome (Close button top + docked controls & 1-line progress bar bottom)
+            if (showPortraitChrome) {
+                // Top-left Close button (collapses player smoothly back into the Play button)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val closePressState = rememberLiquidPressState()
+                        val closePressProgress = animateLiquidPressProgress(closePressState.isPressed)
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .playerPressable(
+                                    pressState = closePressState,
+                                    role = Role.Button,
+                                    onClickLabel = "Close player",
+                                    onClick = { dismissWithMorph() }
+                                )
+                                .videoOverlayGlass(
+                                    shape = PlayerTokens.RadiusPill,
+                                    pressState = closePressState,
+                                    pressProgress = closePressProgress
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Close player",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (!uiState.mediaTitle.isNullOrBlank()) {
+                            Text(
+                                text = uiState.mediaTitle.orEmpty(),
+                                style = PlayerTokens.RowTitle.copy(fontSize = 15.sp),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Bottom-docked YouTube-style control bar + 1-line progress/time bar directly underneath
+                PortraitPlayerDockedBar(
+                    viewModel = viewModel,
+                    isPlaying = uiState.isPlaying,
+                    isMultiEpisode = isMultiEpisode,
+                    hasPrevEpisode = uiState.hasPrevEpisode,
+                    hasNextEpisode = uiState.hasNextEpisode,
+                    onPrevious = {
+                        if (isMultiEpisode && uiState.hasPrevEpisode) {
+                            viewModel.playPrevEpisode()
+                        } else {
+                            viewModel.seekRelative(-10_000L)
+                        }
+                    },
+                    onTogglePlayPause = { viewModel.togglePlayPause() },
+                    onStop = {
+                        viewModel.pause()
+                        viewModel.seekTo(0L)
+                    },
+                    onNext = {
+                        if (isMultiEpisode && uiState.hasNextEpisode) {
+                            viewModel.playNextEpisode()
+                        } else {
+                            viewModel.seekRelative(10_000L)
+                        }
+                    },
+                    onEnterLandscape = { isLandscapeMode = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 12.dp, vertical = 14.dp)
+                )
+            }
 
             // Layer 9.5: Unlock Button
             PlayerUnlockCircle(
@@ -1777,4 +1964,175 @@ private fun PlayerBottomControlsWithProgress(
         ),
         modifier = modifier
     )
+}
+
+@Composable
+private fun PortraitPlayerDockedBar(
+    viewModel: PlayerViewModel,
+    isPlaying: Boolean,
+    isMultiEpisode: Boolean,
+    hasPrevEpisode: Boolean,
+    hasNextEpisode: Boolean,
+    onPrevious: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onStop: () -> Unit,
+    onNext: () -> Unit,
+    onEnterLandscape: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val progress = viewModel.playbackProgress.collectAsState().value
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    val durationMs = progress.durationMs.coerceAtLeast(0L)
+    val currentMs = if (isDragging && durationMs > 0L) {
+        (dragFraction * durationMs).toLong()
+    } else {
+        progress.currentPositionMs.coerceAtLeast(0L)
+    }
+    val sliderFraction = when {
+        isDragging -> dragFraction
+        durationMs > 0L -> (progress.currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+        else -> 0f
+    }
+
+    val containerPressState = rememberLiquidPressState()
+    val containerPressProgress = animateLiquidPressProgress(containerPressState.isPressed)
+
+    Column(
+        modifier = modifier
+            .videoOverlayGlass(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                pressState = containerPressState,
+                pressProgress = containerPressProgress
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        // Row 1: Prev | Play/Pause | Stop | Next | Landscape
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            PortraitControlIconButton(
+                icon = Icons.Outlined.SkipPrevious,
+                contentDescription = if (isMultiEpisode && hasPrevEpisode) "Previous episode" else "Rewind 10s",
+                onClick = onPrevious
+            )
+
+            val playPressState = rememberLiquidPressState()
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(
+                        color = Color.White,
+                        shape = androidx.compose.foundation.shape.CircleShape
+                    )
+                    .playerPressable(
+                        pressState = playPressState,
+                        role = Role.Button,
+                        onClickLabel = if (isPlaying) "Pause" else "Play",
+                        onClick = onTogglePlayPause
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = Color.Black,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            PortraitControlIconButton(
+                icon = Icons.Outlined.Stop,
+                contentDescription = "Stop",
+                onClick = onStop
+            )
+
+            PortraitControlIconButton(
+                icon = Icons.Outlined.SkipNext,
+                contentDescription = if (isMultiEpisode && hasNextEpisode) "Next episode" else "Forward 10s",
+                onClick = onNext
+            )
+
+            PortraitControlIconButton(
+                icon = Icons.Outlined.Fullscreen,
+                contentDescription = "Switch to landscape",
+                onClick = onEnterLandscape
+            )
+        }
+
+        // Row 2: Single-line played duration / slim scrubber / total duration
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = formatTimecode(currentMs),
+                style = PlayerTokens.Caption.copy(fontSize = 11.sp),
+                color = Color.White.copy(alpha = 0.92f),
+                maxLines = 1,
+                softWrap = false
+            )
+            Slider(
+                value = sliderFraction,
+                onValueChange = { value ->
+                    isDragging = true
+                    dragFraction = value.coerceIn(0f, 1f)
+                },
+                onValueChangeFinished = {
+                    if (durationMs > 0L) {
+                        viewModel.seekTo((dragFraction * durationMs).toLong())
+                    }
+                    isDragging = false
+                },
+                enabled = durationMs > 0L,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(22.dp)
+            )
+            Text(
+                text = formatTimecode(durationMs),
+                style = PlayerTokens.Caption.copy(fontSize = 11.sp),
+                color = Color.White.copy(alpha = 0.65f),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun PortraitControlIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    val pressState = rememberLiquidPressState()
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .playerPressable(
+                pressState = pressState,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(22.dp)
+        )
+    }
 }

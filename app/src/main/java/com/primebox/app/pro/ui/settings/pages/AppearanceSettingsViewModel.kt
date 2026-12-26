@@ -49,6 +49,12 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _glassStyle = kotlinx.coroutines.flow.MutableStateFlow(GlassStyle.LIQUID)
     val glassStyle: StateFlow<GlassStyle> = _glassStyle
 
+    private val _mediaDetailsLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(prefs.cachedMediaDetailsLayoutStyle)
+    val mediaDetailsLayoutStyle: StateFlow<MediaDetailsLayoutStyle> = _mediaDetailsLayoutStyle
+
+    private val _episodeLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(EpisodeLayoutStyle.HORIZONTAL)
+    val episodeLayoutStyle: StateFlow<EpisodeLayoutStyle> = _episodeLayoutStyle
+
     private val _appIconId = kotlinx.coroutines.flow.MutableStateFlow(
         com.primebox.app.pro.data.icons.AppIconManager.getActiveIconId(application)
     )
@@ -90,6 +96,12 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         }
         viewModelScope.launch {
             prefs.glassStyle.collect { _glassStyle.value = it }
+        }
+        viewModelScope.launch {
+            prefs.mediaDetailsLayoutStyle.collect { _mediaDetailsLayoutStyle.value = it }
+        }
+        viewModelScope.launch {
+            prefs.episodeLayoutStyle.collect { _episodeLayoutStyle.value = it }
         }
     }
 
@@ -169,6 +181,16 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         }
     }
 
+    fun setMediaDetailsLayoutStyle(style: MediaDetailsLayoutStyle) {
+        _mediaDetailsLayoutStyle.value = style
+        viewModelScope.launch { prefs.setMediaDetailsLayoutStyle(style) }
+    }
+
+    fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
+        _episodeLayoutStyle.value = style
+        viewModelScope.launch { prefs.setEpisodeLayoutStyle(style) }
+    }
+
     /** Applies a launcher icon alias and remembers it. Returns false when it could not be applied. */
     fun selectAppIcon(
         iconId: String,
@@ -195,6 +217,8 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         setLongPressStyle(LongPressSheetStyle.GLASS_MENU)
         setUiBlurEnabled(true)
         setGlassStyle(GlassStyle.LIQUID)
+        setMediaDetailsLayoutStyle(MediaDetailsLayoutStyle.MONOGRAPH)
+        setEpisodeLayoutStyle(EpisodeLayoutStyle.HORIZONTAL)
         setReduceMotion(false)
         setAmoledMode(true)
         selectAppIcon(

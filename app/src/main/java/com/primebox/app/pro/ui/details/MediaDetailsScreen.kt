@@ -120,6 +120,8 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.CastConnected
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.ViewCarousel
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.MoreVert
 import com.primebox.app.pro.download.DownloadItem
 import com.primebox.app.pro.download.DownloadRepository
@@ -201,6 +203,7 @@ import com.primebox.app.pro.core.model.MediaTrailer
 import com.primebox.app.pro.core.model.MediaType
 import com.primebox.app.pro.data.local.PlaybackHistoryEntity
 import com.primebox.app.pro.data.preferences.EpisodeLayoutStyle
+import com.primebox.app.pro.data.preferences.PreferencesRepository
 import com.primebox.app.pro.data.preferences.MediaDetailsLayoutStyle
 import com.primebox.app.pro.data.preferences.GlassStyle
 import com.primebox.app.pro.ui.components.AnchoredInWindowGlassPopup
@@ -392,6 +395,19 @@ fun MediaDetailsScreen(
         viewModel.batchNotices.collect { msg ->
             snackbarController.show(msg)
         }
+    }
+    val prefsRepo = remember(context) { PreferencesRepository.getInstance(context.applicationContext) }
+    val episodeLayoutStyle by prefsRepo.episodeLayoutStyle.collectAsState(
+        initial = prefsRepo.cachedEpisodeLayoutStyle
+    )
+    val episodeLayoutScope = rememberCoroutineScope()
+    val onToggleEpisodeLayout: () -> Unit = {
+        val next = if (episodeLayoutStyle == EpisodeLayoutStyle.HORIZONTAL) {
+            EpisodeLayoutStyle.VERTICAL
+        } else {
+            EpisodeLayoutStyle.HORIZONTAL
+        }
+        episodeLayoutScope.launch { prefsRepo.setEpisodeLayoutStyle(next) }
     }
     val downloadRepository = remember { DownloadRepository.getInstance(context) }
     val downloads by downloadRepository.downloads.collectAsState()
@@ -737,8 +753,12 @@ fun MediaDetailsScreen(
                                         downloads = downloads,
                                         hasStreamEngine = hasAnyStreamProviders,
                                         onPlay = {
-                                            playSheetEpisode = targetEpisodeForPlay
-                                            showPlaySheet = true
+                                            if (com.primebox.app.pro.data.AdminGate.isAdmin(context)) {
+                                                playSheetEpisode = targetEpisodeForPlay
+                                                showPlaySheet = true
+                                            } else {
+                                                safeNavigate { onPlayMedia(detail, targetEpisodeForPlay) }
+                                            }
                                         },
                                         onWatchlist = { showWatchlistSheet = true },
                                         onDownload = {
@@ -828,8 +848,12 @@ fun MediaDetailsScreen(
                                         downloads = downloads,
                                         onSelectSeason = { showSeasonSheet = true },
                                         onPlayEpisode = { ep ->
-                                            playSheetEpisode = ep
-                                            showPlaySheet = true
+                                            if (com.primebox.app.pro.data.AdminGate.isAdmin(context)) {
+                                                playSheetEpisode = ep
+                                                showPlaySheet = true
+                                            } else {
+                                                safeNavigate { onPlayMedia(detail, ep) }
+                                            }
                                         },
                                         onDownloadEpisode = { ep ->
                                             episodeToDownload = ep
@@ -869,7 +893,9 @@ fun MediaDetailsScreen(
                                         onOpenBatchDownload = if (totalEpisodes > 0) {
                                             { showBatchDownloadSheet = true }
                                         } else null,
-                                        onOpenRecommender = onOpenRecommender
+                                        onOpenRecommender = onOpenRecommender,
+                                        episodeLayoutStyle = episodeLayoutStyle,
+                                        onToggleEpisodeLayout = onToggleEpisodeLayout
                                     )
                                 }
                             }
@@ -1121,8 +1147,12 @@ fun MediaDetailsScreen(
                                             downloads = downloads,
                                             hasStreamEngine = hasAnyStreamProviders,
                                             onPlay = {
-                                                playSheetEpisode = targetEpisodeForPlay
-                                                showPlaySheet = true
+                                                if (com.primebox.app.pro.data.AdminGate.isAdmin(context)) {
+                                                    playSheetEpisode = targetEpisodeForPlay
+                                                    showPlaySheet = true
+                                                } else {
+                                                    safeNavigate { onPlayMedia(detail, targetEpisodeForPlay) }
+                                                }
                                             },
                                             onWatchlist = { showWatchlistSheet = true },
                                             onDownload = {
@@ -1202,8 +1232,12 @@ fun MediaDetailsScreen(
                                             downloads = downloads,
                                             onSelectSeason = { showSeasonSheet = true },
                                             onPlayEpisode = { ep ->
-                                                playSheetEpisode = ep
-                                                showPlaySheet = true
+                                                if (com.primebox.app.pro.data.AdminGate.isAdmin(context)) {
+                                                    playSheetEpisode = ep
+                                                    showPlaySheet = true
+                                                } else {
+                                                    safeNavigate { onPlayMedia(detail, ep) }
+                                                }
                                             },
                                             onDownloadEpisode = { ep ->
                                                 episodeToDownload = ep
@@ -1227,7 +1261,9 @@ fun MediaDetailsScreen(
                                             onTabSelected = { selectedTabIndex = it },
                                             hazeState = detailsHazeState,
                                             isTabRowVisible = !isTabPinned,
-                                            onOpenRecommender = onOpenRecommender
+                                            onOpenRecommender = onOpenRecommender,
+                                            episodeLayoutStyle = episodeLayoutStyle,
+                                            onToggleEpisodeLayout = onToggleEpisodeLayout
                                         )
                                     }
                                 }
@@ -1251,7 +1287,9 @@ fun MediaDetailsScreen(
                                                 batchDownloadState = batchDownloadState,
                                                 onOpenBatchDownload = if (totalEpisodes > 0) {
                                                     { showBatchDownloadSheet = true }
-                                                } else null
+                                                } else null,
+                                                episodeLayoutStyle = episodeLayoutStyle,
+                                                onToggleEpisodeLayout = onToggleEpisodeLayout
                                             )
                                         }
                                     }
@@ -1271,6 +1309,59 @@ fun MediaDetailsScreen(
                                                         fontSize = 13.sp,
                                                         fontWeight = FontWeight.Normal,
                                                         color = Color.White.copy(alpha = 0.50f)
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    } else if (episodeLayoutStyle == EpisodeLayoutStyle.HORIZONTAL) {
+                                        item(key = "episodes_horizontal_shelf") {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(screenBg)
+                                            ) {
+                                                EpisodeShelfSection(
+                                                    state = EpisodeShelfState(
+                                                        detail = detail,
+                                                        selectedSeason = selectedSeason ?: 1,
+                                                        seasonEpisodes = displayedEpisodes,
+                                                        targetEpisodeId = null,
+                                                        episodePlaybackMap = episodePlaybackMap,
+                                                        episodeDownloadMap = episodeDownloadMap,
+                                                        episodeLayoutStyle = episodeLayoutStyle,
+                                                        selectedChunkIndex = safeChunkIndex,
+                                                        chunkSize = chunkSize,
+                                                        isTvConnected = isTvConnected,
+                                                        connectedTvName = connectedTv?.name
+                                                    ),
+                                                    callbacks = EpisodeShelfCallbacks(
+                                                        onSelectChunk = { selectedChunkIndex = it },
+                                                        onToggleEpisodeLayout = onToggleEpisodeLayout,
+                                                        onSelectSeason = { showSeasonSheet = true },
+                                                        onOpenBatchDownload = { showBatchDownloadSheet = true },
+                                                        onPlayEpisode = { ep ->
+                                                            if (com.primebox.app.pro.data.AdminGate.isAdmin(context)) {
+                                                                playSheetEpisode = ep
+                                                                showPlaySheet = true
+                                                            } else {
+                                                                safeNavigate { onPlayMedia(detail, ep) }
+                                                            }
+                                                        },
+                                                        onDownloadEpisode = { ep ->
+                                                            episodeToDownload = ep
+                                                            showDownloadSheet = true
+                                                        },
+                                                        onToggleWatched = { ep -> viewModel.toggleEpisodeWatched(detail, ep) },
+                                                        onAddToPlaylistEpisode = { selectedEpisodeForPlaylist = it },
+                                                        onPlayOnTvEpisode = { ep ->
+                                                            openPlayOnTv(
+                                                                detail,
+                                                                ep,
+                                                                episodePlaybackMap[ep.seasonNumber to ep.episodeNumber],
+                                                                true
+                                                            )
+                                                        },
+                                                        onShowMessage = { snackbarController.show(it) }
                                                     )
                                                 )
                                             }
@@ -1305,8 +1396,12 @@ fun MediaDetailsScreen(
                                                     hazeState = detailsHazeState,
                                                     onRowClick = { expandedEpisodeId = if (isExpanded) null else episode.id },
                                                     onPlayClick = {
-                                                        playSheetEpisode = episode
-                                                        showPlaySheet = true
+                                                        if (com.primebox.app.pro.data.AdminGate.isAdmin(context)) {
+                                                            playSheetEpisode = episode
+                                                            showPlaySheet = true
+                                                        } else {
+                                                            safeNavigate { onPlayMedia(detail, episode) }
+                                                        }
                                                     },
                                                     onDownloadClick = {
                                                         episodeToDownload = episode
@@ -3553,7 +3648,9 @@ private fun EpisodesTabContent(
     chunkSize: Int = 20,
     onSelectChunk: (Int) -> Unit = {},
     batchDownloadState: BatchDownloadState = BatchDownloadState(),
-    onOpenBatchDownload: (() -> Unit)? = null
+    onOpenBatchDownload: (() -> Unit)? = null,
+    episodeLayoutStyle: EpisodeLayoutStyle = EpisodeLayoutStyle.HORIZONTAL,
+    onToggleEpisodeLayout: () -> Unit = {}
 ) {
     val reduceMotion = LocalReduceMotion.current
 
@@ -3652,6 +3749,31 @@ private fun EpisodesTabContent(
                             )
                         }
                     }
+                }
+
+                // Episode scroll layout toggle (Horizontal <-> Vertical)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { onToggleEpisodeLayout() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (episodeLayoutStyle == EpisodeLayoutStyle.HORIZONTAL) {
+                            Icons.Outlined.ViewAgenda
+                        } else {
+                            Icons.Outlined.ViewCarousel
+                        },
+                        contentDescription = if (episodeLayoutStyle == EpisodeLayoutStyle.HORIZONTAL) {
+                            "Switch to vertical episodes"
+                        } else {
+                            "Switch to horizontal episodes"
+                        },
+                        tint = TextPrimary.copy(alpha = 0.88f),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
 
                 AnimatedContent(

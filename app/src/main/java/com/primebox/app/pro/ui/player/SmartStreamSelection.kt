@@ -312,24 +312,31 @@ object SmartStreamSelection {
     }
 
     /**
-     * 0 = Hindi, 1 = Bengali, 2 = English, 3 = multi-audio, 4 = everything else.
-     * Same order as the download sheet: Hindi sources first, then Bengali, then English,
-     * then multi, then the rest.
+     * Language priority order (Hindi always first, even when dual/multi-audio):
+     * 0 = Pure Hindi
+     * 1 = Hindi + Multi/Dual (e.g. Hindi + English)
+     * 2 = Pure Bengali
+     * 3 = Bengali + Multi/Dual
+     * 4 = Pure English
+     * 5 = Other Multi/Dual audio
+     * 6 = Unknown / other languages
      */
     fun languagePriorityRank(audioLanguages: List<String>, isMultiAudio: Boolean): Int {
         val norm = normalizeAudioTokens(audioLanguages)
         val specific = norm.filterNot { it == "MULTI" || it == "DUAL" || it == "VOSTFR" }
-        val hasHindi = specific.any { it == "HIN" } || norm.any { it == "HINDI" }
-        val hasBengali = specific.any { it == "BEN" } || norm.any { it == "BENGALI" || it == "BANGLA" }
-        val hasEnglish = specific.any { it == "ENG" } || norm.any { it == "ENGLISH" }
+        val hasHindi = specific.any { it == "HIN" || it == "HI" } || norm.any { it == "HINDI" }
+        val hasBengali = specific.any { it == "BEN" || it == "BN" } || norm.any { it == "BENGALI" || it == "BANGLA" }
+        val hasEnglish = specific.any { it == "ENG" || it == "EN" } || norm.any { it == "ENGLISH" }
         val multi = isMultiAudio || norm.any { it == "MULTI" || it == "DUAL" } ||
             specific.size >= 2 || listOf(hasHindi, hasBengali, hasEnglish).count { it } >= 2
         return when {
-            multi -> 3
-            hasHindi -> 0
-            hasBengali -> 1
-            hasEnglish -> 2
-            else -> 4
+            hasHindi && !multi -> 0
+            hasHindi && multi -> 1
+            hasBengali && !multi -> 2
+            hasBengali && multi -> 3
+            hasEnglish && !multi -> 4
+            multi -> 5
+            else -> 6
         }
     }
 

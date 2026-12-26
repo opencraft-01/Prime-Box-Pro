@@ -91,7 +91,7 @@ object HostCooldown {
  * multi-connection movie cannot starve every other queued download.
  */
 object DownloadConnectionBudget {
-    private val gate = kotlinx.coroutines.sync.Semaphore(24)
+    private val gate = kotlinx.coroutines.sync.Semaphore(48)
 
     suspend fun <T> withConnection(block: suspend () -> T): T {
         gate.acquire()

@@ -725,31 +725,16 @@ private fun HeroStationaryActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
     ) {
-        // Primary CTA: Dedicated Sculpted Luminous Porcelain Play Pill (distinct from translucent glass siblings)
-        val primaryActionLabel = actionState.localizedLabel()
-        PrimaryButton(
-            text = primaryActionLabel,
-            icon = LucideIcons.Play,
-            iconSize = Dimens.iconL,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            ambientGlowColor = ambientGlowColor,
-            animatedLabel = true,
-            onClickLabel = stringResource(R.string.hero_play_for, primaryActionLabel, item.title),
-            onClick = { onPlayClick(item, playbackHistory) },
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (playFocusRequester != null) Modifier.focusRequester(playFocusRequester) else Modifier
-                )
-        )
-
-        // Secondary Button: Clear Liquid Glass / Apple Frosted Details Pill
+        // Primary Action: Clear Liquid Glass / Apple Frosted Details Pill (Play button removed from hero banner)
         val detailsContentColor = Color.White
         val detailsForItemDesc = stringResource(R.string.hero_details_for, item.title)
         Box(
             modifier = Modifier
+                .weight(1f)
                 .heightIn(min = Dimens.buttonHeight)
+                .then(
+                    if (playFocusRequester != null) Modifier.focusRequester(playFocusRequester) else Modifier
+                )
                 .adaptiveGlassPressable(
                     pressState = detailsPressState,
                     enabled = true,

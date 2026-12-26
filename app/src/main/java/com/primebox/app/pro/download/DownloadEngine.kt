@@ -897,7 +897,7 @@ class DownloadEngine(private val context: Context) {
             else -> 4
         }.coerceAtMost(chunkCount).coerceAtLeast(1)
         val gate = com.primebox.app.pro.download.AdaptiveConcurrency(
-            initial = minOf(2, ceiling),
+            initial = minOf(6, ceiling),
             ceiling = ceiling
         )
         val controller = com.primebox.app.pro.download.ThroughputController(gate)
@@ -963,7 +963,7 @@ class DownloadEngine(private val context: Context) {
                                     val body = response.body ?: throw IOException("Empty range response")
                                     tempFile.outputStream().buffered(256 * 1024).use { output ->
                                         body.byteStream().use { input ->
-                                            val buffer = ByteArray(256 * 1024)
+                                            val buffer = ByteArray(512 * 1024)
                                             var read: Int
                                             var chunkBytes = 0L
                                             while (input.read(buffer).also { read = it } != -1) {

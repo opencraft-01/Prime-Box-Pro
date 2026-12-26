@@ -49,16 +49,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 
 /** the soft spring the page grows out of its card on (~0.6 s), interruptible like iOS opening an app */
-const val ContainerOpenDamping = 0.86f
-const val ContainerOpenStiffness = 190f
+const val ContainerOpenDamping = 0.88f
+const val ContainerOpenStiffness = 150f
 
 /** the way back: the iOS sheet curve, quick to answer the finger and long soft landing */
-const val ContainerCloseMillis = 520
-val ContainerCloseEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+const val ContainerCloseMillis = 560
+val ContainerCloseEasing = CubicBezierEasing(0.4f, 0f, 0.1f, 1f)
 
 /** how far the list behind shrinks and fades while the page is open */
-const val ContainerRecedeScale = 1.12f
-const val ContainerRecedeAlpha = 0.4f
+const val ContainerRecedeScale = 0.92f
+const val ContainerRecedeAlpha = 0.45f
 
 /** Which card was tapped last, so only that one (not its twin in another row) morphs into the page. */
 object ContainerTaps {
@@ -121,10 +121,8 @@ fun AnimatedVisibilityScope.cardDepthBlur(): Modifier {
         label = "cardDepthBlur"
     ) { if (it == EnterExitState.Visible) 0f else 1f }
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Modifier
-    return Modifier.graphicsLayer {
-        val px = radius.value * 16.dp.toPx()
-        renderEffect = if (ContainerTaps.depthActive && px > 0.5f) BlurEffect(px, px, TileMode.Clamp) else null
-    }
+    // Disabled live GPU BlurEffect during container transform to prevent frame-drop shaking
+    return Modifier
 }
 
 private object ContainerRegistry {
@@ -207,8 +205,8 @@ fun Modifier.detailTransformSource(ctx: SharedCtx?, key: String?, cornerRadius: 
                 animatedVisibilityScope = ctx.av,
                 // the opened page is drawn above the card, so the card only has to be gone underneath it
                 // the card stays solid until the page on top of it is opaque, so nothing dips to black
-                enter = fadeIn(tween(120)),
-                exit = fadeOut(tween(90, delayMillis = 200)),
+                enter = fadeIn(tween(220, delayMillis = 100)),
+                exit = fadeOut(tween(220, delayMillis = 40)),
                 boundsTransform = ContainerBoundsTransform,
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                     ContentScale.FillWidth,
@@ -230,10 +228,10 @@ fun Modifier.detailTransformTarget(ctx: SharedCtx?, key: String?, sourceCornerRa
             .sharedBounds(
                 sharedContentState = rememberSharedContentState(key),
                 animatedVisibilityScope = ctx.av,
-                enter = fadeIn(tween(160)),
+                enter = fadeIn(tween(280)),
                 // on the way back it stays solid for the first stretch of the shrink so it doesn't ghost
                 // over the list while nearly full screen
-                exit = fadeOut(tween(260, delayMillis = 140)),
+                exit = fadeOut(tween(200, delayMillis = 120)),
                 boundsTransform = ContainerBoundsTransform,
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                     ContentScale.FillWidth,

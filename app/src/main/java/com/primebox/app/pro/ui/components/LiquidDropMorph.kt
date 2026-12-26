@@ -51,18 +51,21 @@ private fun smooth(t: Float): Float {
  */
 internal fun liquidFrame(p: Float, pill: Rect, rest: Rect, dialogRadius: Float): LiquidFrame {
     val q = p.coerceIn(0f, 1f)
-    val over = p - q
-    val lead = 1f - (1f - q).pow(2f) + over
-    val trail = q.pow(1.5f) + over
-    val side = q.pow(1.4f) + over
+    // Clamp spring overshoot tightly so the popup never jumps above the top bar
+    val over = (p - q).coerceIn(-0.02f, 0.025f)
+    val eased = smooth(q)
+    // Symmetric, slightly organic stretch: reversible cleanly in both open & close directions
+    val verticalBottom = (eased + (q * (1f - q)) * 0.14f + over).coerceIn(0f, 1.025f)
+    val verticalTop = (eased + over * 0.5f).coerceIn(0f, 1.015f)
+    val horizontal = (eased + over * 0.6f).coerceIn(0f, 1.02f)
     val rect = Rect(
-        mix(pill.left, rest.left, side),
-        mix(pill.top, rest.top, trail),
-        mix(pill.right, rest.right, side),
-        mix(pill.bottom, rest.bottom, lead)
+        mix(pill.left, rest.left, horizontal),
+        mix(pill.top, rest.top, verticalTop),
+        mix(pill.right, rest.right, horizontal),
+        mix(pill.bottom, rest.bottom, verticalBottom)
     )
     val capsule = min(rect.width, rect.height) / 2f
-    return LiquidFrame(rect, mix(capsule, dialogRadius, q * q))
+    return LiquidFrame(rect, mix(capsule, dialogRadius, smooth(q)))
 }
 
 /** Rounded rect whose radius is read at outline time, so morphing never recomposes. */

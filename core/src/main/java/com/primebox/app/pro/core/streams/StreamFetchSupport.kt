@@ -133,6 +133,8 @@ fun PluginRuntimeResult.toStreamItem(
         listOfNotNull(title, name, description, language, size).joinToString(" "),
         originalLanguage
     )
+    val effectiveIsMultiAudio = audioLangs.any { it == "MULTI" || it == "DUAL" } ||
+        audioLangs.count { it != "MULTI" && it != "DUAL" && it != "VOSTFR" } >= 2
 
     val displayName = listOfNotNull(
         server?.trim()?.takeIf { it.isNotBlank() },
@@ -170,17 +172,21 @@ fun PluginRuntimeResult.toStreamItem(
         audioFormat = audioFormat?.trim()?.takeIf { it.isNotBlank() },
         sourceType = sourceType?.trim()?.takeIf { it.isNotBlank() },
         tags = tags.orEmpty(),
-        isOfficialProvider = scraper.isOfficialEuthopiar
+        isOfficialProvider = scraper.isOfficialEuthopiar,
+        isSequential = false,
+        isMultiAudio = effectiveIsMultiAudio
     )
 }
 
 /**
- * 0 = Hindi, 1 = Bengali, 2 = English, 3 = multi-language, 4 = anything else.
- *
- * Multi is checked first: a "Hindi + English" file is a multi-audio source, not a Hindi one,
- * and it belongs below English. The audio language list is authoritative when the scraper
- * fills it; otherwise the name, title, description and source name are searched for the
- * language words, because most scrapers only write "Hindi" into the stream's label.
+ * Language priority order (Hindi always first, even when dual/multi-audio):
+ * 0 = Pure Hindi
+ * 1 = Hindi + Multi/Dual (e.g. Hindi + English)
+ * 2 = Pure Bengali
+ * 3 = Bengali + Multi/Dual
+ * 4 = Pure English
+ * 5 = Other Multi/Dual audio
+ * 6 = Unknown / other languages
  */
 fun StreamItem.languageRank(): Int {
     val langTokens = audioLanguages
@@ -195,24 +201,28 @@ fun StreamItem.languageRank(): Int {
     fun tokenIs(vararg codes: String) = langTokens.any { it in codes }
 
     val hasHindi = tokenIs("hi", "hin", "hindi") ||
-        blob.contains("hindi") || blob.contains("हिन्दी") || blob.contains("हिंदी")
+        blob.contains("hindi") || blob.contains("हिन्दी") || blob.contains("हिंदी") ||
+        Regex("""\bhin\b""").containsMatchIn(blob)
     val hasBengali = tokenIs("bn", "ben", "ban", "bengali", "bangla") ||
-        blob.contains("bengali") || blob.contains("bangla") || blob.contains("বাংলা")
-    val hasEnglish = tokenIs("en", "eng", "english") || blob.contains("english")
+        blob.contains("bengali") || blob.contains("bangla") || blob.contains("বাংলা") ||
+        Regex("""\bben\b""").containsMatchIn(blob)
+    val hasEnglish = tokenIs("en", "eng", "english") || blob.contains("english") ||
+        Regex("""\beng\b""").containsMatchIn(blob)
 
-    // "Multi", "Dual audio" or simply more than one real language in the list.
     val multiWord = Regex("""\b(multi|dual)(\s*audio)?\b""").containsMatchIn(blob)
     val multiToken = tokenIs("multi", "dual")
     val realLangs = langTokens.filterNot { it == "multi" || it == "dual" || it == "und" || it == "vostfr" }
     val namedLanguages = listOf(hasHindi, hasBengali, hasEnglish).count { it }
-    val isMulti = multiWord || multiToken || realLangs.size >= 2 || namedLanguages >= 2
+    val isMulti = isMultiAudio || multiWord || multiToken || realLangs.size >= 2 || namedLanguages >= 2
 
     return when {
-        isMulti -> 3
-        hasHindi -> 0
-        hasBengali -> 1
-        hasEnglish -> 2
-        else -> 4
+        hasHindi && !isMulti -> 0
+        hasHindi && isMulti -> 1
+        hasBengali && !isMulti -> 2
+        hasBengali && isMulti -> 3
+        hasEnglish && !isMulti -> 4
+        isMulti -> 5
+        else -> 6
     }
 }
 

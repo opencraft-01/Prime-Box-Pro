@@ -10,8 +10,8 @@ import kotlin.concurrent.Volatile
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.coroutineContext
 
-const val MAX_CONCURRENT_PLUGINS = 6
-const val PLUGIN_TIMEOUT_MS = 25_000L
+const val MAX_CONCURRENT_PLUGINS = 12
+const val PLUGIN_TIMEOUT_MS = 15_000L
 
 val pluginDispatcher: CoroutineDispatcher =
     Executors.newFixedThreadPool(MAX_CONCURRENT_PLUGINS) { runnable ->
@@ -47,19 +47,25 @@ class JsRuntime {
         private var cachedSettingsCallBytecode: ByteArray? = null
 
         fun polyfillBytecode(runtime: QuickJs): ByteArray =
-            cachedPolyfillBytecode ?: runtime.compile(JsBindings.staticPolyfillCode, "polyfill.js", false).also {
-                cachedPolyfillBytecode = it
+            cachedPolyfillBytecode ?: synchronized(this) {
+                cachedPolyfillBytecode ?: runtime.compile(JsBindings.staticPolyfillCode, "polyfill.js", false).also {
+                    cachedPolyfillBytecode = it
+                }
             }
 
         fun callBytecode(runtime: QuickJs): ByteArray =
-            cachedCallBytecode ?: runtime.compile(JsBindings.staticCallCode, "call.js", false).also {
-                cachedCallBytecode = it
+            cachedCallBytecode ?: synchronized(this) {
+                cachedCallBytecode ?: runtime.compile(JsBindings.staticCallCode, "call.js", false).also {
+                    cachedCallBytecode = it
+                }
             }
 
         fun settingsCallBytecode(runtime: QuickJs): ByteArray =
-            cachedSettingsCallBytecode
-                ?: runtime.compile(JsBindings.staticSettingsCallCode, "settings-call.js", false).also {
-                    cachedSettingsCallBytecode = it
-                }
+            cachedSettingsCallBytecode ?: synchronized(this) {
+                cachedSettingsCallBytecode
+                    ?: runtime.compile(JsBindings.staticSettingsCallCode, "settings-call.js", false).also {
+                        cachedSettingsCallBytecode = it
+                    }
+            }
     }
 }

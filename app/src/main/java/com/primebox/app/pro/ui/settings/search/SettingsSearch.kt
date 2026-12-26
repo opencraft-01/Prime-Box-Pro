@@ -236,6 +236,22 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         icon = Icons.Outlined.Extension
     ),
     SettingsSearchEntry(
+            id = "media_details_layout",
+            title = "Media Details Layout",
+            category = SettingsCategory.General,
+            page = SettingsPage.Appearance,
+            keywords = listOf("details layout", "media details", "classic", "monograph", "poster ledger", "screening room", "key art"),
+            icon = Icons.Outlined.PlayArrow
+        ),
+        SettingsSearchEntry(
+            id = "episodes_layout",
+            title = "Episodes Layout",
+            category = SettingsCategory.General,
+            page = SettingsPage.Appearance,
+            keywords = listOf("episodes layout", "horizontal", "vertical", "episode cards", "series layout"),
+            icon = Icons.Outlined.PlayArrow
+        ),
+        SettingsSearchEntry(
         id = "auto_best_source",
         title = "Auto Select Best Source",
         description = "Pick the best matching source automatically. Off = you choose the source yourself",

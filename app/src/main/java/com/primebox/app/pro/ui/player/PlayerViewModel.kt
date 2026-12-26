@@ -6754,12 +6754,29 @@ class PlayerViewModel(
         candidates: List<ServerSourceOption>,
         hasDebrid: Boolean,
         prefHeight: Int
-    ): ServerSourceOption? =
-        if (_uiState.value.autoBestSourceEnabled) {
-            candidates.maxByOrNull { scoreServerForInitialAutoPlay(it, hasDebrid, prefHeight) }
-        } else {
-            candidates.firstOrNull()
+    ): ServerSourceOption? {
+        if (candidates.isEmpty()) return null
+        if (!_uiState.value.autoBestSourceEnabled) {
+            return candidates.firstOrNull()
         }
+        val healthy = candidates.filterNot {
+            it.healthCategory == ServerHealthCategory.UNWATCHABLE || it.id in failedServerIds
+        }.ifEmpty { candidates }
+
+        return healthy.minWithOrNull(
+            compareBy<ServerSourceOption> {
+                SmartStreamSelection.languagePriorityRank(it.audioLanguages, it.isMultiAudio)
+            }
+                .thenBy {
+                    // Best quality first (4K -> 2K/1440p -> 1080p -> 720p -> 480p), matching Settings when set
+                    val h = parseResolutionHeight(it.resolutionLabel.ifBlank { it.streamSource.quality })
+                    if (prefHeight > 0 && h == prefHeight) -1
+                    else SmartStreamSelection.qualityPriorityRank(it.resolutionLabel.ifBlank { it.streamSource.quality })
+                }
+                .thenBy { if (it.isCloudStream) 1 else 0 }
+                .thenByDescending { scoreServerForInitialAutoPlay(it, hasDebrid, prefHeight) }
+        )
+    }
 
     private fun createServerSourceOption(
         s: StreamSource,
