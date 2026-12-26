@@ -2300,7 +2300,7 @@ private fun SmartSourcesPanelContent(
                     SmartStreamSelection.languagePriorityRank(it.audioLanguages, it.isMultiAudio)
                 }
                     .thenBy { if (it.isCloudStream) 1 else 0 }
-                    .thenByDescending { it.matchScore }
+                    .thenByDescending { it.streamSource.matchScore }
             )
             SourceSortOption.SIZE_DESC -> filteredServers.sortedWith(
                 compareBy<ServerSourceOption> { if (it.isCloudStream) 1 else 0 }

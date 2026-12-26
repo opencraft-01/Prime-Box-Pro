@@ -519,7 +519,7 @@ fun EditorialDownloadContent(
             )
         } else {
             // Auto best source is off: no hero pick, the language-sorted list as it is.
-            DownloadTokens.RankedStreams(hero = null, remaining = filteredStreams)
+            RankedStreams(hero = null, remaining = filteredStreams)
         }
     }
     val heroStream = ranked.hero
