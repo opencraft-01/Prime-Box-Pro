@@ -39,6 +39,59 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
         private const val RETIRED_REPO_HOST = "mdtt63729-ui"
     }
 
+    /**
+     * Auto-update on every app open: repositories, plugins and addons all refresh as soon as
+     * the app starts. Nothing blocks the UI - the old copies keep serving until the new ones
+     * are written.
+     */
+    private fun runAutoUpdateOnOpen() {
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                val storage = com.primebox.app.pro.core.js.JsPluginStorage.getInstance(this@EuthopiarApp)
+                storage.initialize()
+                val addonRepo = com.primebox.app.pro.core.addons.AddonRepository.getInstance(this@EuthopiarApp)
+                addonRepo.initialize()
+                val prefsRepo = PreferencesRepository.getInstance(this@EuthopiarApp)
+
+                // 1) Repositories: keep the pre-installed list, drop the retired link.
+                val savedRepos = prefsRepo.repositoryUrls.first()
+                savedRepos.filter { it.contains(RETIRED_REPO_HOST, ignoreCase = true) }.forEach { old ->
+                    runCatching { prefsRepo.removeRepositoryUrl(old) }
+                }
+                com.primebox.app.pro.core.js.PREINSTALLED_PLUGIN_REPO_URLS.forEach { url ->
+                    if (savedRepos.none { it.equals(url, ignoreCase = true) }) {
+                        runCatching { prefsRepo.addRepositoryUrl(url) }
+                    }
+                }
+
+                // 2) Plugins: read every repo manifest, update changed versions, install new ones.
+                val repos = (com.primebox.app.pro.core.js.PREINSTALLED_PLUGIN_REPO_URLS + prefsRepo.repositoryUrls.first())
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                val syncResult = com.primebox.app.pro.app.plugin.ProviderSyncManager.sync(this@EuthopiarApp, repos)
+
+                // 3) Addons: re-add a missing pre-installed addon, then refresh every manifest.
+                val addonsNow = addonRepo.uiState.value.addons
+                com.primebox.app.pro.core.js.PREINSTALLED_ADDON_MANIFEST_URLS.forEach { url ->
+                    val norm = com.primebox.app.pro.core.addons.AddonRepository.normalizeAddonUrl(url)
+                    val present = addonsNow.any { it.manifestUrl == norm || it.manifestUrl == url }
+                    if (!present) runCatching { addonRepo.installAddon(url) }
+                }
+                addonRepo.uiState.value.addons.forEach { addon ->
+                    runCatching { addonRepo.refreshAddon(addon.manifestUrl) }
+                }
+
+                // 4) CloudStream extensions: refresh the saved repo when there is one.
+                runCatching { com.lagradost.api.CloudStreamStartup.refresh(this@EuthopiarApp) }
+
+                android.util.Log.i(
+                    "EuthopiarApp",
+                    "Auto-update on open: ${syncResult.updated} plugin(s) updated, ${syncResult.failed} failed"
+                )
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         com.primebox.app.pro.ui.splash.SplashArtworkCache.preload(this)
@@ -139,21 +192,6 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             runCatching { com.primebox.app.pro.app.plugin.BundledProviders.ensureInstalled(this@EuthopiarApp) }
         }
 
-        // Manifest sync on every app open: providers refresh in the background while the
-        // cached copies keep serving, so nothing waits on the network.
-        appScope.launch {
-            runCatching {
-                val repos = com.primebox.app.pro.data.preferences.PreferencesRepository
-                    .getInstance(this@EuthopiarApp)
-                    .repositoryUrls.first()
-                    .toList()
-                if (repos.isNotEmpty()) {
-                    com.primebox.app.pro.app.plugin.ProviderSyncManager
-                        .sync(this@EuthopiarApp, repos)
-                }
-            }
-        }
-
         // FR-9: pick up remote domain overrides once per launch; a dead domain should not
         // need an app update.
         appScope.launch {
@@ -224,19 +262,8 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                 }
             } catch (_: Exception) {}
 
-            // Non-blocking plugin auto-update check after startup settles
-            launch {
-                delay(6_000L)
-                try {
-                    val updated = PluginRepositoryService.getInstance(this@EuthopiarApp)
-                        .checkAndAutoUpdatePlugins(installNewFromRepos = false)
-                    if (updated > 0) {
-                        android.util.Log.i("EuthopiarApp", "Auto-updated $updated provider plugin(s) on launch")
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.w("EuthopiarApp", "Startup plugin auto-update error: ${e.message}")
-                }
-            }
+            // Auto-update everything as soon as the app opens: repositories, plugins, addons.
+            runAutoUpdateOnOpen()
         }
 
         // Independent preference observers (P2P policy & Debrid) — never block plugin init
