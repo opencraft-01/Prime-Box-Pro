@@ -67,7 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.primebox.app.pro.data.preferences.GlassStyle
 import com.primebox.app.pro.ui.theme.ApplyWindowBlurEffect
 import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
-import com.primebox.app.pro.ui.theme.EuthopiarLiquidGlassTokens
+import com.primebox.app.pro.ui.theme.EuthopiarSlideUpTokens
 import com.primebox.app.pro.ui.theme.LocalAmoledMode
 import com.primebox.app.pro.ui.theme.LocalGlassStyle
 import com.primebox.app.pro.ui.theme.LocalUiBlurEnabled
@@ -116,7 +116,6 @@ fun DownloadSourcesSheet(
     onDismiss: () -> Unit,
     onDownloadStarted: (message: String) -> Unit,
     modifier: Modifier = Modifier,
-    /** When set, the sheet is a source picker for playback instead of a downloader. */
     playMode: Boolean = false,
     onPlayStream: ((StreamItem, String) -> Unit)? = null
 ) {
@@ -199,14 +198,11 @@ fun DownloadSourcesSheet(
                 p2pEnabled = p2pEnabled,
                 hasActiveDebrid = hasActiveDebrid
             )
-            allowedByPolicy && (stream.isSupportedDownloadUrl() || (stream.isTorrentStream && !stream.effectiveMagnetOrHash.isNullOrBlank()))
+            val isPlayable = !stream.playableDirectUrl.isNullOrBlank() || !stream.url.isNullOrBlank()
+            val matchesMode = if (playMode) isPlayable else stream.isSupportedDownloadUrl()
+            allowedByPolicy && (matchesMode || (stream.isTorrentStream && !stream.effectiveMagnetOrHash.isNullOrBlank()))
         }.sortedForGroupedDisplay()
-        val seen = HashSet<String>()
-        valid.filter { stream ->
-            val id = stream.playableDirectUrl ?: stream.effectiveMagnetOrHash ?: stream.url ?: "${stream.name}_${stream.title}_${stream.size}"
-            val dedupeKey = "${stream.addonId}_${id}_${stream.quality.orEmpty()}"
-            seen.add(dedupeKey)
-        }
+        DownloadTokens.deduplicateDownloadStreams(valid)
     }
 
     val subtitleText = remember(detail, effectiveEpisode) {
@@ -287,7 +283,10 @@ fun DownloadSourcesSheet(
     }
 
     val handleStreamDownload: (StreamItem, String) -> Unit = { stream, streamKey ->
-        if (!firstDownloadAlertDismissed) {
+        if (playMode && onPlayStream != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            onPlayStream(stream, streamKey)
+        } else if (!firstDownloadAlertDismissed) {
             pendingStreamToDownload = stream to streamKey
             showFirstDownloadDialog = true
         } else {
@@ -324,61 +323,44 @@ fun DownloadSourcesSheet(
     val dlContext = LocalContext.current
     val isAmoled = LocalAmoledMode.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
-    val isLiquidGlass = LocalGlassStyle.current == com.primebox.app.pro.data.preferences.GlassStyle.LIQUID
+    val glassStyle = LocalGlassStyle.current
+    val isLiquidGlass = glassStyle == GlassStyle.LIQUID
     val effectiveBlur = uiBlurEnabled && !dlContext.isLowEndHardware()
-    // The download sheet must be readable over any backdrop: a see-through panel let the
-    // poster behind it bleed into the rows, so this surface is fully opaque.
-    val sheetContainerColor = if (isLiquidGlass && effectiveBlur) {
-        if (isAmoled) EuthopiarLiquidGlassTokens.GlazeAmoled.copy(alpha = 1f)
-        else EuthopiarLiquidGlassTokens.GlazeDark.copy(alpha = 1f)
-    } else {
-        EuthopiarGlassTokens.sheetWindowFill(
-            isAmoled = isAmoled,
-            blurEnabled = effectiveBlur
-        )
-    }
+    val sheetContainerColor = EuthopiarGlassTokens.resolveSheetContainerColor(
+        isLiquidGlass = isLiquidGlass,
+        isAmoled = isAmoled,
+        blurEnabled = effectiveBlur
+    )
+    val sheetScrimColor = EuthopiarSlideUpTokens.scrimTint(glassStyle)
+        .copy(alpha = EuthopiarSlideUpTokens.scrimAlpha(glassStyle, blurEnabled = effectiveBlur))
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = com.primebox.app.pro.ui.theme.Dimens.maxSheetWidth,
-        shape = RoundedCornerShape(
-            topStart = DownloadTokens.sheetCornerRadius,
-            topEnd = DownloadTokens.sheetCornerRadius
-        ),
+        shape = EuthopiarSlideUpTokens.SheetShape,
         containerColor = sheetContainerColor,
         tonalElevation = 0.dp,
-        scrimColor = if (isLiquidGlass) Color.Black.copy(alpha = 0.44f) else DownloadTokens.scrimColor,
+        scrimColor = sheetScrimColor,
         dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(
-                            width = DownloadTokens.dragHandleWidth,
-                            height = DownloadTokens.dragHandleHeight
-                        )
-                        .background(
-                            color = DownloadTokens.dragHandleColor,
-                            shape = RoundedCornerShape(2.dp)
-                        )
-                )
-            }
+            com.primebox.app.pro.ui.components.EuthopiarSheetDragHandle(
+                isLiquidGlass = isLiquidGlass,
+                isAmoled = isAmoled,
+                drawTopRim = true
+            )
         },
         modifier = modifier
     ) {
         com.primebox.app.pro.ui.components.IsolateSeparateWindowOverlayLocals {
             val isDismissingSheet = com.primebox.app.pro.ui.theme.rememberIsSheetDismissing(sheetState)
-            ApplyWindowBlurEffect(enabled = uiBlurEnabled, dismissing = isDismissingSheet)
+            ApplyWindowBlurEffect(
+                enabled = effectiveBlur,
+                dismissing = isDismissingSheet,
+                adjustResizeOnLegacy = true
+            )
             EditorialDownloadContent(
                 title = subtitleText,
                 allStreams = availableStreams,
-                playMode = playMode,
-                onPlayStream = onPlayStream,
                 isLoading = streamsUiState.isAnyLoading && availableStreams.isEmpty(),
                 isError = streamsUiState.emptyStateReason == StreamsEmptyStateReason.StreamFetchFailed && availableStreams.isEmpty(),
                 activeDownloadStreamId = activeDownloadStreamId,
@@ -443,8 +425,6 @@ fun DownloadSourcesSheet(
 fun EditorialDownloadContent(
     title: String,
     allStreams: List<StreamItem>,
-    playMode: Boolean = false,
-    onPlayStream: ((StreamItem, String) -> Unit)? = null,
     isLoading: Boolean,
     isError: Boolean,
     activeDownloadStreamId: String?,
@@ -482,9 +462,28 @@ fun EditorialDownloadContent(
         }
     }
 
+    // Rank best match (honoring explicit Default Stream Quality when available) and remaining rows
     val sheetContext = LocalContext.current
+    val defaultQuality by remember { PreferencesRepository.getInstance(sheetContext) }
+        .defaultQuality.collectAsState(initial = "Auto")
+    val ranked = remember(filteredStreams, defaultQuality) {
+        DownloadTokens.rankAndPartitionStreams(
+            streams = filteredStreams,
+            preferredHeight = com.primebox.app.pro.ui.player.explicitQualityPreferenceHeight(defaultQuality)
+        )
+    }
+    val heroStream = ranked.hero
+    val remainingStreams = ranked.remaining
+    val keyedRemaining = remember(remainingStreams) {
+        remainingStreams.toKeyedStreamItems()
+    }
 
-    // Badge packs are matched off the main thread whenever streams or the ruleset change.
+    // Common resolution check across filtered streams
+    val commonResolution = remember(filteredStreams) {
+        DownloadTokens.parseCommonResolution(filteredStreams)
+    }
+
+    // Precompute stream badge matches off the main thread whenever streams or badge packs change
     val badgeRuleset by remember(sheetContext) {
         com.primebox.app.pro.data.badges.StreamBadgeManager.getInstance(sheetContext)
     }.activeRuleset.collectAsState()
@@ -504,33 +503,6 @@ fun EditorialDownloadContent(
                 }
             }
         }
-    }
-
-    // Rank best match (honoring explicit Default Stream Quality when available) and remaining rows
-    val defaultQuality by remember { PreferencesRepository.getInstance(sheetContext) }
-        .defaultQuality.collectAsState(initial = "Auto")
-    val autoBestSource by remember { PreferencesRepository.getInstance(sheetContext) }
-        .autoBestSourceEnabled.collectAsState(initial = true)
-    val ranked = remember(filteredStreams, defaultQuality, autoBestSource) {
-        if (autoBestSource) {
-            DownloadTokens.rankAndPartitionStreams(
-                streams = filteredStreams,
-                preferredHeight = com.primebox.app.pro.ui.player.explicitQualityPreferenceHeight(defaultQuality)
-            )
-        } else {
-            // Auto best source is off: no hero pick, the language-sorted list as it is.
-            RankedStreams(hero = null, remaining = filteredStreams)
-        }
-    }
-    val heroStream = ranked.hero
-    val remainingStreams = ranked.remaining
-    val keyedRemaining = remember(remainingStreams) {
-        remainingStreams.toKeyedStreamItems()
-    }
-
-    // Common resolution check across filtered streams
-    val commonResolution = remember(filteredStreams) {
-        DownloadTokens.parseCommonResolution(filteredStreams)
     }
 
     // Track entrance for stagger & count-up animations after content has loaded
@@ -793,7 +765,7 @@ fun EditorialDownloadContent(
                     // Best Match Hero Card with stable slot key
                     if (heroStream != null) {
                         item(key = "editorial_hero_slot") {
-                            val heroFallback = DownloadRepository.UNKNOWN_SIZE
+                            val heroFallback = DownloadTokens.calculateEstimatedStreamSize(runtimeMinutes, heroStream.quality)
 
                             AnimatedContent(
                                 targetState = heroStream,
@@ -816,12 +788,8 @@ fun EditorialDownloadContent(
                                     enabled = activeDownloadStreamId == null,
                                     isInitialEntrance = isInitialEntrance,
                                     fallbackEstimate = heroFallback,
-                                    playMode = playMode,
                                     matchedBadges = precomputedBadges[cleanKey].orEmpty(),
-                                    onDownloadClick = {
-                                        if (playMode && onPlayStream != null) onPlayStream(targetHero, cleanKey)
-                                        else onDownloadClick(targetHero, cleanKey)
-                                    }
+                                    onDownloadClick = { onDownloadClick(targetHero, "hero_$cleanKey") }
                                 )
                             }
                             Spacer(modifier = Modifier.height(DownloadTokens.heroGapBottom))
@@ -836,7 +804,7 @@ fun EditorialDownloadContent(
                         val stream = item.stream
                         val cleanKey = DownloadTokens.getStableStreamKey(stream)
                         val itemState = if (activeDownloadStreamId == cleanKey || activeDownloadStreamId == item.key) activeDownloadState else StreamDownloadState.IDLE
-                        val rowFallback = DownloadRepository.UNKNOWN_SIZE
+                        val rowFallback = DownloadTokens.calculateEstimatedStreamSize(runtimeMinutes, stream.quality)
 
                         Column(modifier = Modifier.fillMaxWidth()) {
                             DownloadSourceRow(
@@ -848,10 +816,7 @@ fun EditorialDownloadContent(
                                 isInitialEntrance = isInitialEntrance,
                                 fallbackEstimate = rowFallback,
                                 matchedBadges = precomputedBadges[cleanKey].orEmpty(),
-                                onClick = {
-                                    if (playMode && onPlayStream != null) onPlayStream(stream, cleanKey)
-                                    else onDownloadClick(stream, cleanKey)
-                                },
+                                onClick = { onDownloadClick(stream, "row_$cleanKey") },
                                 onLongClick = onLongClick?.let { { it(stream) } }
                             )
                             if (index < keyedRemaining.lastIndex) {

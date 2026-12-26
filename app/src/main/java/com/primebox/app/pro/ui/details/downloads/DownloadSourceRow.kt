@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +72,20 @@ fun DownloadSourceRow(
         DownloadTokens.getHealthTierColor(stream.seeders, isDirect)
     }
 
-    val parsedSize = remember(stream.size, fallbackEstimate) {
-        DownloadTokens.parseStreamSize(stream.size, fallbackEstimate)
+    var probedSize by remember(stream.playableDirectUrl, stream.url, stream.size) {
+        mutableStateOf(
+            stream.size?.takeIf { it.isNotBlank() }
+                ?: StreamSizeProbe.cachedSize(stream.playableDirectUrl ?: stream.url)
+        )
+    }
+    LaunchedEffect(stream.playableDirectUrl, stream.url, stream.size) {
+        if (probedSize.isNullOrBlank() && StreamSizeProbe.canProbe(stream)) {
+            probedSize = StreamSizeProbe.probeSize(stream)
+        }
+    }
+    val effectiveSizeRaw = stream.size?.takeIf { it.isNotBlank() } ?: probedSize
+    val parsedSize = remember(effectiveSizeRaw, fallbackEstimate) {
+        DownloadTokens.parseStreamSize(effectiveSizeRaw, fallbackEstimate)
     }
 
     // Where a stream comes from is an administrator detail: a normal user sees only the

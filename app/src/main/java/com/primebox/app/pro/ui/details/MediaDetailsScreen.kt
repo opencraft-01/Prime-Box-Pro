@@ -397,6 +397,9 @@ fun MediaDetailsScreen(
         }
     }
     val prefsRepo = remember(context) { PreferencesRepository.getInstance(context.applicationContext) }
+    val detailsLayoutStyle by prefsRepo.mediaDetailsLayoutStyle.collectAsState(
+        initial = prefsRepo.cachedMediaDetailsLayoutStyle
+    )
     val episodeLayoutStyle by prefsRepo.episodeLayoutStyle.collectAsState(
         initial = prefsRepo.cachedEpisodeLayoutStyle
     )
@@ -895,7 +898,8 @@ fun MediaDetailsScreen(
                                         } else null,
                                         onOpenRecommender = onOpenRecommender,
                                         episodeLayoutStyle = episodeLayoutStyle,
-                                        onToggleEpisodeLayout = onToggleEpisodeLayout
+                                        onToggleEpisodeLayout = onToggleEpisodeLayout,
+                                        detailsLayoutStyle = detailsLayoutStyle
                                     )
                                 }
                             }
@@ -1263,7 +1267,8 @@ fun MediaDetailsScreen(
                                             isTabRowVisible = !isTabPinned,
                                             onOpenRecommender = onOpenRecommender,
                                             episodeLayoutStyle = episodeLayoutStyle,
-                                            onToggleEpisodeLayout = onToggleEpisodeLayout
+                                            onToggleEpisodeLayout = onToggleEpisodeLayout,
+                                            detailsLayoutStyle = detailsLayoutStyle
                                         )
                                     }
                                 }
@@ -3500,7 +3505,8 @@ private fun DetailsTabsContent(
     onOpenBatchDownload: (() -> Unit)? = null,
     onOpenRecommender: (() -> Unit)? = null,
     episodeLayoutStyle: EpisodeLayoutStyle = EpisodeLayoutStyle.HORIZONTAL,
-    onToggleEpisodeLayout: () -> Unit = {}
+    onToggleEpisodeLayout: () -> Unit = {},
+    detailsLayoutStyle: MediaDetailsLayoutStyle = MediaDetailsLayoutStyle.MONOGRAPH
 ) {
     val episodesTabTitle = stringResource(R.string.details_episodes)
     val detailsCastTabTitle = stringResource(R.string.details_tab_details_cast)
@@ -3609,7 +3615,9 @@ private fun DetailsTabsContent(
                     DetailsMetaTabContent(
                         detail = detail,
                         castMembers = castMembers,
-                        onCastClick = onCastClick
+                        onCastClick = onCastClick,
+                        hazeState = hazeState,
+                        layoutStyle = detailsLayoutStyle
                     )
                 }
                 recsIdx -> {

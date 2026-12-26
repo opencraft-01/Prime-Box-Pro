@@ -10,8 +10,9 @@ import org.json.JSONObject
  */
 object ProviderDomainConfig {
 
-    private const val CONFIG_URL =
-        "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/quick-js/providers-config.json"
+    // The old community repo config link was removed; no remote override is fetched until a
+    // new config URL is set here.
+    private const val CONFIG_URL = ""
 
     private const val TTL_MS = 6 * 60 * 60 * 1000L
 
@@ -25,6 +26,7 @@ object ProviderDomainConfig {
     }
 
     suspend fun refreshIfStale(): Boolean = withContext(Dispatchers.IO) {
+        if (CONFIG_URL.isBlank()) return@withContext false
         if (System.currentTimeMillis() - loadedAtMs < TTL_MS) return@withContext false
         val body = runCatching {
             com.primebox.app.pro.core.js.network.httpRequestRaw("GET", CONFIG_URL, emptyMap(), "", followRedirects = true)

@@ -11,7 +11,7 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.coroutineContext
 
 const val MAX_CONCURRENT_PLUGINS = 12
-const val PLUGIN_TIMEOUT_MS = 15_000L
+const val PLUGIN_TIMEOUT_MS = 25_000L
 
 val pluginDispatcher: CoroutineDispatcher =
     Executors.newFixedThreadPool(MAX_CONCURRENT_PLUGINS) { runnable ->

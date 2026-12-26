@@ -923,8 +923,6 @@
     <string name="details_cast_show_less">Show less</string>
     <string name="details_close_cast_desc">Close cast details</string>
     <string name="details_episodes_layout_title">Episodes layout</string>
-    <string name="details_episodes_layout_horizontal">Horizontal</string>
-    <string name="details_episodes_layout_vertical">Vertical</string>
     <string name="details_fact_rated">Rated</string>
     <string name="details_fact_total">Total</string>
     <string name="details_info_audience_score">Audience score</string>

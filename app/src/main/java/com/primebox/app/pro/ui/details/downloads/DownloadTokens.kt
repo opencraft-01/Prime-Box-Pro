@@ -41,8 +41,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.primebox.app.pro.core.streams.StreamItem
-import com.primebox.app.pro.core.streams.languageRank
-import com.primebox.app.pro.core.streams.qualityPriority
 import com.primebox.app.pro.ui.theme.Accent
 import com.primebox.app.pro.ui.theme.Background
 import com.primebox.app.pro.ui.theme.Dimens
@@ -136,6 +134,66 @@ object DownloadTokens {
     }
 
     /**
+     * Canonical identity key for download deduplication and Hero exclusion:
+     * - Torrents dedupe by canonical lowercase infoHash + fileIdx (collapsing identical swarms across addons).
+     * - Direct streams dedupe by URL without `#fragment` (preserving query tokens).
+     */
+    fun streamIdentityKey(stream: StreamItem): String {
+        val hash = stream.effectiveInfoHash?.trim()?.lowercase(Locale.US)
+        if (stream.isTorrentStream && !hash.isNullOrBlank()) {
+            return "torrent_${hash}_${stream.fileIdx ?: -1}"
+        }
+        val directUrl = stream.playableDirectUrl?.substringBefore('#')?.trim()
+        if (!directUrl.isNullOrBlank()) {
+            return "direct_$directUrl"
+        }
+        val fallbackMagnet = stream.effectiveMagnetOrHash?.trim()?.lowercase(Locale.US)
+        if (stream.isTorrentStream && !fallbackMagnet.isNullOrBlank()) {
+            return "torrent_mag_$fallbackMagnet"
+        }
+        return "meta_${stream.addonId}_${stream.name.orEmpty()}_${stream.title.orEmpty()}_${stream.quality.orEmpty()}_${stream.size.orEmpty()}"
+    }
+
+    /**
+     * Deduplicates download streams across addons while merging torrent tracker lists
+     * and preserving the healthiest/cached/highest-seeded entry.
+     */
+    fun deduplicateDownloadStreams(streams: List<StreamItem>): List<StreamItem> {
+        if (streams.size <= 1) return streams
+        val winners = LinkedHashMap<String, StreamItem>(streams.size)
+        for (candidate in streams) {
+            val key = streamIdentityKey(candidate)
+            val existing = winners[key]
+            if (existing == null) {
+                winners[key] = candidate
+            } else {
+                val candidateWins = when {
+                    candidate.isCached != existing.isCached -> candidate.isCached
+                    (candidate.seeders ?: 0) != (existing.seeders ?: 0) -> (candidate.seeders ?: 0) > (existing.seeders ?: 0)
+                    candidate.matchScore != existing.matchScore -> candidate.matchScore > existing.matchScore
+                    candidate.headers.size != existing.headers.size -> candidate.headers.size > existing.headers.size
+                    existing.size.isNullOrBlank() && !candidate.size.isNullOrBlank() -> true
+                    else -> false
+                }
+                val primary = if (candidateWins) candidate else existing
+                val secondary = if (candidateWins) existing else candidate
+                val mergedTrackers = (primary.trackers + secondary.trackers)
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                winners[key] = primary.copy(
+                    trackers = mergedTrackers,
+                    magnetUrl = primary.magnetUrl ?: secondary.magnetUrl,
+                    size = primary.size?.takeIf { it.isNotBlank() } ?: secondary.size,
+                    seeders = maxOf(primary.seeders ?: 0, secondary.seeders ?: 0).takeIf { it > 0 },
+                    isCached = primary.isCached || secondary.isCached
+                )
+            }
+        }
+        return winners.values.toList()
+    }
+
+    /**
      * Ranks and partitions streams for editorial presentation:
      * - If [preferredHeight] is set and matching streams exist, pick the Hero from that pool
      *   while still preferring healthy sources (torrent >= [directSeedThreshold] seeds, else direct CDN).
@@ -160,11 +218,18 @@ object DownloadTokens {
             pool = matchingPreferred ?: streams,
             directSeedThreshold = directSeedThreshold
         )
+        val heroKey = streamIdentityKey(hero)
 
-        // Keep the incoming order: it is already sortedForGroupedDisplay() - Hindi first,
-        // then Bengali, English, multi, then 4K -> 2K -> 1080p -> 720p -> 480p.
-        // (Re-partitioning by torrent/seeders here used to throw that order away.)
-        val remainingPool = streams.filter { it !== hero }
+        val remainingStreams = streams.filter { it !== hero && streamIdentityKey(it) != heroKey }
+        val (highSeedTorrents, lowerSeedTorrents) = remainingStreams
+            .filter { it.isTorrentStream }
+            .partition { (it.seeders ?: 0) >= directSeedThreshold }
+        val remainingDirects = remainingStreams.filter { !it.isTorrentStream }
+
+        val remainingPool =
+            highSeedTorrents.sortedByDescending { it.seeders ?: 0 } +
+                remainingDirects +
+                lowerSeedTorrents.sortedByDescending { it.seeders ?: 0 }
 
         return RankedStreams(hero = hero, remaining = remainingPool)
     }
@@ -173,19 +238,13 @@ object DownloadTokens {
         pool: List<StreamItem>,
         directSeedThreshold: Int
     ): StreamItem {
-        // The hero is the best source: Hindi + 1080p first, then the next language/quality tier.
-        val bestLanguage = pool.minOf { it.languageRank() }
-        val sameLanguage = pool.filter { it.languageRank() == bestLanguage }
-        val bestQuality = sameLanguage.minOf { it.qualityPriority() }
-        val topTier = sameLanguage.filter { it.qualityPriority() == bestQuality }
-
-        val poolTorrents = topTier.filter { it.isTorrentStream }
-        val poolDirects = topTier.filter { !it.isTorrentStream }
+        val poolTorrents = pool.filter { it.isTorrentStream }
+        val poolDirects = pool.filter { !it.isTorrentStream }
         val poolHasHealthyTorrent = poolTorrents.any { (it.seeders ?: 0) >= directSeedThreshold }
         return if (poolTorrents.isNotEmpty() && (poolHasHealthyTorrent || poolDirects.isEmpty())) {
             poolTorrents.maxByOrNull { it.seeders ?: 0 } ?: poolTorrents.first()
         } else {
-            poolDirects.firstOrNull() ?: topTier.first()
+            poolDirects.firstOrNull() ?: pool.first()
         }
     }
 
@@ -245,13 +304,6 @@ object DownloadTokens {
         includeResolution: Boolean = true
     ): List<String> {
         val pills = mutableListOf<String>()
-        // Say the language out loud on every row: Hindi, Bengali and English are what people pick by.
-        when (stream.languageRank()) {
-            0 -> pills.add("Hindi")
-            1 -> pills.add("Bengali")
-            2 -> pills.add("English")
-            3 -> pills.add("Multi")
-        }
         if (includeResolution) {
             extractResolution(stream.quality, stream.name ?: stream.title)?.let { pills.add(it) }
         }
@@ -286,7 +338,6 @@ object DownloadTokens {
                 clean == "dual" || clean.contains("dual") -> "MULTI"
                 clean.startsWith("en") -> "ENG"
                 clean.startsWith("hi") -> "HIN"
-                clean.startsWith("bn") || clean.startsWith("ben") || clean.startsWith("bangla") -> "BEN"
                 clean.startsWith("ja") || clean.startsWith("jp") -> "JPN"
                 clean.startsWith("ko") -> "KOR"
                 clean.startsWith("es") -> "SPA"
@@ -370,12 +421,10 @@ object DownloadTokens {
     /**
      * Parsed size components for typography layout and count-up animation.
      */
-    fun parseStreamSize(raw: String?, fallbackEstimate: String = "Size unknown"): ParsedStreamSize {
+    fun parseStreamSize(raw: String?, fallbackEstimate: String = "2.00 GB"): ParsedStreamSize {
         val input = raw?.takeIf { it.isNotBlank() } ?: fallbackEstimate
         val cleaned = input.replace(",", "").trim().removePrefix("~").trim()
-        // Only accept a number that carries a real size unit, so a resolution such as
-        // "1080p" or a year in the title is never mistaken for the file size.
-        val regex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB)""", RegexOption.IGNORE_CASE)
+        val regex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]+)?""")
         val match = regex.find(cleaned)
 
         if (match != null) {
@@ -390,8 +439,7 @@ object DownloadTokens {
             )
         }
 
-        // No size in the stream's metadata: never print "0.00 GB" - show a dash instead.
-        return ParsedStreamSize(numericValue = 0.0, formattedNumeral = "—", unit = "")
+        return ParsedStreamSize(numericValue = 0.0, formattedNumeral = "0.00", unit = "GB")
     }
 
     /**
@@ -401,11 +449,13 @@ object DownloadTokens {
         val quality = extractResolution(stream.quality, stream.name) ?: stream.quality ?: if (stream.isTorrentStream) "Torrent" else "Direct"
         val sizeText = displaySize.replace("GB", "gigabytes", ignoreCase = true)
             .replace("MB", "megabytes", ignoreCase = true)
+        val source = stream.sourceName?.takeIf { it.isNotBlank() } ?: stream.addonName
+
         return if (stream.isTorrentStream) {
             val seeds = stream.seeders ?: 0
-            "$quality, $sizeText, $seeds seeds, torrent. Download"
+            "$quality, $sizeText, $seeds seeds, torrent via $source. Download"
         } else {
-            "$quality, $sizeText, direct. Download"
+            "$quality, $sizeText, direct via $source. Download"
         }
     }
 

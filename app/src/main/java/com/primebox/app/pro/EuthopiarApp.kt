@@ -30,12 +30,13 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
 
     companion object {
         /**
-         * The community CloudStream extension repository installed on first open.
-         * RepoPipeline reads repo.json -> plugins.json -> .cs3 files, so this must be a
-         * repo.json, not the JS provider manifest.
+         * Bumped whenever the pre-installed repo/addon list changes, so an update re-runs the
+         * pre-install once (normal users never see the list, but they get everything installed).
          */
-        const val DEFAULT_CS_REPO =
-            "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/quick-js/manifest.json"
+        private const val PREINSTALL_VERSION = 2
+
+        /** The retired community repo - removed from saved settings when found. */
+        private const val RETIRED_REPO_HOST = "mdtt63729-ui"
     }
 
     override fun onCreate() {
@@ -69,10 +70,10 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
         // warmUp scans the extensions folder and loads every .cs3 from disk, so it must not
         // run on the main thread — that stalled the splash's first frame.
         runCatching {
-            com.lagradost.api.CloudStreamStartup.setRepo(
-                this,
-                com.lagradost.api.CloudStreamStartup.savedRepo(this) ?: DEFAULT_CS_REPO
-            )
+            val savedCsRepo = com.lagradost.api.CloudStreamStartup.savedRepo(this)
+            if (savedCsRepo != null && savedCsRepo.contains(RETIRED_REPO_HOST, ignoreCase = true)) {
+                com.lagradost.api.CloudStreamStartup.setRepo(this, null)
+            }
             Thread {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                 runCatching { com.lagradost.api.CloudStreamStartup.warmUp(this) }
@@ -80,25 +81,46 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             }.start()
         }
 
-        // Community providers install themselves once, exactly like the settings sync does.
+        // Pre-installed repositories + addons: installed for every user on a fresh install and
+        // again after an update. Normal users never see the list; the admin sees it in Settings.
         runCatching {
             val csPrefs = getSharedPreferences("cs_engine", Context.MODE_PRIVATE)
-            if (!csPrefs.getBoolean("community_preinstalled", false)) {
+            if (csPrefs.getInt("preinstall_version", 0) < PREINSTALL_VERSION) {
                 Thread {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     runCatching {
                         val service = com.primebox.app.pro.app.plugin.PluginRepositoryService(this)
                         val prefsRepo = com.primebox.app.pro.data.preferences.PreferencesRepository.getInstance(this)
-                        val official = com.primebox.app.pro.app.plugin.PluginRepositoryService.OFFICIAL_REPO_URL
-                        val existing = kotlinx.coroutines.runBlocking { prefsRepo.repositoryUrls.first() }.filter { it.isNotBlank() }
-                        if (existing.none { com.primebox.app.pro.core.js.isOfficialEuthopiarRepo(it) }) {
-                            kotlinx.coroutines.runBlocking { prefsRepo.addRepositoryUrl(official) }
+                        val addonRepo = com.primebox.app.pro.core.addons.AddonRepository.getInstance(this)
+
+                        // Drop the retired repo link from saved settings.
+                        val saved = kotlinx.coroutines.runBlocking { prefsRepo.repositoryUrls.first() }
+                        saved.filter { it.contains(RETIRED_REPO_HOST, ignoreCase = true) }.forEach { old ->
+                            runCatching { kotlinx.coroutines.runBlocking { prefsRepo.removeRepositoryUrl(old) } }
+                        }
+
+                        val targets = com.primebox.app.pro.core.js.PREINSTALLED_PLUGIN_REPO_URLS
+                        for (url in targets) {
+                            runCatching { kotlinx.coroutines.runBlocking { prefsRepo.addRepositoryUrl(url) } }
                         }
                         var installed = 0
-                        for (url in (listOf(official) + existing).distinct()) {
+                        for (url in (targets + saved.filterNot { it.contains(RETIRED_REPO_HOST, ignoreCase = true) }).distinct()) {
                             runCatching { installed += kotlinx.coroutines.runBlocking { service.installAllFromRepo(url) } }
                         }
+
+                        // Pre-installed addons (manifest URLs). initialize() loads what is on
+                        // disk first, otherwise the next loadFromDisk() would drop these.
+                        runCatching { kotlinx.coroutines.runBlocking { addonRepo.initialize() } }
+                        for (addonUrl in com.primebox.app.pro.core.js.PREINSTALLED_ADDON_MANIFEST_URLS) {
+                            runCatching { kotlinx.coroutines.runBlocking { addonRepo.installAddon(addonUrl) } }
+                        }
+
+                        // Only mark done when something actually landed, so a failed first try
+                        // (no network) retries on the next launch.
                         val have = runCatching { kotlinx.coroutines.runBlocking { service.installedPluginsFlow.value.isNotEmpty() } }.getOrDefault(false)
-                        if (installed > 0 || have) csPrefs.edit().putBoolean("community_preinstalled", true).apply()
+                        if (installed > 0 || have) {
+                            csPrefs.edit().putInt("preinstall_version", PREINSTALL_VERSION).apply()
+                        }
                     }
                 }.start()
             }

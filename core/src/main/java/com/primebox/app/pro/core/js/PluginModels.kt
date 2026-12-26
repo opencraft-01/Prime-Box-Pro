@@ -40,12 +40,32 @@ fun computeCanonicalRepoId(repoUrl: String): String {
     return "repo_" + digest.take(16).joinToString("") { "%02x".format(it) }
 }
 
-const val OFFICIAL_EUTHOPIAR_REPO_URL = ""
+const val OFFICIAL_EUTHOPIAR_REPO_URL =
+    "https://raw.githubusercontent.com/TheARCreactorGUY/Plugins/main/manifest.json"
 
 fun isOfficialEuthopiarRepo(repoUrl: String): Boolean {
     val norm = repoUrl.trim().lowercase()
     return norm.contains("thearcreactorguy/plugins")
 }
+
+/**
+ * Plugin repositories installed automatically on a fresh install and again after an update.
+ * They are installed for every user; the repo list itself is only shown to the admin.
+ */
+val PREINSTALLED_PLUGIN_REPO_URLS: List<String> = listOf(
+    "https://raw.githubusercontent.com/TheARCreactorGUY/Plugins/main/manifest.json",
+    "https://raw.githubusercontent.com/yoruix/nuvio-providers/refs/heads/main/manifest.json",
+    "https://raw.githubusercontent.com/Abinanthankv/NuvioRepo/refs/heads/master/manifest.json"
+)
+
+/** Stremio addon manifests installed automatically on a fresh install and again after an update. */
+val PREINSTALLED_ADDON_MANIFEST_URLS: List<String> = listOf(
+    "https://hdhub.thevolecitor.qzz.io/eyJ0b3Jib3giOiJ1bnNldCIsInF1YWxpdGllcyI6IjIxNjBwLDEwODBwLDcyMHAiLCJzb3J0IjoiZGVzYyJ9/manifest.json",
+    "https://pengu.uk/%7B%22auth_token%22%3A%22x3up3eO7El_E79gDO2fNvBN1LIz-jrKCwnrEhW2coJg%22%7D/manifest.json",
+    "https://cncverse.dpdns.org/u/p_0w1h8kl2m1r1eu/manifest.json",
+    "https://sports.highfly.to/configure",
+    "https://hd.plavio.site/manifest.json"
+)
 
 private val ANIME_OR_CARTOON_SPECIALIST_IDS = setOf(
     "allanime", "allwish", "animekai", "anizone", "anikototv", "anidb",

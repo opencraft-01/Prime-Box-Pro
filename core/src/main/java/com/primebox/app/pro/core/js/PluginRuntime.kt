@@ -40,9 +40,9 @@ object PluginRuntime {
 
     private val scraperHealthMap = java.util.concurrent.ConcurrentHashMap<String, ScraperHealthStats>()
     private const val HEALTH_DECAY_WINDOW_MS = 10 * 60 * 1000L
-    private const val OFFICIAL_TIMEOUT_MS = 20_000L
-    private const val THIRD_PARTY_TIMEOUT_MS = 15_000L
-    private const val DEGRADED_TIMEOUT_MS = 8_000L
+    private const val OFFICIAL_TIMEOUT_MS = 25_000L
+    private const val THIRD_PARTY_TIMEOUT_MS = 20_000L
+    private const val DEGRADED_TIMEOUT_MS = 12_000L
 
     fun isScraperDegraded(scraperId: String): Boolean {
         val stats = scraperHealthMap[scraperId] ?: return false

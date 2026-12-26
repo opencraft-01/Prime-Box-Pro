@@ -119,7 +119,7 @@ object StreamParser {
                         rawStreamType?.equals("torrent", ignoreCase = true) == true || rawStreamType?.equals("p2p", ignoreCase = true) == true -> {
                     Pair("torrent", StreamContainer.P2P)
                 }
-                else -> detectContainer(cleanUrl, filename, rawStreamType ?: rawType, rawFormat)
+                else -> detectContainer(cleanUrl, filename, rawStreamType ?: rawType, rawFormat, "${nameStr.orEmpty()} ${titleStr.orEmpty()} ${descStr.orEmpty()}")
             }
 
             // Quality parsing from name, title, description with 4KHDHub / DS4K and HDR fix
@@ -156,8 +156,34 @@ object StreamParser {
                 ?: Regex("""(?:leechers?:?|peers?:?)\s*(\d+)""", RegexOption.IGNORE_CASE)
                     .find(combinedLabel)?.groupValues?.get(1)?.toIntOrNull()
 
-            val parsedSize = Regex("""(?:💾|size:?|\b)(\d+(?:\.\d+)?\s*(?:GB|MB|GiB|MiB))\b""", RegexOption.IGNORE_CASE)
-                .find(combinedLabel)?.groupValues?.get(1)
+            val rawJsonSizeBytes = obj.long("sizeBytes")
+                ?: obj.long("fileSize")
+                ?: obj.long("file_size")
+                ?: obj.long("videoSize")
+                ?: obj.long("video_size")
+                ?: hintsObj?.long("videoSize")
+                ?: hintsObj?.long("video_size")
+                ?: obj.long("size")
+            val formattedJsonBytes = rawJsonSizeBytes?.takeIf { it > 0L }?.let { bytes ->
+                when {
+                    bytes >= 1_073_741_824L -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1_073_741_824.0)
+                    bytes >= 1_048_576L -> String.format(java.util.Locale.US, "%.2f MB", bytes / 1_048_576.0)
+                    bytes >= 1024L -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+                    else -> null
+                }
+            }
+            val rawJsonSizeStr = obj.string("size")
+                ?: obj.string("fileSize")
+                ?: obj.string("file_size")
+                ?: obj.string("sizeFormatted")
+                ?: hintsObj?.string("size")
+            val parsedSize = rawJsonSizeStr?.takeIf {
+                it.isNotBlank() && Regex("""\d""").containsMatchIn(it) &&
+                    Regex("""(TB|TiB|GB|GiB|MB|MiB|KB|KiB)""", RegexOption.IGNORE_CASE).containsMatchIn(it)
+            }
+                ?: formattedJsonBytes
+                ?: Regex("""(?:💾|size:?|\b)(\d+(?:\.\d+)?\s*(?:TB|TiB|GB|GiB|MB|MiB|KB|KiB))\b""", RegexOption.IGNORE_CASE)
+                    .find(combinedLabel)?.groupValues?.get(1)
 
             val baseMagnet = if (!effectiveInfoHash.isNullOrBlank()) {
                 "magnet:?xt=urn:btih:$effectiveInfoHash"
@@ -181,13 +207,30 @@ object StreamParser {
                 baseMagnet
             }
 
-            val parsedAudioLangs = AudioLanguageDiscovery.parseAudioLanguagesFromMetadata(combinedLabel, originalLanguage)
+            val audioObj = obj["audio"] as? JsonObject
+            val structuredAudioLangs = buildList {
+                (audioObj?.get("languages") as? JsonArray)?.forEach { elem ->
+                    (elem as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                }
+                audioObj?.string("code")?.trim()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                audioObj?.string("tag")?.trim()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                audioObj?.string("primary")?.trim()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                audioObj?.string("badge")?.trim()?.takeIf { it.isNotBlank() }?.let { b ->
+                    AudioLanguageDiscovery.parseAudioLanguagesFromMetadata(b).forEach { add(it) }
+                }
+            }.mapNotNull { AudioLanguageDiscovery.normalizeLanguageCode(it) }
+            val parsedAudioLangs = (structuredAudioLangs + AudioLanguageDiscovery.parseAudioLanguagesFromMetadata(combinedLabel, originalLanguage)).distinct()
+            val isMultiAudio = (audioObj?.boolean("isMulti") == true) ||
+                parsedAudioLangs.any { it == "MULTI" || it == "DUAL" } ||
+                parsedAudioLangs.count { it != "MULTI" && it != "DUAL" && it != "VOSTFR" } >= 2
+            val isSequentialFlag = obj.boolean("isSequential") ?: obj.boolean("is_sequential")
+                ?: hintsObj?.boolean("isSequential") ?: false
             val cleanServer = obj.string("server") ?: obj.string("serverName")
             val cleanSubServer = obj.string("subServer") ?: obj.string("sub_server") ?: obj.string("subserver")
             val cleanIsAdaptive = obj.boolean("isAdaptive") ?: obj.boolean("is_adaptive") ?: obj.boolean("adaptive")
             val cleanHdrType = obj.string("hdrType") ?: obj.string("hdr_type") ?: obj.string("hdr")
             val cleanCodec = obj.string("codec") ?: obj.string("videoCodec") ?: obj.string("video_codec")
-            val cleanAudioFormat = obj.string("audioFormat") ?: obj.string("audio_format") ?: obj.string("audio")
+            val cleanAudioFormat = obj.string("audioFormat") ?: obj.string("audio_format") ?: if (audioObj == null) obj.string("audio") else null
             val cleanSourceType = obj.string("sourceType") ?: obj.string("source_type") ?: obj.string("releaseType")
             val cleanTags = (obj["tags"] as? JsonArray)?.mapNotNull {
                 (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotBlank() }
@@ -226,22 +269,32 @@ object StreamParser {
                 codec = cleanCodec,
                 audioFormat = cleanAudioFormat,
                 sourceType = cleanSourceType,
-                tags = cleanTags
+                tags = cleanTags,
+                isSequential = isSequentialFlag,
+                isMultiAudio = isMultiAudio
             )
         }
+    }
+
+    private fun hasDelimitedContainerTag(text: String, tagPattern: String): Boolean {
+        if (text.isBlank()) return false
+        return Regex("""(?:[•|·\[\(\s]|^)(?:$tagPattern)(?:[•|·\]\)\s]|$)""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(text)
     }
 
     fun detectContainer(
         url: String?,
         filename: String?,
         rawType: String? = null,
-        rawFormat: String? = null
+        rawFormat: String? = null,
+        descriptionText: String? = null
     ): Pair<String, StreamContainer> {
         val fullUrlLower = url?.lowercase().orEmpty()
         val cleanUrl = url?.substringBefore('?')
         val cleanUrlLower = cleanUrl?.lowercase().orEmpty()
         val fn = filename?.lowercase().orEmpty()
         val checkTarget = "$fn $cleanUrlLower $fullUrlLower"
+        val metaText = "${filename.orEmpty()} ${descriptionText.orEmpty()}"
 
         return when {
             fn.endsWith(".mkv") || cleanUrlLower.endsWith(".mkv") || checkTarget.contains(".mkv") ||
@@ -274,6 +327,22 @@ object StreamParser {
                     rawType?.contains("video/mp4", ignoreCase = true) == true || rawFormat?.contains("video/mp4", ignoreCase = true) == true -> {
                 Pair("mp4", StreamContainer.MP4)
             }
+            // Proxy-hidden container hints (e.g., PenguPlay "• HLS •", "• DASH •", "• MKV •", "• MP4 •")
+            hasDelimitedContainerTag(metaText, "HLS|M3U8") -> {
+                Pair("m3u8", StreamContainer.HLS)
+            }
+            hasDelimitedContainerTag(metaText, "DASH|MPD") -> {
+                Pair("mpd", StreamContainer.DASH)
+            }
+            hasDelimitedContainerTag(metaText, "MKV") -> {
+                Pair("mkv", StreamContainer.MKV)
+            }
+            hasDelimitedContainerTag(metaText, "WEBM") -> {
+                Pair("webm", StreamContainer.WEBM)
+            }
+            hasDelimitedContainerTag(metaText, "MP4") -> {
+                Pair("mp4", StreamContainer.MP4)
+            }
             else -> {
                 Pair(rawType ?: "auto", StreamContainer.AUTO)
             }
@@ -290,6 +359,9 @@ object StreamParser {
         val content = primitive.contentOrNull?.trim()
         return if (content.isNullOrBlank()) null else content
     }
+
+    private fun JsonObject.long(name: String): Long? =
+        (this[name] as? JsonPrimitive)?.contentOrNull?.trim()?.toLongOrNull()
 
     private fun JsonObject.int(name: String): Int? {
         val primitive = this[name] as? JsonPrimitive ?: return null

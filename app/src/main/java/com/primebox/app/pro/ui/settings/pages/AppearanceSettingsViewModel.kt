@@ -52,7 +52,7 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _mediaDetailsLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(prefs.cachedMediaDetailsLayoutStyle)
     val mediaDetailsLayoutStyle: StateFlow<MediaDetailsLayoutStyle> = _mediaDetailsLayoutStyle
 
-    private val _episodeLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(EpisodeLayoutStyle.HORIZONTAL)
+    private val _episodeLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(prefs.cachedEpisodeLayoutStyle)
     val episodeLayoutStyle: StateFlow<EpisodeLayoutStyle> = _episodeLayoutStyle
 
     private val _appIconId = kotlinx.coroutines.flow.MutableStateFlow(

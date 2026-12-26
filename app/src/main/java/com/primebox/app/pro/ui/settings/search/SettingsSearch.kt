@@ -238,7 +238,6 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
             id = "media_details_layout",
             title = "Media Details Layout",
-            description = "Pick the layout style used by the media details page",
             category = SettingsCategory.General,
             page = SettingsPage.Appearance,
             keywords = listOf("details layout", "media details", "classic", "monograph", "poster ledger", "screening room", "key art"),
@@ -247,7 +246,6 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         SettingsSearchEntry(
             id = "episodes_layout",
             title = "Episodes Layout",
-            description = "Switch the episode list between horizontal and vertical layouts",
             category = SettingsCategory.General,
             page = SettingsPage.Appearance,
             keywords = listOf("episodes layout", "horizontal", "vertical", "episode cards", "series layout"),
