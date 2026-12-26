@@ -1,6 +1,8 @@
 package com.primebox.app.pro.ui.settings.pages
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -1050,6 +1052,7 @@ private fun LiveInterfaceStageCard(
     }
 }
 
+@Composable
 private fun DetailsPresetWireframeCard(
     style: MediaDetailsLayoutStyle,
     selected: Boolean,
