@@ -2294,11 +2294,12 @@ private fun SmartSourcesPanelContent(
 
     val sortedServers = remember(filteredServers, selectedSort) {
         when (selectedSort) {
-            // Hindi first, then Bengali, then English, then multi, then everything else.
+            // Best first: Hindi + 1080p at the very top, then Bengali, English, multi, the rest.
             SourceSortOption.BEST_MATCH -> filteredServers.sortedWith(
                 compareBy<ServerSourceOption> {
                     SmartStreamSelection.languagePriorityRank(it.audioLanguages, it.isMultiAudio)
                 }
+                    .thenBy { SmartStreamSelection.qualityPriorityRank(it.resolutionLabel.ifBlank { it.streamSource.quality }) }
                     .thenBy { if (it.isCloudStream) 1 else 0 }
                     .thenByDescending { it.streamSource.matchScore }
             )

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.primebox.app.pro.core.streams.StreamItem
 import com.primebox.app.pro.core.streams.languageRank
+import com.primebox.app.pro.core.streams.qualityPriority
 import com.primebox.app.pro.ui.theme.Accent
 import com.primebox.app.pro.ui.theme.Background
 import com.primebox.app.pro.ui.theme.Dimens
@@ -178,13 +179,19 @@ object DownloadTokens {
         pool: List<StreamItem>,
         directSeedThreshold: Int
     ): StreamItem {
-        val poolTorrents = pool.filter { it.isTorrentStream }
-        val poolDirects = pool.filter { !it.isTorrentStream }
+        // The hero is the best source: Hindi + 1080p first, then the next language/quality tier.
+        val bestLanguage = pool.minOf { it.languageRank() }
+        val sameLanguage = pool.filter { it.languageRank() == bestLanguage }
+        val bestQuality = sameLanguage.minOf { it.qualityPriority() }
+        val topTier = sameLanguage.filter { it.qualityPriority() == bestQuality }
+
+        val poolTorrents = topTier.filter { it.isTorrentStream }
+        val poolDirects = topTier.filter { !it.isTorrentStream }
         val poolHasHealthyTorrent = poolTorrents.any { (it.seeders ?: 0) >= directSeedThreshold }
         return if (poolTorrents.isNotEmpty() && (poolHasHealthyTorrent || poolDirects.isEmpty())) {
             poolTorrents.maxByOrNull { it.seeders ?: 0 } ?: poolTorrents.first()
         } else {
-            poolDirects.firstOrNull() ?: pool.first()
+            poolDirects.firstOrNull() ?: topTier.first()
         }
     }
 
