@@ -161,16 +161,10 @@ object DownloadTokens {
             directSeedThreshold = directSeedThreshold
         )
 
-        val remainingStreams = streams.filter { it !== hero }
-        val (highSeedTorrents, lowerSeedTorrents) = remainingStreams
-            .filter { it.isTorrentStream }
-            .partition { (it.seeders ?: 0) >= directSeedThreshold }
-        val remainingDirects = remainingStreams.filter { !it.isTorrentStream }
-
-        val remainingPool =
-            highSeedTorrents.sortedByDescending { it.seeders ?: 0 } +
-                remainingDirects +
-                lowerSeedTorrents.sortedByDescending { it.seeders ?: 0 }
+        // Keep the incoming order: it is already sortedForGroupedDisplay() - Hindi first,
+        // then Bengali, English, multi, then 4K -> 2K -> 1080p -> 720p -> 480p.
+        // (Re-partitioning by torrent/seeders here used to throw that order away.)
+        val remainingPool = streams.filter { it !== hero }
 
         return RankedStreams(hero = hero, remaining = remainingPool)
     }

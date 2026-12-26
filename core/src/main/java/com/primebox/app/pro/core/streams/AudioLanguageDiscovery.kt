@@ -73,7 +73,16 @@ object AudioLanguageDiscovery {
         "pl" to "POL", "pol" to "POL",
         "nl" to "DUT", "dut" to "DUT", "nld" to "DUT",
         "ar" to "ARA", "ara" to "ARA",
-        "lat" to "LAT"
+        "lat" to "LAT",
+        // Full language names, so "English" / "Bengali" / "Hindi" written out in a
+        // stream label still normalise to the same ISO3 token as "ENG" / "BEN" / "HIN".
+        "english" to "ENG", "hindi" to "HIN", "tamil" to "TAM", "telugu" to "TEL",
+        "malayalam" to "MAL", "kannada" to "KAN", "marathi" to "MAR", "punjabi" to "PAN",
+        "gujarati" to "GUJ", "urdu" to "URD", "japanese" to "JPN", "korean" to "KOR",
+        "spanish" to "SPA", "french" to "FRA", "german" to "GER", "italian" to "ITA",
+        "russian" to "RUS", "portuguese" to "POR", "chinese" to "CHI", "turkish" to "TUR",
+        "indonesian" to "IND", "thai" to "THA", "vietnamese" to "VIE", "arabic" to "ARA",
+        "polish" to "POL", "dutch" to "DUT", "latino" to "LAT"
     )
 
     /**
