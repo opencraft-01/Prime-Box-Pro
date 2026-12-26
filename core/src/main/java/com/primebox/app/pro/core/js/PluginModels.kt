@@ -236,7 +236,13 @@ data class PluginRuntimeResult(
     val codec: String? = null,
     val audioFormat: String? = null,
     val sourceType: String? = null,
-    val tags: List<String>? = null
+    val tags: List<String>? = null,
+    // Audio language metadata (used by the language priority / audio filter chips).
+    val audioLanguages: List<String>? = null,
+    val audioTag: String? = null,
+    val audioPrimary: String? = null,
+    val audioBadge: String? = null,
+    val isMultiAudio: Boolean? = null
 ) {
     fun inferContainer(scraperFormats: List<String>? = null): StreamContainer {
         val explicit = (format ?: streamType ?: type)?.lowercase()?.trim()

@@ -517,6 +517,13 @@ object PluginRuntime {
                     val cleanCodec = (obj.string("codec") ?: obj.string("videoCodec") ?: obj.string("video_codec"))?.trim()?.takeIf { it.isNotBlank() }
                     val cleanAudioFormat = (obj.string("audioFormat") ?: obj.string("audio_format") ?: obj.string("audio"))?.trim()?.takeIf { it.isNotBlank() }
                     val cleanSourceType = (obj.string("sourceType") ?: obj.string("source_type") ?: obj.string("releaseType"))?.trim()?.takeIf { it.isNotBlank() }
+                    val cleanAudioLanguages = (obj["audioLanguages"] as? JsonArray)?.mapNotNull { e ->
+                        (e as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+                    }?.takeIf { it.isNotEmpty() }
+                    val cleanAudioTag = (obj.string("audioTag") ?: obj.string("audio_tag"))?.trim()?.takeIf { it.isNotBlank() }
+                    val cleanAudioPrimary = (obj.string("audioPrimary") ?: obj.string("audio_primary") ?: obj.string("audioLanguage") ?: obj.string("audio_language"))?.trim()?.takeIf { it.isNotBlank() }
+                    val cleanAudioBadge = (obj.string("audioBadge") ?: obj.string("audio_badge"))?.trim()?.takeIf { it.isNotBlank() }
+                    val cleanIsMultiAudio = obj.boolean("isMultiAudio") ?: obj.boolean("is_multi_audio") ?: obj.boolean("multiAudio")
                     val cleanTags = (obj["tags"] as? JsonArray)?.mapNotNull { tElem ->
                         (tElem as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
                     }?.distinct()?.takeIf { it.isNotEmpty() }
@@ -613,7 +620,12 @@ object PluginRuntime {
                         codec = cleanCodec,
                         audioFormat = cleanAudioFormat,
                         sourceType = cleanSourceType,
-                        tags = cleanTags
+                        tags = cleanTags,
+                        audioLanguages = cleanAudioLanguages,
+                        audioTag = cleanAudioTag,
+                        audioPrimary = cleanAudioPrimary,
+                        audioBadge = cleanAudioBadge,
+                        isMultiAudio = cleanIsMultiAudio
                     )
                 } catch (e: Exception) {
                     android.util.Log.w("PluginRuntime", "Skipping malformed stream item from $scraperId: ${e.message}")
