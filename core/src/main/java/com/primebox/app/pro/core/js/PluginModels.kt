@@ -242,7 +242,8 @@ data class PluginRuntimeResult(
     val audioTag: String? = null,
     val audioPrimary: String? = null,
     val audioBadge: String? = null,
-    val isMultiAudio: Boolean? = null
+    val isMultiAudio: Boolean? = null,
+    val isSequential: Boolean = false
 ) {
     fun inferContainer(scraperFormats: List<String>? = null): StreamContainer {
         val explicit = (format ?: streamType ?: type)?.lowercase()?.trim()

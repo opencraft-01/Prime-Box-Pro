@@ -524,6 +524,7 @@ object PluginRuntime {
                     val cleanAudioPrimary = (obj.string("audioPrimary") ?: obj.string("audio_primary") ?: obj.string("audioLanguage") ?: obj.string("audio_language"))?.trim()?.takeIf { it.isNotBlank() }
                     val cleanAudioBadge = (obj.string("audioBadge") ?: obj.string("audio_badge"))?.trim()?.takeIf { it.isNotBlank() }
                     val cleanIsMultiAudio = obj.boolean("isMultiAudio") ?: obj.boolean("is_multi_audio") ?: obj.boolean("multiAudio")
+                    val cleanIsSequential = obj.boolean("isSequential") ?: obj.boolean("is_sequential") ?: false
                     val cleanTags = (obj["tags"] as? JsonArray)?.mapNotNull { tElem ->
                         (tElem as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
                     }?.distinct()?.takeIf { it.isNotEmpty() }
@@ -625,7 +626,8 @@ object PluginRuntime {
                         audioTag = cleanAudioTag,
                         audioPrimary = cleanAudioPrimary,
                         audioBadge = cleanAudioBadge,
-                        isMultiAudio = cleanIsMultiAudio
+                        isMultiAudio = cleanIsMultiAudio,
+                        isSequential = cleanIsSequential
                     )
                 } catch (e: Exception) {
                     android.util.Log.w("PluginRuntime", "Skipping malformed stream item from $scraperId: ${e.message}")
