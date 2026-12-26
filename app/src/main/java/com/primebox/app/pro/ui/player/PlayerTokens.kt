@@ -264,6 +264,16 @@ object PlayerTokens {
         shadow = VideoTextShadow
     )
 
+    val Caption = TextStyle(
+        fontFamily = AppFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontFeatureSettings = "tnum",
+        color = EuthopiarColors.TextWhite82,
+        shadow = VideoTextShadow
+    )
+
     val Timecode = TextStyle(
         fontFamily = AppFontFamily,
         fontWeight = FontWeight.Normal,
