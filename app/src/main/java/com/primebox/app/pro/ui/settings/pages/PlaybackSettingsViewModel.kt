@@ -71,6 +71,9 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
     private val _smartFailover = MutableStateFlow(false)
     val smartFailover: StateFlow<Boolean> = _smartFailover.asStateFlow()
 
+    private val _autoBestSource = MutableStateFlow(true)
+    val autoBestSource: StateFlow<Boolean> = _autoBestSource.asStateFlow()
+
     private val _audioPassthrough = MutableStateFlow(false)
     val audioPassthrough: StateFlow<Boolean> = _audioPassthrough.asStateFlow()
 
@@ -98,6 +101,7 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
         viewModelScope.launch { prefs.playbackBufferSizeMb.collect { _bufferSizeMb.value = it } }
         viewModelScope.launch { prefs.hardwareAccelerationEnabled.collect { _hardwareAcceleration.value = it } }
         viewModelScope.launch { prefs.smartFailoverEnabled.collect { _smartFailover.value = it } }
+        viewModelScope.launch { prefs.autoBestSourceEnabled.collect { _autoBestSource.value = it } }
         viewModelScope.launch { prefs.audioPassthroughEnabled.collect { _audioPassthrough.value = it } }
         viewModelScope.launch { prefs.p2pStreamsEnabled.collect { _p2pStreamsEnabled.value = it } }
     }
@@ -252,6 +256,11 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
     fun setSmartFailover(enabled: Boolean) {
         _smartFailover.value = enabled
         viewModelScope.launch { prefs.setSmartFailoverEnabled(enabled) }
+    }
+
+    fun setAutoBestSource(enabled: Boolean) {
+        _autoBestSource.value = enabled
+        viewModelScope.launch { prefs.setAutoBestSourceEnabled(enabled) }
     }
 
     fun setAudioPassthrough(enabled: Boolean) {

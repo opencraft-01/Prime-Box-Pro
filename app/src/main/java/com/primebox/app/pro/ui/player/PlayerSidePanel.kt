@@ -2294,7 +2294,14 @@ private fun SmartSourcesPanelContent(
 
     val sortedServers = remember(filteredServers, selectedSort) {
         when (selectedSort) {
-            SourceSortOption.BEST_MATCH -> filteredServers
+            // Hindi first, then Bengali, then English, then multi, then everything else.
+            SourceSortOption.BEST_MATCH -> filteredServers.sortedWith(
+                compareBy<ServerSourceOption> {
+                    SmartStreamSelection.languagePriorityRank(it.audioLanguages, it.isMultiAudio)
+                }
+                    .thenBy { if (it.isCloudStream) 1 else 0 }
+                    .thenByDescending { it.matchScore }
+            )
             SourceSortOption.SIZE_DESC -> filteredServers.sortedWith(
                 compareBy<ServerSourceOption> { if (it.isCloudStream) 1 else 0 }
                     .thenByDescending { parseSizeToBytes(it.size) }

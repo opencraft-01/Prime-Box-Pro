@@ -311,6 +311,28 @@ object SmartStreamSelection {
         }
     }
 
+    /**
+     * 0 = Hindi, 1 = Bengali, 2 = English, 3 = multi-audio, 4 = everything else.
+     * Same order as the download sheet: Hindi sources first, then Bengali, then English,
+     * then multi, then the rest.
+     */
+    fun languagePriorityRank(audioLanguages: List<String>, isMultiAudio: Boolean): Int {
+        val norm = normalizeAudioTokens(audioLanguages)
+        val specific = norm.filterNot { it == "MULTI" || it == "DUAL" || it == "VOSTFR" }
+        val hasHindi = specific.any { it == "HIN" } || norm.any { it == "HINDI" }
+        val hasBengali = specific.any { it == "BEN" } || norm.any { it == "BENGALI" || it == "BANGLA" }
+        val hasEnglish = specific.any { it == "ENG" } || norm.any { it == "ENGLISH" }
+        val multi = isMultiAudio || norm.any { it == "MULTI" || it == "DUAL" } ||
+            specific.size >= 2 || listOf(hasHindi, hasBengali, hasEnglish).count { it } >= 2
+        return when {
+            multi -> 3
+            hasHindi -> 0
+            hasBengali -> 1
+            hasEnglish -> 2
+            else -> 4
+        }
+    }
+
     fun audioChipLabel(code: String): String {
         val upper = code.trim().uppercase(Locale.US)
         return when (upper) {

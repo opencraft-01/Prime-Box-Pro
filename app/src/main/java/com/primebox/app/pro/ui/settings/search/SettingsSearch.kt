@@ -236,6 +236,15 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         icon = Icons.Outlined.Extension
     ),
     SettingsSearchEntry(
+        id = "auto_best_source",
+        title = "Auto Select Best Source",
+        description = "Pick the best matching source automatically. Off = you choose the source yourself",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("auto source", "best source", "auto select", "source pick", "auto best"),
+        icon = Icons.Outlined.PlayArrow
+    ),
+    SettingsSearchEntry(
         id = "smart_failover",
         title = "Smart Provider Failover",
         description = "Auto-switch to next healthy provider if a video source stalls or fails",

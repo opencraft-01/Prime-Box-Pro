@@ -389,7 +389,8 @@ object DownloadTokens {
             )
         }
 
-        return ParsedStreamSize(numericValue = 0.0, formattedNumeral = "0.00", unit = "GB")
+        // No size in the stream's metadata: never print "0.00 GB" - show a dash instead.
+        return ParsedStreamSize(numericValue = 0.0, formattedNumeral = "—", unit = "")
     }
 
     /**

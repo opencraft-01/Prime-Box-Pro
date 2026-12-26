@@ -110,6 +110,7 @@ fun PlaybackSettingsPage(
     val bufferSizeMb by viewModel.bufferSizeMb.collectAsState()
     val hardwareAccel by viewModel.hardwareAcceleration.collectAsState()
     val smartFailover by viewModel.smartFailover.collectAsState()
+    val autoBestSource by viewModel.autoBestSource.collectAsState()
     val audioPassthrough by viewModel.audioPassthrough.collectAsState()
     val p2pStreamsEnabled by viewModel.p2pStreamsEnabled.collectAsState()
 
@@ -281,6 +282,15 @@ fun PlaybackSettingsPage(
             subtitle = "Enables GPU surface decoding for 4K & HEVC",
             checked = hardwareAccel,
             onCheckedChange = { viewModel.setHardwareAcceleration(it) },
+            hazeState = hazeState
+        )
+
+        // 3b. Auto select best source Row
+        OpenSettingsToggleRow(
+            title = "Auto select best source",
+            subtitle = "Pick the best matching source automatically. Off = you choose",
+            checked = autoBestSource,
+            onCheckedChange = { viewModel.setAutoBestSource(it) },
             hazeState = hazeState
         )
 

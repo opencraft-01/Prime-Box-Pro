@@ -254,6 +254,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val GLASS_STYLE = stringPreferencesKey("glass_style")
         val LIQUID_GLASS_DEFAULT_V170_MIGRATED = booleanPreferencesKey("liquid_glass_default_v170_migrated")
         val SMART_FAILOVER_ENABLED = booleanPreferencesKey("smart_failover_enabled")
+        val AUTO_BEST_SOURCE = booleanPreferencesKey("auto_best_source")
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audio_passthrough_enabled")
 
         // 1.4 Application Update Preferences
@@ -1725,6 +1726,22 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
     }
 
+    /** When on, the best matching source is picked automatically. */
+    val autoBestSourceEnabled: Flow<Boolean> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.AUTO_BEST_SOURCE] ?: true
+        }
+        .distinctUntilChanged()
+
+    suspend fun setAutoBestSourceEnabled(enabled: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUTO_BEST_SOURCE] = enabled
+        }
+    }
+
     val audioPassthroughEnabled: Flow<Boolean> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -2263,6 +2280,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED]?.let { result["external_subtitles_enabled"] = it.toString() }
         prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED]?.let { result["hardware_acceleration_enabled"] = it.toString() }
         prefs[PreferencesKeys.SMART_FAILOVER_ENABLED]?.let { result["smart_failover_enabled"] = it.toString() }
+        prefs[PreferencesKeys.AUTO_BEST_SOURCE]?.let { result["auto_best_source"] = it.toString() }
         prefs[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED]?.let { result["audio_passthrough_enabled"] = it.toString() }
         prefs[PreferencesKeys.WIFI_ONLY_DOWNLOADS]?.let { result["wifi_only_downloads"] = it.toString() }
         prefs[PreferencesKeys.P2P_STREAMS_ENABLED]?.let { result["p2p_streams_enabled"] = it.toString() }
@@ -2377,6 +2395,7 @@ class PreferencesRepository private constructor(private val context: Context) {
             settings["external_subtitles_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] = it }
             settings["hardware_acceleration_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = it }
             settings["smart_failover_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SMART_FAILOVER_ENABLED] = it }
+            settings["auto_best_source"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AUTO_BEST_SOURCE] = it }
             settings["audio_passthrough_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED] = it }
             settings["wifi_only_downloads"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.WIFI_ONLY_DOWNLOADS] = it }
             settings["p2p_streams_enabled"]?.toBooleanStrictOrNull()?.let { enabled ->

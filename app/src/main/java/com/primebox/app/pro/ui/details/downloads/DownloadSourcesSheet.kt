@@ -509,11 +509,18 @@ fun EditorialDownloadContent(
     // Rank best match (honoring explicit Default Stream Quality when available) and remaining rows
     val defaultQuality by remember { PreferencesRepository.getInstance(sheetContext) }
         .defaultQuality.collectAsState(initial = "Auto")
-    val ranked = remember(filteredStreams, defaultQuality) {
-        DownloadTokens.rankAndPartitionStreams(
-            streams = filteredStreams,
-            preferredHeight = com.primebox.app.pro.ui.player.explicitQualityPreferenceHeight(defaultQuality)
-        )
+    val autoBestSource by remember { PreferencesRepository.getInstance(sheetContext) }
+        .autoBestSourceEnabled.collectAsState(initial = true)
+    val ranked = remember(filteredStreams, defaultQuality, autoBestSource) {
+        if (autoBestSource) {
+            DownloadTokens.rankAndPartitionStreams(
+                streams = filteredStreams,
+                preferredHeight = com.primebox.app.pro.ui.player.explicitQualityPreferenceHeight(defaultQuality)
+            )
+        } else {
+            // Auto best source is off: no hero pick, the language-sorted list as it is.
+            DownloadTokens.RankedStreams(hero = null, remaining = filteredStreams)
+        }
     }
     val heroStream = ranked.hero
     val remainingStreams = ranked.remaining

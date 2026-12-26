@@ -248,6 +248,7 @@ data class PlayerUiState(
     val isEpisodesLoading: Boolean = false,
     val activeSidePanel: PlayerSidePanelType = PlayerSidePanelType.NONE,
     val smartFailoverEnabled: Boolean = false,
+    val autoBestSourceEnabled: Boolean = true,
     val isScreenLocked: Boolean = false,
     val pinchAspectToast: String? = null,
     val qualityIndicatorToast: String? = null,
@@ -633,6 +634,11 @@ class PlayerViewModel(
         viewModelScope.launch {
             preferencesRepository.smartFailoverEnabled.collect { enabled ->
                 _uiState.update { it.copy(smartFailoverEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            preferencesRepository.autoBestSourceEnabled.collect { enabled ->
+                _uiState.update { it.copy(autoBestSourceEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -2281,9 +2287,8 @@ class PlayerViewModel(
                                                         val candidates = _uiState.value.availableServers.filter {
                                                             it.id !in failedServerIds && it.healthCategory != ServerHealthCategory.UNWATCHABLE
                                                         }
-                                                        val bestServer = candidates.maxByOrNull {
-                                                            scoreServerForInitialAutoPlay(it, hasDebrid, prefHeight)
-                                                        } ?: _uiState.value.availableServers.firstOrNull { it.id !in failedServerIds } ?: option
+                                                        val bestServer = pickBestServerForAutoPlay(candidates, hasDebrid, prefHeight)
+                                                            ?: _uiState.value.availableServers.firstOrNull { it.id !in failedServerIds } ?: option
 
                                                         _uiState.update { it.copy(isLoading = false, userError = null, errorMessage = null, selectedServer = bestServer) }
                                                         playStreamSource(bestServer.streamSource, collectedSubtitles, seekToPosition = resumePosition)
@@ -2296,9 +2301,8 @@ class PlayerViewModel(
                                         val candidates = _uiState.value.availableServers.filter {
                                             it.id !in failedServerIds && it.healthCategory != ServerHealthCategory.UNWATCHABLE
                                         }
-                                        val bestServer = candidates.maxByOrNull {
-                                            scoreServerForInitialAutoPlay(it, hasDebrid, prefHeight)
-                                        } ?: _uiState.value.availableServers.firstOrNull { it.id !in failedServerIds } ?: option
+                                        val bestServer = pickBestServerForAutoPlay(candidates, hasDebrid, prefHeight)
+                                            ?: _uiState.value.availableServers.firstOrNull { it.id !in failedServerIds } ?: option
                                         playbackStartTimestampMs = System.currentTimeMillis()
                                         withContext(Dispatchers.Main) {
                                             _uiState.update { it.copy(isLoading = false, userError = null, errorMessage = null, selectedServer = bestServer) }
@@ -2501,9 +2505,8 @@ class PlayerViewModel(
                     val candidates = _uiState.value.availableServers.filter {
                         it.id !in failedServerIds && it.healthCategory != ServerHealthCategory.UNWATCHABLE
                     }
-                    val bestServer = candidates.maxByOrNull {
-                        scoreServerForInitialAutoPlay(it, hasDebrid, prefHeight)
-                    } ?: _uiState.value.availableServers.firstOrNull { it.id !in failedServerIds }
+                    val bestServer = pickBestServerForAutoPlay(candidates, hasDebrid, prefHeight)
+                        ?: _uiState.value.availableServers.firstOrNull { it.id !in failedServerIds }
                     if (bestServer != null) {
                         hasStartedPlayback = true
                         withContext(Dispatchers.Main) {
@@ -6742,6 +6745,21 @@ class PlayerViewModel(
         }.sorted().joinToString("&")
         return if (filteredQuery.isEmpty()) base else "$base?$filteredQuery"
     }
+
+    /**
+     * Auto-select the best source: on = highest score, off = just the first one
+     * (the list is already language-ordered: Hindi, Bengali, English, multi, rest).
+     */
+    private fun pickBestServerForAutoPlay(
+        candidates: List<ServerSourceOption>,
+        hasDebrid: Boolean,
+        prefHeight: Int
+    ): ServerSourceOption? =
+        if (_uiState.value.autoBestSourceEnabled) {
+            candidates.maxByOrNull { scoreServerForInitialAutoPlay(it, hasDebrid, prefHeight) }
+        } else {
+            candidates.firstOrNull()
+        }
 
     private fun createServerSourceOption(
         s: StreamSource,
