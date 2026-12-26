@@ -333,15 +333,16 @@ object SmartStreamSelection {
         }
     }
 
-    /** 0 = 1080p (the best pick), 1 = 720p, 2 = 4K, 3 = 480p, 4 = unknown. */
+    /** 0 = 4K, 1 = 2K/1440p, 2 = 1080p, 3 = 720p, 4 = 480p, 5 = unknown. */
     fun qualityPriorityRank(resolutionLabel: String?): Int {
         val q = resolutionLabel?.lowercase(Locale.US).orEmpty()
         return when {
-            q.contains("1080") || q.contains("fhd") -> 0
-            q.contains("720") -> 1
-            q.contains("2160") || q.contains("4k") || q.contains("uhd") -> 2
-            q.contains("480") || q.contains("sd") -> 3
-            else -> 4
+            q.contains("2160") || q.contains("4k") || q.contains("uhd") -> 0
+            q.contains("1440") || q.contains("2k") -> 1
+            q.contains("1080") || q.contains("fhd") -> 2
+            q.contains("720") -> 3
+            q.contains("480") || q.contains("sd") -> 4
+            else -> 5
         }
     }
 
