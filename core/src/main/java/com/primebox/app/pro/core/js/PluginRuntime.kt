@@ -136,14 +136,17 @@ object PluginRuntime {
     ): List<PluginRuntimeResult> {
         val timeoutMs = effectiveTimeoutMs(scraperId, isOfficial)
         return scraperSemaphore.withPermit {
-            withContext(pluginDispatcher) {
-                coroutineContext[Job]?.let { job ->
-                    if (repoId.isNotBlank()) registerRepoJob(repoId, job)
-                }
-                val startedAt = System.currentTimeMillis()
-                var requestsUsed = 0
-                try {
-                    withTimeout(timeoutMs) {
+            val startedAt = System.currentTimeMillis()
+            var requestsUsed = 0
+            try {
+                // The timeout wraps withContext(pluginDispatcher) as well: the worker pool is
+                // the same size as MAX_CONCURRENT_PLUGINS, so a busy pool used to make this
+                // wait forever - the timeout only started once a thread was free.
+                withTimeout(timeoutMs) {
+                    withContext(pluginDispatcher) {
+                        coroutineContext[Job]?.let { job ->
+                            if (repoId.isNotBlank()) registerRepoJob(repoId, job)
+                        }
                         val results = executePluginInternal(
                             code = code,
                             tmdbId = tmdbId,
@@ -182,17 +185,17 @@ object PluginRuntime {
                         )
                         normalized
                     }
-                } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-                    recordScraperTimeout(scraperId)
-                    ProviderLogBuffer.record(
-                        providerId = scraperId,
-                        status = ProviderStatus.TIMEOUT,
-                        elapsedMs = System.currentTimeMillis() - startedAt,
-                        requests = requestsUsed
-                    )
-                    android.util.Log.w("PluginRuntime", "Plugin $scraperId timed out after ${timeoutMs}ms")
-                    emptyList()
                 }
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                recordScraperTimeout(scraperId)
+                ProviderLogBuffer.record(
+                    providerId = scraperId,
+                    status = ProviderStatus.TIMEOUT,
+                    elapsedMs = System.currentTimeMillis() - startedAt,
+                    requests = requestsUsed
+                )
+                android.util.Log.w("PluginRuntime", "Plugin $scraperId timed out after ${timeoutMs}ms")
+                emptyList()
             }
         }
     }

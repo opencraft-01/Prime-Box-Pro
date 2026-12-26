@@ -67,6 +67,12 @@ object StreamsRepository {
             return
         }
 
+        // A load for this exact request is already in flight (sheet reopened / recomposed):
+        // keep it running instead of cancelling and starting over from zero.
+        if (!forceRefresh && activeRequestKey == requestToken && activeJob?.isActive == true) {
+            return
+        }
+
         lastLoadedKey = requestToken
         lastLoadedHadImdb = !imdbId.isNullOrBlank()
         lastLoadedHadTitle = !title.isNullOrBlank()
@@ -103,6 +109,30 @@ object StreamsRepository {
         )
 
         activeJob = scope.launch {
+            try {
+                runStreamTasks(prepared, requestToken)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                // The task group died (e.g. a plugin coroutine was cancelled): clear the
+                // loading flags so the sheet can never sit on a spinner forever.
+                if (activeRequestKey == requestToken) {
+                    _uiState.update { current ->
+                        val doneGroups = current.groups.map { it.copy(isLoading = false) }
+                        current.copy(
+                            groups = doneGroups,
+                            isAnyLoading = false,
+                            emptyStateReason = if (doneGroups.flatMap { it.streams }.isEmpty()) {
+                                StreamsEmptyStateReason.StreamFetchFailed
+                            } else current.emptyStateReason
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun runStreamTasks(prepared: PreparedStreamQuery, requestToken: String) {
             executeStreamTasks(prepared) { completion ->
                 _uiState.update { current ->
                     val updatedGroups = current.groups.map { group ->
@@ -136,7 +166,6 @@ object StreamsRepository {
                     )
                 }
             }
-        }
     }
 
     /**
@@ -481,7 +510,6 @@ object StreamsRepository {
                             )
                         )
                     } catch (t: Throwable) {
-                        if (t is kotlinx.coroutines.CancellationException) throw t
                         completions.trySend(
                             StreamLoadCompletion.PluginScraper(
                                 addonId = addonId,
@@ -490,6 +518,7 @@ object StreamsRepository {
                                 error = t.localizedMessage ?: "Failed to resolve streams"
                             )
                         )
+                        if (t is kotlinx.coroutines.CancellationException) throw t
                     }
                 }
             }
@@ -624,7 +653,6 @@ object StreamsRepository {
                             )
                         )
                     } catch (t: Throwable) {
-                        if (t is kotlinx.coroutines.CancellationException) throw t
                         completions.trySend(
                             StreamLoadCompletion.PluginScraper(
                                 addonId = addonId,
@@ -633,6 +661,7 @@ object StreamsRepository {
                                 error = t.localizedMessage ?: "Failed to resolve addon streams"
                             )
                         )
+                        if (t is kotlinx.coroutines.CancellationException) throw t
                     }
                 }
             }
