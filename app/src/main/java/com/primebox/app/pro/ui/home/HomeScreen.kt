@@ -159,6 +159,12 @@ fun HomeScreen(
     var showUpdateDialog by remember { mutableStateOf(false) }
     // Where the update pill sits on screen: the big popup opens out of it.
     var updatePillBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var updatePillCovered by remember { mutableStateOf(false) }
+    // Android 13+: the pill bends the picture behind it, whether the Liquid Glass style is on or off.
+    val ownPillBackdrop = com.primebox.app.pro.ui.theme.rememberLiquidBackdropController()
+    val pillBackdrop = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        liquidBackdropController ?: ownPillBackdrop
+    } else null
     var showDonationDialog by remember { mutableStateOf(false) }
 
     // Notify AppLaunchCoordinator when Home catalog data is ready for dynamic early release
@@ -391,8 +397,8 @@ fun HomeScreen(
                     )
                     .then(if (needsHomeHaze) Modifier.hazeSource(state = homeHazeState) else Modifier)
                     .liquidBackdropSource(
-                        controller = liquidBackdropController,
-                        active = liquidBackdropController != null
+                        controller = pillBackdrop,
+                        active = pillBackdrop != null
                     )
                     .background(screenBg)
             ) {
@@ -884,7 +890,8 @@ fun HomeScreen(
                     onOpenUpdatePopup = { _, _ -> showUpdateDialog = true },
                     onDismiss = { updateManager.dismissBannerForSession() },
                     onBoundsChanged = { updatePillBounds = it },
-                    hidden = showUpdateDialog
+                    hidden = updatePillCovered,
+                    liquidBackdropController = if (isPreviewActive) null else pillBackdrop
                 )
             }
             if (onOpenGiftBox != null) {
@@ -1071,7 +1078,8 @@ fun HomeScreen(
                         updateManager.skipVersion(version)
                         showUpdateDialog = false
                     },
-                    originBounds = updatePillBounds
+                    originBounds = updatePillBounds,
+                    onOriginCovered = { updatePillCovered = it }
                 )
             }
         }
@@ -1100,7 +1108,8 @@ fun HomeScreen(
                     updateManager.skipVersion(version)
                     showUpdateDialog = false
                 },
-                originBounds = updatePillBounds
+                originBounds = updatePillBounds,
+                onOriginCovered = { updatePillCovered = it }
             )
         }
 

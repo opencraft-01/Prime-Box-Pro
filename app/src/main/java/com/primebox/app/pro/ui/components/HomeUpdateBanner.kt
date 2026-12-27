@@ -1,5 +1,9 @@
 package com.primebox.app.pro.ui.components
 
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import android.os.Build
 import androidx.compose.animation.*
 import androidx.compose.animation.core.snap
@@ -55,7 +59,8 @@ fun HomeUpdateBanner(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     onBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    hidden: Boolean = false
+    hidden: Boolean = false,
+    liquidBackdropController: LiquidBackdropController? = null
 ) {
     val context = LocalContext.current
     val updateManager = remember(context) { AppUpdateManager.getInstance(context) }
@@ -69,6 +74,9 @@ fun HomeUpdateBanner(
     val reduceMotion = LocalReduceMotion.current
     val isLowEnd = remember(context) { context.isLowEndHardware() }
     val canBlur = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
+    // Refraction does not depend on the Liquid Glass style: any Android 13+ phone gets it.
+    val refracts = liquidBackdropController != null && uiBlurEnabled && !isLowEnd &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val bannerFill = EuthopiarGlassTokens.chromeFill(isAmoled)
     val fallbackFill = EuthopiarGlassTokens.fallbackFill(isAmoled)
 
@@ -84,26 +92,65 @@ fun HomeUpdateBanner(
             (!bannerDismissed && availableRelease.versionName != skippedVersion)
         )
 
-    AnimatedVisibility(
-        visible = isVisible,
-        enter = if (reduceMotion) fadeIn(snap()) else {
-            expandVertically(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) +
-                fadeIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint))
-        },
-        exit = if (reduceMotion) fadeOut(snap()) else {
-            shrinkVertically(tween(Motion.DurationExit, easing = HudExitEasing)) +
-                fadeOut(tween(Motion.DurationExit, easing = HudExitEasing))
-        },
-        modifier = modifier.fillMaxWidth()
-    ) {
-        if (availableRelease != null) {
-            // Pill gone (dismissed / skipped): forget its position.
-            DisposableEffect(Unit) {
-                onDispose { onBoundsChanged(androidx.compose.ui.geometry.Rect.Zero) }
+    // 0 = a bead of glass in the middle of the pill's own place, 1 = the full pill.
+    var emerged by rememberSaveable { mutableStateOf(false) }
+    val drop = remember { Animatable(if (emerged && isVisible) 1f else 0f) }
+    var shown by remember { mutableStateOf(emerged && isVisible) }
+    var lastRelease by remember { mutableStateOf(availableRelease) }
+    if (availableRelease != null) lastRelease = availableRelease
+    val latestBounds by rememberUpdatedState(onBoundsChanged)
+
+    LaunchedEffect(isVisible) {
+        if (isVisible) {
+            shown = true
+            emerged = true
+            if (reduceMotion) {
+                drop.snapTo(1f)
+            } else {
+                withFrameNanos { }
+                drop.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 190f, visibilityThreshold = 0.001f))
             }
+        } else if (shown) {
+            emerged = false
+            if (reduceMotion) {
+                drop.snapTo(0f)
+            } else {
+                drop.animateTo(0f, spring(dampingRatio = 1f, stiffness = 260f, visibilityThreshold = 0.001f))
+            }
+            shown = false
+            latestBounds(androidx.compose.ui.geometry.Rect.Zero)
+        }
+    }
+
+    var restBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val release = lastRelease
+
+    if (shown && release != null) {
+        // Pill gone (dismissed / skipped / left the screen): forget its position.
+        DisposableEffect(Unit) {
+            onDispose { latestBounds(androidx.compose.ui.geometry.Rect.Zero) }
+        }
+        val pillFrame: () -> LiquidFrame? = {
+            if (restBounds.isEmpty) null else {
+                val full = androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, restBounds.size)
+                val bead = androidx.compose.ui.geometry.Rect(full.center, full.height * 0.3f)
+                liquidFrame(drop.value, bead, full, full.height / 2f)
+            }
+        }
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                // the rows below slide down smoothly to make room
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val height = (placeable.height * drop.value.coerceIn(0f, 1f)).toInt()
+                    layout(placeable.width, height) { placeable.place(0, 0) }
+                }
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
                     .padding(horizontal = Dimens.spacing16, vertical = Dimens.spacing4),
                 contentAlignment = Alignment.Center
             ) {
@@ -117,8 +164,8 @@ fun HomeUpdateBanner(
                 val pillText = when {
                     downloading != null && downloading.isPaused -> "Paused · $percent%"
                     downloading != null -> "Downloading · $percent%"
-                    readyToInstall != null -> "Install v${availableRelease.versionName}"
-                    else -> "Update v${availableRelease.versionName} available"
+                    readyToInstall != null -> "Install v${release.versionName}"
+                    else -> "Update v${release.versionName} available"
                 }
                 val pillIcon = when {
                     downloading != null && downloading.isPaused -> LucideIcons.Play
@@ -129,32 +176,58 @@ fun HomeUpdateBanner(
                     when {
                         downloading != null -> updateManager.toggleDownloadPause()
                         readyToInstall != null ->
-                            updateManager.triggerInstallApk(readyToInstall.apkFile, availableRelease.htmlUrl)
-                        else -> onOpenUpdatePopup(availableRelease, currentVersion)
+                            updateManager.triggerInstallApk(readyToInstall.apkFile, release.htmlUrl)
+                        else -> onOpenUpdatePopup(release, currentVersion)
                     }
                 }
                 // Hold the pill 3 seconds, or pull it down, and the full popup opens out of it.
                 val expandFromPill: () -> Unit = {
-                    onOpenUpdatePopup(availableRelease, currentVersion)
+                    onOpenUpdatePopup(release, currentVersion)
                 }
                 val currentExpand by rememberUpdatedState(expandFromPill)
                 val haptics = LocalHapticFeedback.current
                 val swipeDownThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
 
-                // While the popup is open the pill has "become" it, so hide the original.
-                val pillAlpha by animateFloatAsState(
-                    targetValue = if (hidden) 0f else 1f,
-                    animationSpec = if (reduceMotion) snap() else tween(if (hidden) 90 else 140),
-                    label = "updatePillHandOff"
-                )
-
                 Box(
                     modifier = Modifier
-                        .graphicsLayer { alpha = pillAlpha }
+                        // measured outside the moving layer, so this is always the resting place
+                        .onGloballyPositioned { coords ->
+                            restBounds = coords.boundsInWindow()
+                            if (isVisible) latestBounds(restBounds)
+                        }
+                        // the liquid drop that swells into the pill, right where the pill lives
+                        .drawBehind {
+                            val p = drop.value
+                            val frame = pillFrame()
+                            if (!hidden && frame != null && p < 0.995f) {
+                                val body = smoothStep(p / 0.2f) * (1f - smoothStep((p - 0.55f) / 0.45f))
+                                val shine = smoothStep(p / 0.2f) * (1f - smoothStep((p - 0.8f) / 0.195f))
+                                drawLiquidGlass(frame, Color(0xFF121419).copy(alpha = 0.9f * body), shine)
+                            }
+                        }
+                        // the pill's glass and words travel with the drop
+                        .graphicsLayer {
+                            val p = drop.value
+                            val frame = pillFrame()
+                            if (frame != null && size.width > 0f && size.height > 0f) {
+                                scaleX = frame.rect.width / size.width
+                                scaleY = frame.rect.height / size.height
+                                translationX = frame.rect.center.x - size.width / 2f
+                                translationY = frame.rect.center.y - size.height / 2f
+                            }
+                            alpha = if (hidden) 0f else smoothStep((p - 0.55f) / 0.4f)
+                        }
                         .widthIn(max = 460.dp)
                         .clip(ShapeFull)
                         .then(
-                            if (canBlur) {
+                            if (refracts) {
+                                Modifier.liquidGlassBackdrop(
+                                    shape = ShapeFull,
+                                    cornerRadius = 24.dp,
+                                    preset = LiquidGlassPreset.COMPACT_PILL,
+                                    backdropControllerOverride = liquidBackdropController
+                                )
+                            } else if (canBlur) {
                                 Modifier.hazeEffect(state = hazeState!!) {
                                     backgroundColor = EuthopiarGlassTokens.backdropBaseColor(isAmoled)
                                     blurRadius = if (isLiquidGlass) {
@@ -181,7 +254,9 @@ fun HomeUpdateBanner(
                             }
                         )
                         .then(
-                            if (isLiquidGlass) {
+                            if (refracts) {
+                                Modifier
+                            } else if (isLiquidGlass) {
                                 Modifier.liquidGlassButtonEdgeOverlay(shape = ShapeFull, isAmoled = isAmoled)
                             } else {
                                 Modifier.appleFrostedEdgeIllumination(
@@ -192,10 +267,7 @@ fun HomeUpdateBanner(
                                 )
                             }
                         )
-                        .onGloballyPositioned { coords ->
-                            onBoundsChanged(coords.boundsInWindow())
-                        }
-                        .pointerInput(availableRelease.versionName) {
+                        .pointerInput(release.versionName) {
                             awaitEachGesture {
                                 // Initial pass: this runs before the pill's own tap handler.
                                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -237,7 +309,7 @@ fun HomeUpdateBanner(
                             }
                         }
                         .pressable(
-                            scaleDown = 0.98f,
+                            scaleDown = 0.93f,
                             onClickLabel = pillText,
                             onClick = pillClick
                         )

@@ -1,5 +1,10 @@
 package com.primebox.app.pro.ui.components
 
+import com.primebox.app.pro.ui.icons.LucideIcons
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.derivedStateOf
@@ -361,7 +366,8 @@ fun UpdateInfoDialog(
     onSkipVersion: (String) -> Unit,
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
-    originBounds: androidx.compose.ui.geometry.Rect? = null
+    originBounds: androidx.compose.ui.geometry.Rect? = null,
+    onOriginCovered: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -395,26 +401,24 @@ fun UpdateInfoDialog(
 
     // Read through state: the gesture handlers keep the first lambda they were given.
     val latestOrigin by rememberUpdatedState(originBounds)
-    // No pill yet when opening (launch auto-popup) -> open normally, but still collapse into it.
-    val openedFromPill = remember { originBounds != null && !originBounds.isEmpty }
     val dialogProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     var isDismissing by remember { mutableStateOf(false) }
+    var noPillAtOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (reduceMotion) {
             dialogProgress.snapTo(1f)
         } else {
-            // let the dialog compose and measure first, so that cost does not eat the motion
-            withFrameNanos { }
-            withFrameNanos { }
+            // measure first, and give the pill a moment to report where it sits
+            var frames = 0
+            do {
+                withFrameNanos { }
+                frames++
+            } while (frames < 6 && (latestOrigin == null || latestOrigin?.isEmpty == true))
+            noPillAtOpen = latestOrigin == null || latestOrigin?.isEmpty == true
             dialogProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = if (openedFromPill) {
-                    // crisp, immersive spring without awkward overshoot
-                    spring(dampingRatio = 0.88f, stiffness = 320f, visibilityThreshold = 0.001f)
-                } else {
-                    EuthopiarMotionTokens.SpringDialogScale
-                }
+                animationSpec = spring(dampingRatio = 0.66f, stiffness = 380f, visibilityThreshold = 0.001f)
             )
         }
         delay(60L)
@@ -425,6 +429,12 @@ fun UpdateInfoDialog(
 
     val swipeOffsetAnim = remember { Animatable(0f) }
 
+    // While the popup stands in for the pill, the real pill is hidden.
+    val latestCovered by rememberUpdatedState(onOriginCovered)
+    val hasPill = originBounds != null && !originBounds.isEmpty
+    LaunchedEffect(hasPill) { if (hasPill && !isDismissing) latestCovered(true) }
+    DisposableEffect(Unit) { onDispose { latestCovered(false) } }
+
     val dismissWithAnim: () -> Unit = {
         if (!isDismissing) {
             isDismissing = true
@@ -432,21 +442,17 @@ fun UpdateInfoDialog(
                 if (reduceMotion) {
                     onDismiss()
                 } else {
-                    val hasOrigin = latestOrigin?.isEmpty == false
                     launch {
                         swipeOffsetAnim.animateTo(
                             targetValue = 0f,
-                            animationSpec = spring(dampingRatio = 0.92f, stiffness = 400f, visibilityThreshold = 0.5f)
+                            animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f, visibilityThreshold = 0.5f)
                         )
                     }
                     dialogProgress.animateTo(
                         targetValue = 0f,
-                        animationSpec = if (hasOrigin) {
-                            spring(dampingRatio = 0.92f, stiffness = 380f, visibilityThreshold = 0.001f)
-                        } else {
-                            tween(durationMillis = Motion.DurationExit, easing = HudExitEasing)
-                        }
+                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 420f, visibilityThreshold = 0.002f)
                     )
+                    latestCovered(false)
                     onDismiss()
                 }
             }
@@ -467,10 +473,19 @@ fun UpdateInfoDialog(
     var cardSize by remember { mutableStateOf(IntSize.Zero) }
     var restTopLeft by remember { mutableStateOf<Offset?>(null) }
     var dockHeight by remember { mutableStateOf(0) }
-    val pill = originBounds?.takeIf {
-        !it.isEmpty && !reduceMotion && (openedFromPill || isDismissing)
+    // The popup grows out of the pill's own place and goes back into it. With no pill on
+    // screen (Settings page) it simply springs up.
+    val pillRect = originBounds?.takeIf { !it.isEmpty }
+    val origin = if (reduceMotion || (noPillAtOpen && !isDismissing)) null else pillRect
+    val growFromPill = origin != null
+
+    val pillPercent = ((downloadState as? ApkDownloadState.Downloading)?.progressFraction ?: 0f) * 100
+    val ghostText = when {
+        downloadState is ApkDownloadState.Downloading && downloadState.isPaused -> "Paused · ${pillPercent.toInt()}%"
+        downloadState is ApkDownloadState.Downloading -> "Downloading · ${pillPercent.toInt()}%"
+        downloadState is ApkDownloadState.ReadyToInstall -> "Install v${release.versionName}"
+        else -> "Update v${release.versionName} available"
     }
-    val growFromPill = pill != null
 
     // Swipe the bottom of the card upward -> the card flows back into the small pill.
     val density = LocalDensity.current
@@ -481,20 +496,27 @@ fun UpdateInfoDialog(
     val restRect = restTopLeft?.let { Rect(it, cardSize.toSize()) }
     // Progress is only read in layout / draw, so a frame of motion never recomposes the dialog.
     val frameNow: () -> LiquidFrame? = {
-        if (pill != null && restRect != null) {
-            liquidFrame(dialogProgress.value, pill, restRect, dialogRadius)
+        if (origin != null && restRect != null) {
+            liquidFrame(dialogProgress.value, origin, restRect, dialogRadius)
         } else null
     }
     // the same frame in the card's own coordinates
-    val localRectNow: () -> Rect? = {
+    val localFrameNow: () -> LiquidFrame? = {
         val rest = restRect
-        if (rest != null) frameNow()?.rect?.translate(-rest.left, -rest.top) else null
+        val frame = frameNow()
+        if (rest != null && frame != null) {
+            frame.copy(rect = frame.rect.translate(-rest.left, -rest.top))
+        } else null
     }
-    val latestFrame by rememberUpdatedState(frameNow)
-    val morphShape = remember(dialogRadius) { MorphShape { latestFrame()?.radius ?: dialogRadius } }
-    val surfaceShape = if (growFromPill) morphShape else ShapeDialog
-    // the soft shadow is costly to redraw at a new size, so it joins once the glass is at rest
-    val moving by remember { derivedStateOf { abs(dialogProgress.value - 1f) > 0.02f } }
+    // Live blur is only switched on once the glass rests; redrawing it at a new size every frame lags.
+    val settled by remember {
+        derivedStateOf { reduceMotion || (abs(dialogProgress.value - 1f) < 0.006f && !dialogProgress.isRunning) }
+    }
+    val liquidShell = animateFloatAsState(
+        targetValue = if (settled) 0f else 1f,
+        animationSpec = if (settled) tween(180) else snap(),
+        label = "liquidShell"
+    )
 
     Box(
         modifier = modifier
@@ -517,15 +539,26 @@ fun UpdateInfoDialog(
                 }
         )
 
-        if (pill != null) {
-            LiquidNeck(
-                progress = { dialogProgress.value },
-                pill = pill,
-                body = {
-                    val p = dialogProgress.value.coerceIn(0f, 1f)
-                    frameNow()?.let { it.copy(rect = it.rect.translate(0f, swipeOffsetAnim.value * p)) }
-                }
-            )
+        if (origin != null) {
+            // The bridge of liquid left between the pill and the falling glass
+            var canvasOrigin by remember { mutableStateOf(Offset.Zero) }
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { canvasOrigin = it.positionInWindow() }
+            ) {
+                val p = dialogProgress.value
+                val strength = 1f - smoothStep(p / 0.55f)
+                if (strength <= 0.02f) return@Canvas
+                val frame = frameNow() ?: return@Canvas
+                val path = liquidNeckPath(
+                    origin.translate(-canvasOrigin.x, -canvasOrigin.y),
+                    frame.rect.translate(-canvasOrigin.x, -canvasOrigin.y),
+                    strength
+                )
+                drawPath(path, Color(0xF2121419))
+                drawPath(path, Color.White.copy(alpha = 0.30f * strength), style = Stroke(width = 1.dp.toPx()))
+            }
         }
 
         // Modal Dialog Card wrapped with full safeDrawing insets & outer margin
@@ -606,74 +639,113 @@ fun UpdateInfoDialog(
                         onClick = { /* prevent modal dismiss on card click */ }
                     )
             ) {
-                // The glass body: really resized every frame so blur and rim follow the droplet.
+                // Moving: a drawn liquid shape. At rest: the real frosted glass.
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .liquidBounds(localRectNow)
                         .then(
-                            if (growFromPill && moving) Modifier else Modifier.glassElevationShadow(
-                                cornerRadius = EuthopiarGlassTokens.RadiusDialog,
-                                elevationAlpha = if (isLiquidGlass) 0.36f else 0.22f,
-                                ambientBlur = 20.dp,
-                                ambientDrop = 10.dp
-                            )
-                        )
-                        .euthopiarGlassCard(
-                            shape = surfaceShape,
-                            hazeState = hazeState,
-                            isAmoled = isAmoled,
-                            useSpecularBrush = true
+                            if (settled) {
+                                Modifier
+                                    .glassElevationShadow(
+                                        cornerRadius = EuthopiarGlassTokens.RadiusDialog,
+                                        elevationAlpha = if (isLiquidGlass) 0.36f else 0.22f,
+                                        ambientBlur = 20.dp,
+                                        ambientDrop = 10.dp
+                                    )
+                                    .euthopiarGlassCard(
+                                        shape = ShapeDialog,
+                                        hazeState = hazeState,
+                                        isAmoled = isAmoled,
+                                        useSpecularBrush = true
+                                    )
+                            } else Modifier
                         )
                 )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawBehind {
+                            val alpha = liquidShell.value
+                            val frame = localFrameNow()
+                            if (alpha > 0.01f && frame != null) {
+                                val p = dialogProgress.value
+                                drawLiquidGlass(
+                                    frame,
+                                    body = Color(0xFF121419).copy(alpha = (0.62f + 0.32f * p.coerceIn(0f, 1f)) * alpha),
+                                    shine = (0.55f + (1f - p.coerceIn(0f, 1f)) * 0.45f) * alpha
+                                )
+                            }
+                        }
+                )
+                // The pill's own label rides inside the drop and hands over to the popup's text.
+                if (growFromPill) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .graphicsLayer {
+                                val frame = localFrameNow()
+                                val p = dialogProgress.value.coerceIn(0f, 1f)
+                                if (frame != null) {
+                                    translationX = frame.rect.center.x - size.width / 2f
+                                    translationY = frame.rect.center.y - size.height / 2f
+                                    scaleX = 1f + p * 0.7f
+                                    scaleY = 1f + p * 0.7f
+                                    alpha = 1f - smoothStep(p / 0.32f)
+                                } else {
+                                    alpha = 0f
+                                }
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+                    ) {
+                        Icon(
+                            imageVector = LucideIcons.Download,
+                            contentDescription = null,
+                            tint = EuthopiarColors.TextWhite88,
+                            modifier = Modifier.size(Dimens.iconS)
+                        )
+                        Text(
+                            text = ghostText,
+                            style = AppTypography.labelMedium.tabularNumbers(),
+                            color = EuthopiarColors.TextWhite96,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .drawWithContent {
                             val scope = this
-                            val frame = frameNow()
-                            val rect = localRectNow() ?: Rect(Offset.Zero, size)
-                            val path = roundPath(rect, frame?.radius ?: dialogRadius)
-                            clipPath(path) { scope.drawContent() }
-                            // bright liquid rim + top glint, strongest while the glass is moving
-                            val wet = if (frame != null) (1f - dialogProgress.value).coerceIn(0f, 1f) else 0f
-                            if (wet > 0.01f) {
-                                drawPath(
-                                    path,
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.75f * wet),
-                                            Color.White.copy(alpha = 0.08f * wet),
-                                            Color.White.copy(alpha = 0.40f * wet)
-                                        ),
-                                        start = rect.topLeft,
-                                        end = rect.bottomRight
-                                    ),
-                                    style = Stroke(width = 1.5.dp.toPx())
-                                )
-                                val glint = min(rect.width, rect.height) * 0.22f
-                                val centre = Offset(rect.left + rect.width * 0.32f, rect.top + glint)
-                                drawCircle(
-                                    Brush.radialGradient(
-                                        listOf(Color.White.copy(alpha = 0.38f * wet), Color.Transparent),
-                                        center = centre,
-                                        radius = glint
-                                    ),
-                                    radius = glint,
-                                    center = centre
-                                )
+                            val frame = localFrameNow()
+                            if (frame == null) {
+                                scope.drawContent()
+                            } else {
+                                clipPath(roundPath(frame.rect, frame.radius)) { scope.drawContent() }
                             }
                         }
+                        // text and buttons grow out of the drop together with the glass
                         .graphicsLayer {
-                            alpha = if (growFromPill) {
-                                ((dialogProgress.value - 0.22f) / 0.63f).coerceIn(0f, 1f)
-                            } else 1f
+                            val frame = localFrameNow()
+                            if (frame != null && size.width > 0f) {
+                                val s = (frame.rect.width / size.width).coerceAtLeast(0.2f)
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = s
+                                scaleY = s
+                                translationX = frame.rect.left
+                                translationY = frame.rect.top + (frame.rect.height - size.height * s) / 2f
+                                alpha = smoothStep((dialogProgress.value - 0.14f) / 0.5f)
+                            }
                         }
                 ) {
                     // Header Block
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer {
+                                if (growFromPill) translationY = (1f - dialogProgress.value) * 10.dp.toPx()
+                            }
                             .padding(horizontal = Dimens.spacing20, vertical = Dimens.spacing16),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -718,6 +790,9 @@ fun UpdateInfoDialog(
                     // Scrollable Changelog Body (properly bounded above the action dock)
                     Column(
                         modifier = Modifier
+                            .graphicsLayer {
+                                if (growFromPill) translationY = (1f - dialogProgress.value) * 34.dp.toPx()
+                            }
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                             .verticalScroll(scrollState)
@@ -804,6 +879,9 @@ fun UpdateInfoDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged { dockHeight = it.height }
+                            .graphicsLayer {
+                                if (growFromPill) translationY = (1f - dialogProgress.value) * 56.dp.toPx()
+                            }
                             .background(
                                 if (isLiquidGlass) Color.Black.copy(alpha = 0.16f)
                                 else cardFill.copy(alpha = 0.36f)
