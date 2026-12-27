@@ -6687,7 +6687,9 @@ class PlayerViewModel(
     private fun computeTransportKey(source: StreamSource): String {
         val hash = source.infoHash?.trim()?.lowercase()
         if (!hash.isNullOrBlank()) {
-            val idx = extractFileIndex(source.url)
+            // Use the fileIdx field first: a magnet URL without "index=" used to collapse
+            // every file of the same torrent into one row.
+            val idx = source.fileIdx?.takeIf { it >= 0 } ?: extractFileIndex(source.url)
             return "torrent:$hash:$idx"
         }
 
@@ -6700,7 +6702,7 @@ class PlayerViewModel(
         if (url.startsWith("magnet:", ignoreCase = true)) {
             val btih = Regex("""xt=urn:btih:([a-zA-Z0-9]+)""", RegexOption.IGNORE_CASE)
                 .find(url)?.groupValues?.get(1)?.lowercase()
-            val idx = extractFileIndex(url)
+            val idx = source.fileIdx?.takeIf { it >= 0 } ?: extractFileIndex(url)
             return "torrent:${btih ?: url.lowercase()}:$idx"
         }
 
@@ -6718,7 +6720,9 @@ class PlayerViewModel(
             return "torrent:${clean.lowercase()}:0"
         }
 
-        return "url:${normalizePlaybackUrl(url)}"
+        // Keep the raw URL (trimmed): the download sheet dedupes by the same raw URL, so
+        // normalising here used to merge rows the download list still shows separately.
+        return "url:${url.trim()}"
     }
 
     private fun extractFileIndex(url: String): Int {
@@ -6793,11 +6797,14 @@ class PlayerViewModel(
             primaryServer = s.primaryServer,
             subServer = s.subServer
         )
-        val parsedLangs = if (s.audioTracks.isNotEmpty()) {
+        val parsedLangs = if (s.audioLanguages.isNotEmpty()) {
+            // The scraper already detected the languages - use all of them.
+            s.audioLanguages
+        } else if (s.audioTracks.isNotEmpty()) {
             s.audioTracks.map { it.isoCode.ifBlank { it.languageName } }
         } else {
             com.primebox.app.pro.core.streams.AudioLanguageDiscovery.parseAudioLanguagesFromMetadata(
-                listOfNotNull(cleanServerName, s.description, s.language, s.url).joinToString(" "),
+                listOfNotNull(cleanServerName, s.description, s.language).joinToString(" "),
                 originalLanguage ?: if (mediaType == MediaType.ANIME) "ja" else null
             )
         }

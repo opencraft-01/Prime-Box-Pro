@@ -1675,6 +1675,7 @@ open class ProviderRepository(
                                 sourceType = stream.sourceType,
                                 tags = stream.tags,
                                 language = stream.audioLanguages.firstOrNull(),
+                                audioLanguages = stream.audioLanguages,
                                 isOfficialProvider = stream.isOfficialProvider
                             )
                             send(StreamEmission.SourceFound(src))
