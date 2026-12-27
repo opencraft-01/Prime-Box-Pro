@@ -1406,11 +1406,14 @@ fun RedesignedInformationSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = "${stringResource(R.string.details_meta_source_provider)}: ${detail.provider ?: stringResource(R.string.details_provider_default)}",
-            style = AppTypography.labelSmall.copy(fontSize = 11.sp, color = TextTertiary)
-        )
+        // Provider names are an administrator detail; a normal user only sees the app brand.
+        if (com.primebox.app.pro.data.AdminGate.isAdmin(androidx.compose.ui.platform.LocalContext.current)) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "${stringResource(R.string.details_meta_source_provider)}: ${detail.provider ?: stringResource(R.string.details_provider_default)}",
+                style = AppTypography.labelSmall.copy(fontSize = 11.sp, color = TextTertiary)
+            )
+        }
     }
 }
 

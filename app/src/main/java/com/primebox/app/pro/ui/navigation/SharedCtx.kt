@@ -10,7 +10,9 @@ import androidx.compose.runtime.compositionLocalOf
  */
 class SharedCtx(
     val st: SharedTransitionScope,
-    val av: AnimatedVisibilityScope
+    val av: AnimatedVisibilityScope,
+    /** False where cards must not morph (no card-to-page animation on this screen). */
+    val cardsCanMorph: Boolean = true
 )
 
 /** Null outside a shared transition, so every call site degrades to a plain modifier. */

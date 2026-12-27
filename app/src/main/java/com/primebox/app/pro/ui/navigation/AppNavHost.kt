@@ -559,6 +559,23 @@ fun AppNavHost(
             bottomNavClearance = navBottomClearanceBase + navBarBottomInset
         )
 
+        // What the tab screens see: unchanged while details is on top, so they don't shift under it.
+        val tabHasRail = windowDimensions.useSideNavigationRail
+        val tabLayoutState = navigationLayoutState.copy(
+            hasBottomNav = !tabHasRail,
+            hasSideRail = tabHasRail,
+            isRailFloating = tabHasRail && navbarStyle == com.primebox.app.pro.data.preferences.NavbarStyle.FLOATING,
+            sideRailStartClearance = if (tabHasRail) {
+                calculateSideRailStartClearance(
+                    style = navbarStyle,
+                    isCompactHeight = windowDimensions.isCompactHeight,
+                    leftSysInset = leftSysInset
+                )
+            } else {
+                0.dp
+            }
+        )
+
         val onSelectNavTab: (NavTab) -> Unit = { tab ->
             navbarVisible.value = true
             when (tab) {
@@ -779,7 +796,7 @@ fun AppNavHost(
                 popEnterTransition = {
                     com.primebox.app.pro.ui.navigation.ContainerTaps.depthActive =
                         !reduceMotion && initialState.isCardDetails()
-                    if (!reduceMotion && initialState.isCardDetails()) {
+                    if (!reduceMotion && initialState.destination.route?.startsWith("details/") == true) {
                         EuthopiarNavTransitions.containerListEnter()
                     } else {
                         EuthopiarNavTransitions.tabEnter(
@@ -806,9 +823,13 @@ fun AppNavHost(
                     com.primebox.app.pro.ui.navigation.LocalSharedCtx provides
                         com.primebox.app.pro.ui.navigation.SharedCtx(this@SharedTransitionLayout, this)
                 ) {
+                CompositionLocalProvider(LocalNavigationLayout provides tabLayoutState) {
                 HomeScreen(
                     registry = registry,
-                    liquidBackdropController = if (captureLiquidBackdrop && isHomeActiveRoute) liquidBackdropController else null,
+                    // Stays the same while details is open: swapping it mid-transition makes the glass blink.
+                    liquidBackdropController = if (
+                        captureLiquidBackdrop && (isHomeActiveRoute || currentRoute.startsWith("details/"))
+                    ) liquidBackdropController else null,
                     onOpenGiftBox = { navController.navigateSafely("settings/gifts") },
                     onOpenRecommender = { navController.navigateSafely("recommender") },
                     modifier = Modifier
@@ -877,6 +898,7 @@ fun AppNavHost(
                     }
                 )
                 }
+                }
             }
 
             composable(
@@ -918,6 +940,7 @@ fun AppNavHost(
                     )
                 }
             ) {
+                CompositionLocalProvider(LocalNavigationLayout provides tabLayoutState) {
                 SearchScreen(
                     initialQuery = pendingDetailsSearchQuery,
                     onInitialQueryConsumed = { pendingDetailsSearchQuery = null },
@@ -961,6 +984,7 @@ fun AppNavHost(
                         navController.navigateSafely("recommender")
                     }
                 )
+                }
             }
 
             composable(
@@ -1003,7 +1027,7 @@ fun AppNavHost(
                 // Shared element scope: the thumbnail grows into the details page and back.
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.primebox.app.pro.ui.navigation.LocalSharedCtx provides
-                        com.primebox.app.pro.ui.navigation.SharedCtx(this@SharedTransitionLayout, this)
+                        com.primebox.app.pro.ui.navigation.SharedCtx(this@SharedTransitionLayout, this, cardsCanMorph = false)
                 ) {
                 MediaDetailsScreen(
                     mediaId = mediaId,
@@ -1186,6 +1210,7 @@ fun AppNavHost(
                     )
                 }
             ) {
+                CompositionLocalProvider(LocalNavigationLayout provides tabLayoutState) {
                 com.primebox.app.pro.ui.library.LibraryScreen(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1250,6 +1275,7 @@ fun AppNavHost(
                         }
                     }
                 )
+                }
             }
 
             composable(
@@ -1417,12 +1443,14 @@ fun AppNavHost(
                     )
                 }
             ) {
+                CompositionLocalProvider(LocalNavigationLayout provides tabLayoutState) {
                 com.primebox.app.pro.ui.profile.ProfileScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(navbarHazeModifier),
                     onNavigateToPage = { route -> navController.navigateSafely(route) }
                 )
+                }
             }
 
             composable(

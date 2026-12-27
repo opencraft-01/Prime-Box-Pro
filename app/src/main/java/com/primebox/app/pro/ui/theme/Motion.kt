@@ -3,7 +3,6 @@ package com.primebox.app.pro.ui.theme
 import com.primebox.app.pro.ui.navigation.ContainerCloseEasing
 import com.primebox.app.pro.ui.navigation.ContainerCloseMillis
 import com.primebox.app.pro.ui.navigation.ContainerRecedeAlpha
-import com.primebox.app.pro.ui.navigation.ContainerRecedeScale
 import android.os.SystemClock
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -612,13 +611,12 @@ object EuthopiarNavTransitions {
     fun containerPageExit(): ExitTransition =
         fadeOut(tween(ContainerCloseMillis), targetAlpha = 0.99f)
 
+    // Fade only: scaling the list moves the card the page is shrinking into, which shakes the screen.
     fun containerListExit(): ExitTransition =
-        scaleOut(tween(ContainerCloseMillis, easing = ContainerCloseEasing), targetScale = ContainerRecedeScale, transformOrigin = com.primebox.app.pro.ui.navigation.ContainerTaps.origin) +
-            fadeOut(tween(ContainerCloseMillis, easing = ContainerCloseEasing), targetAlpha = ContainerRecedeAlpha)
+        fadeOut(tween(ContainerCloseMillis, easing = ContainerCloseEasing), targetAlpha = ContainerRecedeAlpha)
 
     fun containerListEnter(): EnterTransition =
-        scaleIn(tween(ContainerCloseMillis, easing = ContainerCloseEasing), initialScale = ContainerRecedeScale, transformOrigin = com.primebox.app.pro.ui.navigation.ContainerTaps.origin) +
-            fadeIn(tween(ContainerCloseMillis, easing = ContainerCloseEasing), initialAlpha = ContainerRecedeAlpha)
+        fadeIn(tween(ContainerCloseMillis, easing = ContainerCloseEasing), initialAlpha = ContainerRecedeAlpha)
 
     fun detailsEnter(reduceMotion: Boolean): EnterTransition =
         if (reduceMotion) fadeIn(snap())
@@ -642,22 +640,14 @@ object EuthopiarNavTransitions {
 
     fun detailsPopEnter(reduceMotion: Boolean): EnterTransition =
         if (reduceMotion) fadeIn(snap())
-        else fadeIn(tween(240, easing = Motion.EaseOutQuint)) +
-            scaleIn(
-                initialScale = 0.965f,
-                animationSpec = tween(280, easing = Motion.EaseOutQuint)
-            )
+        else fadeIn(tween(340, easing = FastOutSlowInEasing), initialAlpha = 0.3f)
 
     fun detailsPopExit(reduceMotion: Boolean): ExitTransition =
         if (reduceMotion) fadeOut(snap())
-        else fadeOut(tween(200, easing = Motion.EaseOutQuint)) +
+        else fadeOut(tween(300, easing = FastOutSlowInEasing)) +
             scaleOut(
-                targetScale = 0.96f,
-                animationSpec = tween(240, easing = Motion.EaseOutQuint)
-            ) +
-            slideOutVertically(
-                animationSpec = tween(240, easing = Motion.EaseOutQuint),
-                targetOffsetY = { (it * 0.035f).toInt() }
+                targetScale = 0.93f,
+                animationSpec = spring(dampingRatio = 1f, stiffness = 260f)
             )
 
     fun fadeThroughEnter(reduceMotion: Boolean): EnterTransition =

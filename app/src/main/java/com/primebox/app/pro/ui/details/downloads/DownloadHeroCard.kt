@@ -1,5 +1,8 @@
 package com.primebox.app.pro.ui.details.downloads
 
+import androidx.compose.foundation.layout.size
+import com.primebox.app.pro.ui.icons.LucideIcons
+import androidx.compose.material3.Icon
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
@@ -422,11 +425,20 @@ fun DownloadHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    EditorialDownloadIndicator(
-                        state = downloadState,
-                        tintColor = Color.White,
-                        iconSize = 17.dp
-                    )
+                    if (playMode && downloadState == StreamDownloadState.IDLE) {
+                        Icon(
+                            imageVector = LucideIcons.Play,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    } else {
+                        EditorialDownloadIndicator(
+                            state = downloadState,
+                            tintColor = Color.White,
+                            iconSize = 17.dp
+                        )
+                    }
 
                     Spacer(modifier = Modifier.width(6.dp))
 

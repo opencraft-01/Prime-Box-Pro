@@ -48,6 +48,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 
+private var lastSkippedVersion: String = ""
+
 /**
  * Obsidian frosted glass banner notifying the user that a new version of Euthopiar is available.
  * Designed identically to [OfflineBanner] to preserve visual cohesion.
@@ -67,7 +69,9 @@ fun HomeUpdateBanner(
     val updateState by updateManager.updateState.collectAsState()
     val bannerDismissed by updateManager.bannerDismissedForSession.collectAsState()
     val preferencesRepository = remember(context) { PreferencesRepository.getInstance(context) }
-    val skippedVersion by preferencesRepository.skippedUpdateVersion.collectAsState(initial = "")
+    // Remembered across visits so the pill is right from the first frame after coming back.
+    val skippedVersion by preferencesRepository.skippedUpdateVersion.collectAsState(initial = lastSkippedVersion)
+    SideEffect { lastSkippedVersion = skippedVersion }
     val isAmoled = LocalAmoledMode.current
     val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
     val uiBlurEnabled = LocalUiBlurEnabled.current
@@ -108,7 +112,7 @@ fun HomeUpdateBanner(
                 drop.snapTo(1f)
             } else {
                 withFrameNanos { }
-                drop.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 190f, visibilityThreshold = 0.001f))
+                drop.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 170f, visibilityThreshold = 0.001f))
             }
         } else if (shown) {
             emerged = false

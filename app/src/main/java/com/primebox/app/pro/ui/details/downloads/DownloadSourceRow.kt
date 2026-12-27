@@ -1,5 +1,8 @@
 package com.primebox.app.pro.ui.details.downloads
 
+import androidx.compose.foundation.layout.size
+import com.primebox.app.pro.ui.icons.LucideIcons
+import androidx.compose.material3.Icon
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -63,6 +66,7 @@ fun DownloadSourceRow(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    playMode: Boolean = false,
     fallbackEstimate: String = "2.00 GB",
     matchedBadges: List<com.primebox.app.pro.core.streams.MatchedStreamBadge> = emptyList()
 ) {
@@ -293,10 +297,19 @@ fun DownloadSourceRow(
         Spacer(modifier = Modifier.width(12.dp))
 
         // Arrow down or download state indicator
-        EditorialDownloadIndicator(
-            state = downloadState,
-            tintColor = tierColor,
-            iconSize = 20.dp
-        )
+        if (playMode && downloadState == StreamDownloadState.IDLE) {
+            Icon(
+                imageVector = LucideIcons.Play,
+                contentDescription = "Play",
+                tint = tierColor,
+                modifier = Modifier.size(20.dp)
+            )
+        } else {
+            EditorialDownloadIndicator(
+                state = downloadState,
+                tintColor = tierColor,
+                iconSize = 20.dp
+            )
+        }
     }
 }

@@ -791,6 +791,7 @@ fun EditorialDownloadContent(
                                     isInitialEntrance = isInitialEntrance,
                                     fallbackEstimate = heroFallback,
                                     matchedBadges = precomputedBadges[cleanKey].orEmpty(),
+                                    playMode = playMode,
                                     onDownloadClick = { onDownloadClick(targetHero, "hero_$cleanKey") }
                                 )
                             }
@@ -818,6 +819,7 @@ fun EditorialDownloadContent(
                                 isInitialEntrance = isInitialEntrance,
                                 fallbackEstimate = rowFallback,
                                 matchedBadges = precomputedBadges[cleanKey].orEmpty(),
+                                playMode = playMode,
                                 onClick = { onDownloadClick(stream, "row_$cleanKey") },
                                 onLongClick = onLongClick?.let { { it(stream) } }
                             )

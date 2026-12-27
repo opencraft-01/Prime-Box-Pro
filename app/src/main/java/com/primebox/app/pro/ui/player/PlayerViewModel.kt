@@ -1737,30 +1737,9 @@ class PlayerViewModel(
         year: Int? = null
     ) {
         // A source picked in the details play sheet wins over the player's own default.
-        val pending = com.primebox.app.pro.ui.player.PreferredPlayback.take()
-        if (pending != null) {
-            val picked = StreamSource(
-                url = pending.url,
-                serverName = "Selected",
-                resolutionLabel = pending.label ?: "Auto",
-                quality = pending.label ?: "Auto",
-                isM3u8 = pending.url.contains(".m3u8", ignoreCase = true),
-                headers = pending.headers
-            )
-            val option = ServerSourceOption(
-                id = "picked_source",
-                serverName = "Selected",
-                label = pending.label ?: "Selected source",
-                streamSource = picked,
-                latencyMs = 0L,
-                healthCategory = ServerHealthCategory.EXCELLENT
-            )
-            _uiState.update {
-                it.copy(availableServers = listOf(option), selectedServer = option)
-            }
-            playStreamSource(picked, emptyList())
-            return
-        }
+        // Everything else (title, episodes, resume position, other servers) loads as usual.
+        val picked = com.primebox.app.pro.ui.player.PreferredPlayback.take()
+        userExplicitServerSelection = false
 
         val isTv = (type == MediaType.TV_SERIES || type == MediaType.ANIME) && type != MediaType.LIVE_TV
         val isSameShowTransition = isTv && !currentMediaId.isNullOrBlank() && currentMediaId == mediaId
@@ -2053,6 +2032,24 @@ class PlayerViewModel(
                 }
             }
 
+            // A picked source plays right away; the search below only fills the server list.
+            if (picked != null) {
+                userExplicitServerSelection = true
+                val option = createServerSourceOption(
+                    s = picked,
+                    sIndex = 1,
+                    originalLanguage = currentOriginalLanguage,
+                    mediaType = currentType,
+                    hasDebrid = resolveUserHasDebrid()
+                )
+                withContext(Dispatchers.Main) {
+                    _uiState.update {
+                        it.copy(isLoading = false, availableServers = listOf(option), selectedServer = option)
+                    }
+                    playStreamSource(picked, emptyList(), seekToPosition = resumePosition)
+                }
+            }
+
             // Check if media is downloaded locally for seamless offline playback
             val downloadedItem = if (isTv) {
                 downloadRepository.getDownloadedItem(mediaId, targetEpisodeData)
@@ -2067,7 +2064,7 @@ class PlayerViewModel(
                                 item.state == com.primebox.app.pro.download.DownloadState.COMPLETED
                     }
             }
-            if (downloadedItem != null) {
+            if (downloadedItem != null && picked == null) {
                 currentPosterUrl = downloadedItem.posterUrl?.takeIf { it.isNotBlank() } ?: currentPosterUrl
                 currentBackdropUrl = downloadedItem.backdropUrl?.takeIf { it.isNotBlank() } ?: currentBackdropUrl
                 _uiState.update {
@@ -2193,7 +2190,7 @@ class PlayerViewModel(
             }
 
             // Resolve streaming links progressively via getStreamFlow
-            hasStartedPlayback = false
+            hasStartedPlayback = picked != null
             playbackStartTimestampMs = 0L
             autoUpgradedOnce = false
             _uiState.update { it.copy(isSearchingStreams = true) }

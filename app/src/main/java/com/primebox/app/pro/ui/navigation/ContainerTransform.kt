@@ -33,6 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import java.util.UUID
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -53,6 +56,7 @@ const val ContainerOpenDamping = 0.88f
 const val ContainerOpenStiffness = 150f
 
 /** the way back: the iOS sheet curve, quick to answer the finger and long soft landing */
+const val ContainerCloseStiffness = 190f
 const val ContainerCloseMillis = 560
 val ContainerCloseEasing = CubicBezierEasing(0.4f, 0f, 0.1f, 1f)
 
@@ -93,15 +97,25 @@ object ContainerTaps {
 fun rememberCardTransform(mediaId: String): CardTransform {
     val token = rememberSaveable(mediaId) { UUID.randomUUID().toString() }
     val view = LocalView.current
-    return remember(mediaId, token, view) { CardTransform(mediaId, "detail|$mediaId|$token", view) }
+    val canMorph = LocalSharedCtx.current?.cardsCanMorph == true
+    return remember(mediaId, token, view, canMorph) { CardTransform(mediaId, "detail|$mediaId|$token", view, canMorph) }
 }
 
-class CardTransform(private val mediaId: String, val key: String, private val view: View) {
+class CardTransform(
+    private val mediaId: String,
+    val key: String,
+    private val view: View,
+    private val canMorph: Boolean
+) {
     private var bounds = Rect.Zero
 
     val tracker: Modifier = Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }
 
     fun tap() {
+        if (!canMorph) {
+            ContainerTaps.clear()
+            return
+        }
         val w = view.rootView.width.toFloat()
         val h = view.rootView.height.toFloat()
         val at = if (w > 0f && h > 0f) {
@@ -179,7 +193,12 @@ private fun roundedCornerRadiusPx(view: View): Float =
 /** both sides must pick the same spec, and shrinking means closing */
 private val ContainerBoundsTransform = BoundsTransform { initial, target ->
     if (target.width * target.height < initial.width * initial.height) {
-        tween(ContainerCloseMillis, easing = ContainerCloseEasing)
+        // critically damped: keeps its speed if interrupted and lands without any wobble
+        spring(
+            dampingRatio = 1f,
+            stiffness = ContainerCloseStiffness,
+            visibilityThreshold = Rect.VisibilityThreshold,
+        )
     } else {
         spring(
             dampingRatio = ContainerOpenDamping,
@@ -205,7 +224,8 @@ fun Modifier.detailTransformSource(ctx: SharedCtx?, key: String?, cornerRadius: 
                 animatedVisibilityScope = ctx.av,
                 // the opened page is drawn above the card, so the card only has to be gone underneath it
                 // the card stays solid until the page on top of it is opaque, so nothing dips to black
-                enter = fadeIn(tween(220, delayMillis = 100)),
+                // on the way back the card is solid early, under the page that is dissolving into it
+                enter = fadeIn(tween(160)),
                 exit = fadeOut(tween(220, delayMillis = 40)),
                 boundsTransform = ContainerBoundsTransform,
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
@@ -222,6 +242,11 @@ fun Modifier.detailTransformSource(ctx: SharedCtx?, key: String?, cornerRadius: 
 fun Modifier.detailTransformTarget(ctx: SharedCtx?, key: String?, sourceCornerRadius: Dp = 14.dp): Modifier {
     if (ctx == null || key == null) return this
     val clip = rememberMorphingCornerClip(key, sourceCornerRadius)
+    // a soft glass light that runs over the page only while it is moving
+    val travel = ctx.av.transition.animateFloat(
+        transitionSpec = { tween(ContainerCloseMillis, easing = ContainerCloseEasing) },
+        label = "liquidGlassTravel"
+    ) { if (it == EnterExitState.Visible) 0f else 1f }
     return with(ctx.st) {
         this@detailTransformTarget
             .onSizeChanged { ContainerRegistry.targetWidth = it.width.toFloat() }
@@ -229,9 +254,8 @@ fun Modifier.detailTransformTarget(ctx: SharedCtx?, key: String?, sourceCornerRa
                 sharedContentState = rememberSharedContentState(key),
                 animatedVisibilityScope = ctx.av,
                 enter = fadeIn(tween(280)),
-                // on the way back it stays solid for the first stretch of the shrink so it doesn't ghost
-                // over the list while nearly full screen
-                exit = fadeOut(tween(200, delayMillis = 120)),
+                // on the way back it dissolves gradually into the solid card underneath
+                exit = fadeOut(tween(320, delayMillis = 80)),
                 boundsTransform = ContainerBoundsTransform,
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                     ContentScale.FillWidth,
@@ -240,5 +264,20 @@ fun Modifier.detailTransformTarget(ctx: SharedCtx?, key: String?, sourceCornerRa
                 zIndexInOverlay = 1f,
                 clipInOverlayDuringTransition = clip,
             )
+            .drawWithContent {
+                drawContent()
+                val t = travel.value.coerceIn(0f, 1f)
+                val glow = 4f * t * (1f - t) // 0 at rest, strongest half way
+                if (glow > 0.01f) {
+                    drawRect(
+                        Brush.linearGradient(
+                            0f to Color.White.copy(alpha = 0.14f * glow),
+                            0.35f to Color.White.copy(alpha = 0.02f * glow),
+                            0.7f to Color.Transparent,
+                            1f to Color.White.copy(alpha = 0.08f * glow),
+                        )
+                    )
+                }
+            }
     }
 }
