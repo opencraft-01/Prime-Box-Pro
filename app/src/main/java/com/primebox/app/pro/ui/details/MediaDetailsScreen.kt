@@ -564,14 +564,6 @@ fun MediaDetailsScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                // Target side of the container transform: the thumbnail grows into this page.
-                .let { base ->
-                    base.detailTransformTarget(
-                        ctx = sharedCtx,
-                        key = transformKey
-                    )
-                }
-                // Inside the transform: painted before it, this covered the whole screen in black.
                 .background(screenBg)
         ) {
             AnimatedContent(
@@ -580,9 +572,7 @@ fun MediaDetailsScreen(
                     if (rootReduceMotion) {
                         fadeIn(snap()) togetherWith fadeOut(snap())
                     } else {
-                        (fadeIn(tween(420, delayMillis = 60)) +
-                            slideInVertically(tween(480, easing = Motion.EaseOutQuint)) { it / 24 }) togetherWith
-                            fadeOut(tween(260))
+                        fadeIn(tween(450, delayMillis = 60)) togetherWith fadeOut(tween(300))
                     }
                 },
                 contentKey = { it::class },
@@ -590,20 +580,11 @@ fun MediaDetailsScreen(
             ) { state ->
             when (state) {
                 is MediaDetailsUiState.Loading -> {
-                    val resolvedLogo = state.logoUrl
-                        ?: initialLogoUrl
-                        ?: com.primebox.app.pro.core.util.TmdbBridge.getCachedLogo(
-                            mediaId,
-                            parsedType == MediaType.TV_SERIES || parsedType == MediaType.ANIME
-                        )
                     MediaDetailsLoadingView(
-                        title = state.title ?: initialTitle,
-                        posterUrl = state.posterUrl ?: initialPosterUrl,
-                        logoUrl = resolvedLogo,
+                        layoutStyle = detailsLayoutStyle,
+                        isWide = windowDims.isWideViewport,
                         screenBg = screenBg,
-                        onBack = onBack,
-                        heroPosterUrl = initialPosterUrl.takeIf { openedFromCard && !windowDims.isWideViewport },
-                        settled = pageSettled
+                        onBack = onBack
                     )
                 }
 
@@ -1058,11 +1039,7 @@ fun MediaDetailsScreen(
                         val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                         val statusBarInsetPx = with(density) { statusBarInset.toPx() }
                         val isKeyArtStage = detailsLayoutStyle == MediaDetailsLayoutStyle.KEY_ART_STAGE
-                        val baseHeroHeight = if (isKeyArtStage) {
-                            312.dp
-                        } else {
-                            (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
-                        }
+                        val baseHeroHeight = detailsHeroHeight(configuration.screenHeightDp)
                         val baseHeroHeightPx = with(density) { baseHeroHeight.toPx() }
                         val barContentHeight = EuthopiarHeaderTokens.barHeight(windowDims.isCompactHeight)
                         val topBarHeight = statusBarInset + barContentHeight
@@ -1091,7 +1068,7 @@ fun MediaDetailsScreen(
                             areOverlaysClosed &&
                             !isNavigatingAway
 
-                        val phoneKeyArtTrailerHeight = (statusBarInset + barContentHeight + 196.dp).coerceAtLeast(276.dp)
+                        val phoneKeyArtTrailerHeight = baseHeroHeight
                         val isKeyArtTrailerTarget = isKeyArtStage &&
                             !hasTrailerFailed &&
                             isBackdropTrailerEnabled &&
@@ -2544,7 +2521,7 @@ private fun DetailsBackdropHero(
     val heroHeight = heroHeightOverride ?: if (windowDimensions.isCompactHeight) {
         (configuration.screenHeightDp * 0.45f).coerceIn(150f, 200f).dp
     } else {
-        (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
+        detailsHeroHeight(configuration.screenHeightDp)
     }
 
     val baseArtworkUrl = posterUrl?.takeIf { it.isNotBlank() } ?: backdropUrl?.takeIf { it.isNotBlank() }
@@ -2652,9 +2629,9 @@ private fun DetailsBackdropHero(
                         val h = size.height.coerceAtLeast(1f)
                         val isKeyArtPosterVisible = !posterUrl.isNullOrBlank() && !showBackdropLayer
                         val topEnd = ((if (strongTopScrim) 76.dp else 60.dp).toPx() / h).coerceIn(0f, 0.45f)
-                        val bottomStart = (1f - (if (isKeyArtPosterVisible) 96.dp else if (captionOverlay != null) 116.dp else 108.dp).toPx() / h).coerceIn(topEnd, 1f)
-                        val bottomMid = (1f - (if (isKeyArtPosterVisible) 44.dp else 58.dp).toPx() / h).coerceIn(bottomStart, 1f)
-                        val bottomLow = (1f - (if (isKeyArtPosterVisible) 18.dp else 24.dp).toPx() / h).coerceIn(bottomMid, 1f)
+                        val bottomStart = (1f - (if (isKeyArtPosterVisible) 96.dp else if (captionOverlay != null) 116.dp else 72.dp).toPx() / h).coerceIn(topEnd, 1f)
+                        val bottomMid = (1f - (if (isKeyArtPosterVisible) 44.dp else if (captionOverlay != null) 58.dp else 36.dp).toPx() / h).coerceIn(bottomStart, 1f)
+                        val bottomLow = (1f - (if (isKeyArtPosterVisible) 18.dp else if (captionOverlay != null) 24.dp else 14.dp).toPx() / h).coerceIn(bottomMid, 1f)
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colorStops = arrayOf(
@@ -2708,224 +2685,26 @@ private fun DetailsBackdropHero(
 }
 
 /**
- * Cinematic loading view with content logo (or clean title + calm progress fallback),
- * motion-safe breathing animation, atmospheric backdrop, and escapable back button.
+ * Shown while details load: a skeleton of the chosen page design, with Back always usable.
  */
 @Composable
 private fun MediaDetailsLoadingView(
-    title: String?,
-    posterUrl: String?,
-    logoUrl: String?,
+    layoutStyle: MediaDetailsLayoutStyle,
+    isWide: Boolean,
     screenBg: Color,
-    onBack: () -> Unit = {},
-    modifier: Modifier = Modifier,
-    heroPosterUrl: String? = null,
-    settled: Boolean = false
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val reduceMotion = LocalReduceMotion.current
-    val cleanTitle = remember(title) { title?.let { sanitizeTitle(it) }.orEmpty() }
-
-    val breatheAlpha: Float
-    val breatheScale: Float
-    if (reduceMotion) {
-        breatheAlpha = 1f
-        breatheScale = 1f
-    } else {
-        val infiniteTransition = rememberInfiniteTransition(label = "LoadingBreathe")
-        breatheAlpha = infiniteTransition.animateFloat(
-            initialValue = 0.82f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1400, easing = EaseInOutCubic),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "BreatheAlpha"
-        ).value
-        breatheScale = infiniteTransition.animateFloat(
-            initialValue = 0.985f,
-            targetValue = 1.015f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1400, easing = EaseInOutCubic),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "BreatheScale"
-        ).value
-    }
-
-    val loadingBackdropHaze = remember { HazeState() }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
+    val backdropHaze = remember { HazeState() }
+    Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = loadingBackdropHaze)
+                .hazeSource(state = backdropHaze)
                 .background(screenBg)
         ) {
-        // 1. Opened from a thumbnail: the same artwork, full strength, so the card itself grows
-        if (!heroPosterUrl.isNullOrBlank()) {
-            val screen = LocalConfiguration.current
-            val headerHeight = (screen.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
-            // full poster while the card grows, then it glides up into the page header
-            val heroHeight by animateDpAsState(
-                targetValue = if (settled) headerHeight else (screen.screenWidthDp * 1.5f).dp,
-                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.9f, stiffness = 220f),
-                label = "heroSettle"
-            )
-            val skeletonAlpha by animateFloatAsState(
-                targetValue = if (settled) 1f else 0f,
-                animationSpec = tween(320),
-                label = "skeletonIn"
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = headerHeight + 88.dp, start = 16.dp, end = 16.dp)
-                    .graphicsLayer { alpha = skeletonAlpha },
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                listOf(0.45f to 12.dp, 1f to 48.dp, 1f to 52.dp, 1f to 12.dp, 0.92f to 12.dp, 0.7f to 12.dp)
-                    .forEach { (widthFraction, barHeight) ->
-                        Box(
-                            Modifier
-                                .fillMaxWidth(widthFraction)
-                                .height(barHeight)
-                                .background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(barHeight / 3))
-                        )
-                    }
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(heroHeight)
-                    .align(Alignment.TopCenter)
-            ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(heroPosterUrl)
-                        // already in memory from the card: show it on the very first frame
-                        .placeholderMemoryCacheKey(heroPosterUrl)
-                        .build(),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.55f to Color.Transparent,
-                                1f to screenBg
-                            )
-                        )
-                )
-            }
-        } else if (!posterUrl.isNullOrBlank()) {
-        // Atmospheric Ambient Backdrop (Dimmed & Scrimmed)
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(posterUrl)
-                    .crossfade(250)
-                    .build(),
-                contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = 0.16f },
-                contentScale = ContentScale.Crop
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                screenBg.copy(alpha = 0.82f),
-                                screenBg.copy(alpha = 0.94f),
-                                screenBg
-                            )
-                        )
-                    )
-            )
+            MediaDetailsSkeleton(style = layoutStyle, isWide = isWide)
         }
-        }
-
-        // 2. Optical Center Breathing Content Custom Logo (with title/spinner fallback)
-        var isLogoFailed by remember(logoUrl) { mutableStateOf(false) }
-
-        Box(
-            modifier = Modifier
-                // below the artwork when the poster is showing
-                .align(
-                    if (heroPosterUrl.isNullOrBlank()) Alignment.Center
-                    else androidx.compose.ui.BiasAlignment(-0.85f, -0.04f)
-                )
-                .padding(horizontal = Dimens.spacing32)
-                .graphicsLayer {
-                    scaleX = breatheScale
-                    scaleY = breatheScale
-                    alpha = breatheAlpha
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            if (!logoUrl.isNullOrBlank() && !isLogoFailed) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 300.dp, height = 130.dp)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.04f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(logoUrl)
-                        .crossfade(260)
-                        .transformations(TrimTransparentTransformation())
-                        .build(),
-                    contentDescription = cleanTitle,
-                    onError = { isLogoFailed = true },
-                    modifier = Modifier
-                        .heightIn(min = 40.dp, max = 76.dp)
-                        .widthIn(max = 260.dp),
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.Center
-                )
-            } else {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Dimens.spacing16)
-                ) {
-                    if (cleanTitle.isNotBlank()) {
-                        Text(
-                            text = cleanTitle,
-                            style = AppTypography.headlineMedium,
-                            color = TextPrimary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = TextWhite72,
-                        trackColor = Color.White.copy(alpha = 0.14f)
-                    )
-                }
-            }
-        }
-
-        // 3. Persistent escapable Back Button during slow metadata/provider loads
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -2938,7 +2717,7 @@ private fun MediaDetailsLoadingView(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.onboarding_back),
                 onClick = onBack,
-                hazeState = loadingBackdropHaze,
+                hazeState = backdropHaze,
                 size = 40.dp,
                 radius = 14.dp,
                 iconSize = 20.dp,

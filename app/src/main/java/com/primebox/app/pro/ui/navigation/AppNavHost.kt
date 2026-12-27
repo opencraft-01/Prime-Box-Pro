@@ -821,7 +821,7 @@ fun AppNavHost(
                 // Shared element scope: the thumbnail grows into the details page and back.
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.primebox.app.pro.ui.navigation.LocalSharedCtx provides
-                        com.primebox.app.pro.ui.navigation.SharedCtx(this@SharedTransitionLayout, this)
+                        com.primebox.app.pro.ui.navigation.SharedCtx(this@SharedTransitionLayout, this, cardsCanMorph = false)
                 ) {
                 CompositionLocalProvider(LocalNavigationLayout provides tabLayoutState) {
                 HomeScreen(
@@ -1039,7 +1039,9 @@ fun AppNavHost(
                     depth = depth,
                     onBack = {
                         val currentEntry = navController.currentBackStackEntry
-                        if (currentEntry != null && currentEntry.lifecycle.currentState != Lifecycle.State.RESUMED) {
+                        // Not waiting for RESUMED: the page is only STARTED while it animates in.
+                        // The id check stops a second tap from popping the screen underneath.
+                        if (currentEntry != null && currentEntry.id != backStackEntry.id) {
                             return@MediaDetailsScreen
                         }
                         if (!navController.popBackStack()) {

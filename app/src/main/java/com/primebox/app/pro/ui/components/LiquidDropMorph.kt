@@ -1,5 +1,12 @@
 package com.primebox.app.pro.ui.components
 
+import com.primebox.app.pro.ui.theme.LocalUiBlurEnabled
+import com.primebox.app.pro.ui.theme.LocalGlassStyle
+import com.primebox.app.pro.ui.theme.EuthopiarGlassTokens
+import com.primebox.app.pro.data.preferences.GlassStyle
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -129,5 +136,36 @@ internal fun DrawScope.drawLiquidGlass(frame: LiquidFrame, body: Color, shine: F
             radius = glint,
             center = centre
         )
+    }
+}
+
+/** Colours of the moving drop for the current glass style, matching what it turns into at rest. */
+internal data class MorphGlass(val pill: Color, val card: Color, val shine: Float) {
+    /** p = 0 is the pill, p = 1 is the popup card. */
+    fun body(p: Float): Color = lerp(pill, card, p.coerceIn(0f, 1f))
+}
+
+@Composable
+internal fun rememberMorphGlass(isAmoled: Boolean): MorphGlass {
+    val style = LocalGlassStyle.current
+    val blur = LocalUiBlurEnabled.current
+    val solid = EuthopiarGlassTokens.fallbackFill(isAmoled)
+    // what a blurred dark surface looks like once it rests
+    val frostedCard = if (isAmoled) Color(0xFF16171B) else Color(0xFF212329)
+    return remember(style, blur, solid, frostedCard) {
+        when {
+            // Default, or blur switched off: solid surfaces, no rim light or glint
+            style == GlassStyle.DEFAULT || !blur -> MorphGlass(solid, solid, 0f)
+            style == GlassStyle.FROSTED -> MorphGlass(
+                pill = frostedCard.copy(alpha = 0.62f),
+                card = frostedCard.copy(alpha = 0.94f),
+                shine = 0.25f
+            )
+            else -> MorphGlass(
+                pill = Color(0xFF121419).copy(alpha = 0.30f),
+                card = frostedCard.copy(alpha = 0.90f),
+                shine = 0.75f
+            )
+        }
     }
 }

@@ -78,12 +78,13 @@ fun HomeUpdateBanner(
     val reduceMotion = LocalReduceMotion.current
     val isLowEnd = remember(context) { context.isLowEndHardware() }
     val canBlur = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
-    // Refraction does not depend on the Liquid Glass style: any Android 13+ phone gets it.
-    val refracts = liquidBackdropController != null && uiBlurEnabled && !isLowEnd &&
+    // Refraction belongs to Liquid Glass only; Frosted blurs and Default stays solid.
+    val refracts = isLiquidGlass && liquidBackdropController != null && uiBlurEnabled && !isLowEnd &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val bannerFill = EuthopiarGlassTokens.chromeFill(isAmoled)
     val fallbackFill = EuthopiarGlassTokens.fallbackFill(isAmoled)
 
+    val morphGlass = rememberMorphGlass(isAmoled)
     val downloadState by updateManager.downloadState.collectAsState()
     val downloading = downloadState as? ApkDownloadState.Downloading
     val readyToInstall = downloadState as? ApkDownloadState.ReadyToInstall
@@ -206,7 +207,11 @@ fun HomeUpdateBanner(
                             if (!hidden && frame != null && p < 0.995f) {
                                 val body = smoothStep(p / 0.2f) * (1f - smoothStep((p - 0.55f) / 0.45f))
                                 val shine = smoothStep(p / 0.2f) * (1f - smoothStep((p - 0.8f) / 0.195f))
-                                drawLiquidGlass(frame, Color(0xFF121419).copy(alpha = 0.9f * body), shine)
+                                drawLiquidGlass(
+                                    frame,
+                                    morphGlass.pill.copy(alpha = morphGlass.pill.alpha * body),
+                                    shine * morphGlass.shine
+                                )
                             }
                         }
                         // the pill's glass and words travel with the drop

@@ -466,6 +466,7 @@ fun UpdateInfoDialog(
     val scrimTint = if (isLiquidGlass) EuthopiarLiquidGlassTokens.DialogScrimTint else Color.Black
     val initialScale = if (isLiquidGlass) EuthopiarMotionTokens.LiquidDialogInitialScale else EuthopiarMotionTokens.DialogInitialScale
     val cardFill = EuthopiarGlassTokens.cardFill(isAmoled)
+    val morphGlass = rememberMorphGlass(isAmoled)
     val isDownloading = downloadState is ApkDownloadState.Downloading
     val isReadyToInstall = downloadState is ApkDownloadState.ReadyToInstall
 
@@ -556,8 +557,12 @@ fun UpdateInfoDialog(
                     frame.rect.translate(-canvasOrigin.x, -canvasOrigin.y),
                     strength
                 )
-                drawPath(path, Color(0xF2121419))
-                drawPath(path, Color.White.copy(alpha = 0.30f * strength), style = Stroke(width = 1.dp.toPx()))
+                drawPath(path, morphGlass.body(p))
+                drawPath(
+                    path,
+                    Color.White.copy(alpha = 0.30f * strength * morphGlass.shine),
+                    style = Stroke(width = 1.dp.toPx())
+                )
             }
         }
 
@@ -644,7 +649,9 @@ fun UpdateInfoDialog(
                     modifier = Modifier
                         .matchParentSize()
                         .then(
-                            if (settled) {
+                            // With no pill to grow from (skipped, or opened from the header)
+                            // nothing else draws the card while it moves, so keep it on.
+                            if (settled || !growFromPill) {
                                 Modifier
                                     .glassElevationShadow(
                                         cornerRadius = EuthopiarGlassTokens.RadiusDialog,
@@ -671,8 +678,8 @@ fun UpdateInfoDialog(
                                 val p = dialogProgress.value
                                 drawLiquidGlass(
                                     frame,
-                                    body = Color(0xFF121419).copy(alpha = (0.62f + 0.32f * p.coerceIn(0f, 1f)) * alpha),
-                                    shine = (0.55f + (1f - p.coerceIn(0f, 1f)) * 0.45f) * alpha
+                                    body = morphGlass.body(p).let { it.copy(alpha = it.alpha * alpha) },
+                                    shine = (0.55f + (1f - p.coerceIn(0f, 1f)) * 0.45f) * morphGlass.shine * alpha
                                 )
                             }
                         }
@@ -711,6 +718,16 @@ fun UpdateInfoDialog(
                             maxLines = 1,
                             softWrap = false
                         )
+                        if (!isDownloading && !isReadyToInstall) {
+                            Icon(
+                                imageVector = LucideIcons.Close,
+                                contentDescription = null,
+                                tint = EuthopiarColors.TextWhite54,
+                                modifier = Modifier
+                                    .padding(horizontal = Dimens.spacing12)
+                                    .size(Dimens.iconS)
+                            )
+                        }
                     }
                 }
                 Column(
