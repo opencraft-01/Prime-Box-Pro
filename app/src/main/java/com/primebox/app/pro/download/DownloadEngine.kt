@@ -893,13 +893,21 @@ class DownloadEngine(private val context: Context) {
             expectedSizes[index] = expectedSize
             val chunk = File(chunkDir, "chunk-$index.bin")
             val temp = File(chunkDir, "chunk-$index.tmp")
-            if (temp.exists()) temp.delete()
             if (chunk.exists() && chunk.length() == expectedSize) {
                 alreadyComplete += expectedSize
+                if (temp.exists()) temp.delete()
             } else {
                 if (chunk.exists()) chunk.delete()
+                // Keep a partial temp from a paused session: the chunk continues from its
+                // last byte instead of starting over from the beginning of the chunk.
+                if (temp.exists() && temp.length() >= expectedSize) temp.delete()
             }
             chunkFiles.add(chunk)
+        }
+        // Bytes already on disk from a paused session (complete chunks + partial chunks).
+        val resumedBytes = alreadyComplete + chunkFiles.indices.sumOf { i ->
+            if (chunkFiles[i].exists()) 0L
+            else File(chunkDir, "chunk-$i.tmp").takeIf { it.exists() }?.length() ?: 0L
         }
 
         // Phase 3: start conservative and let measured throughput decide how far to climb.
@@ -915,7 +923,7 @@ class DownloadEngine(private val context: Context) {
         val controller = com.primebox.app.pro.download.ThroughputController(gate)
 
         val startedAt = android.os.SystemClock.elapsedRealtime()
-        onProgress(alreadyComplete, total, alreadyComplete.toFloat() / total * 100f, "Rocket mode • ${gate.current} connections")
+        onProgress(resumedBytes, total, (resumedBytes.toFloat() / total * 100f).coerceIn(0f, 100f), "Rocket mode • ${gate.current} connections")
         val completedBytes = AtomicLong(alreadyComplete)
         val transferredBytes = AtomicLong(0L)
         val error = AtomicReference<String?>(null)
@@ -946,10 +954,21 @@ class DownloadEngine(private val context: Context) {
                         for (attempt in 1..3) {
                             if (!isActive || error.get() != null) break
                             try {
+                                // Resume inside the chunk: whatever the temp file already holds is
+                                // kept and only the remaining bytes are requested.
+                                val alreadyInTemp = if (tempFile.exists()) tempFile.length().coerceIn(0L, expectedSizes[index]) else 0L
+                                if (alreadyInTemp >= expectedSizes[index]) {
+                                    if (chunkFile.exists()) chunkFile.delete()
+                                    if (!tempFile.renameTo(chunkFile)) throw IOException("Unable to commit downloaded chunk")
+                                    completedBytes.addAndGet(expectedSizes[index])
+                                    success = true
+                                    break
+                                }
+                                val reqStart = start + alreadyInTemp
                                 val requestBuilder = Request.Builder().url(effectiveUrl)
                                 applyHeaders(requestBuilder, effectiveUrl, item.headers)
                                 requestBuilder.header("Accept-Encoding", "identity")
-                                    .header("Range", "bytes=$start-$end")
+                                    .header("Range", "bytes=$reqStart-$end")
                                     .header("If-Range", validatorValue)
                                 com.primebox.app.pro.download.HostCooldown.awaitIfCooling(url)
                                 val response = com.primebox.app.pro.download.DownloadConnectionBudget
@@ -964,7 +983,7 @@ class DownloadEngine(private val context: Context) {
                                     }
                                     if (response.code != 206) throw IOException("Range request returned HTTP ${response.code}")
                                     val actualRange = response.header("Content-Range").orEmpty()
-                                    val expectedRange = "bytes $start-$end/$total"
+                                    val expectedRange = "bytes $reqStart-$end/$total"
                                     if (!actualRange.equals(expectedRange, ignoreCase = true)) {
                                         throw IOException("Server returned an invalid byte range")
                                     }
@@ -973,11 +992,11 @@ class DownloadEngine(private val context: Context) {
                                         throw IOException("Source file changed during download")
                                     }
                                     val body = response.body ?: throw IOException("Empty range response")
-                                    tempFile.outputStream().buffered(256 * 1024).use { output ->
+                                    java.io.FileOutputStream(tempFile, alreadyInTemp > 0L).buffered(256 * 1024).use { output ->
                                         body.byteStream().use { input ->
                                             val buffer = ByteArray(512 * 1024)
                                             var read: Int
-                                            var chunkBytes = 0L
+                                            var chunkBytes = alreadyInTemp
                                             while (input.read(buffer).also { read = it } != -1) {
                                                 ensureActive()
                                                 output.write(buffer, 0, read)
@@ -1012,12 +1031,14 @@ class DownloadEngine(private val context: Context) {
                                 throw cancelled
                             } catch (e: Exception) {
                                 lastFailure = e
-                                tempFile.delete()
                                 if (e.message?.contains("changed during download", true) == true ||
                                     e.message?.contains("invalid byte range", true) == true) {
+                                    tempFile.delete()
                                     error.compareAndSet(null, e.message)
                                     break
                                 }
+                                // Keep the partial temp file: the next attempt resumes from its
+                                // last byte instead of downloading the whole chunk again.
                                 if (attempt < 3) delay(350L * attempt)
                             }
                             if (success) break
