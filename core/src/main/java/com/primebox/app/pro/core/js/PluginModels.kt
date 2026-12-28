@@ -329,7 +329,8 @@ data class PluginRuntimeResult(
             audioFormat = audioFormat,
             sourceType = sourceType,
             tags = tags.orEmpty(),
-            language = language
+            language = language,
+            audioLanguages = audioLanguages.orEmpty()
         )
     }
 

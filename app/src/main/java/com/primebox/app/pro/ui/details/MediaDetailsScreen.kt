@@ -1811,7 +1811,9 @@ fun MediaDetailsScreen(
                                 addonId = stream.addonId,
                                 addonName = stream.addonName,
                                 season = playSheetEpisode?.seasonNumber,
-                                episode = playSheetEpisode?.episodeNumber
+                                episode = playSheetEpisode?.episodeNumber,
+                                language = stream.audioLanguages.firstOrNull(),
+                                audioLanguages = stream.audioLanguages
                             )
                         )
                         val picked = playSheetEpisode
