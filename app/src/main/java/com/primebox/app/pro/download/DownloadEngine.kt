@@ -607,9 +607,12 @@ class DownloadEngine(private val context: Context) {
                 // Validate Range response:
                 // If 206 Partial Content was returned, append to existing partial file
                 // If 200 OK was returned, server ignored Range: reset partFile and stream from byte 0!
-                val appendMode = isPartial && existingBytes > 0L
+                // Server ignored our Range header and sent 200 OK with the whole file.
+                // Instead of deleting what is already on disk (which restarted the download
+                // from zero), keep the partial file, append, and skip the bytes we already have.
+                val appendMode = existingBytes > 0L
+                var skipAlreadyHave = if (!isPartial && existingBytes > 0L) existingBytes else 0L
                 if (!appendMode && existingBytes > 0L) {
-                    // Server sent 200 OK instead of 206! Reset partFile to avoid silent data duplication
                     partFile.delete()
                     existingBytes = 0L
                 }
@@ -643,9 +646,18 @@ class DownloadEngine(private val context: Context) {
                                         return@withPermit
                                     }
 
-                                    output.write(buffer, 0, read)
-                                    bytesReadTotal += read
-                                    bytesReadSinceLastUpdate += read
+                                    var offset = 0
+                                    if (skipAlreadyHave > 0L) {
+                                        val skipped = minOf(skipAlreadyHave, read.toLong()).toInt()
+                                        skipAlreadyHave -= skipped
+                                        offset = skipped
+                                    }
+                                    if (offset < read) {
+                                        val fresh = read - offset
+                                        output.write(buffer, offset, fresh)
+                                        bytesReadTotal += fresh
+                                        bytesReadSinceLastUpdate += fresh
+                                    }
 
                                     val now = System.currentTimeMillis()
                                     val elapsed = now - lastProgressUpdateMs
@@ -979,7 +991,7 @@ class DownloadEngine(private val context: Context) {
                                                         val speed = if (elapsed > 0L) ((currentTransfer - lastBytes) * 1000L / elapsed) else 0L
                                                         val downloaded = completedBytes.get() + chunkBytes
                                                         onProgress(downloaded.coerceAtMost(total), total,
-                                                            downloaded.toFloat() / total * 100f,
+                                                            (downloaded.toFloat() / total * 100f).coerceIn(0f, 100f),
                                                             formatSpeed(speed))
                                                         lastUpdate = now
                                                         lastBytes = currentTransfer
@@ -1008,6 +1020,7 @@ class DownloadEngine(private val context: Context) {
                                 }
                                 if (attempt < 3) delay(350L * attempt)
                             }
+                            if (success) break
                         }
                         if (!success && error.get() == null) {
                             error.compareAndSet(null, "Download interrupted: ${lastFailure?.localizedMessage ?: "range request failed"}")
@@ -1021,7 +1034,7 @@ class DownloadEngine(private val context: Context) {
                                 val speed = if (elapsed > 0L) ((currentTransfer - lastBytes) * 1000L / elapsed) else 0L
                                 val eta = formatEta(total - downloaded, speed)
                                 onProgress(downloaded.coerceAtMost(total), total,
-                                    downloaded.toFloat() / total * 100f,
+                                    (downloaded.toFloat() / total * 100f).coerceIn(0f, 100f),
                                     if (eta != null) "${formatSpeed(speed)} • $eta left" else formatSpeed(speed))
                                 lastUpdate = now
                                 lastBytes = currentTransfer
@@ -1046,7 +1059,7 @@ class DownloadEngine(private val context: Context) {
                     prevAt = nowAt
                     val status = controller.onSample(rate, 0)
                     val done = completedBytes.get()
-                    onProgress(done.coerceAtMost(total), total, done.toFloat() / total * 100f, status)
+                    onProgress(done.coerceAtMost(total), total, (done.toFloat() / total * 100f).coerceIn(0f, 100f), status)
                 }
             }
             jobs.joinAll()
@@ -1065,7 +1078,7 @@ class DownloadEngine(private val context: Context) {
 
         val failure = error.get()
         if (failure != null) {
-            onError(failure)
+            onError(if (!isNetworkAvailable()) "Waiting for network" else failure)
             return@withContext true
         }
         if (completedBytes.get() != total || chunkFiles.any { !it.exists() }) {
