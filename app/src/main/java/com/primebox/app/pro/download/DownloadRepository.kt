@@ -398,7 +398,16 @@ class DownloadRepository private constructor(private val context: Context) {
         }
 
         if (engine.isDownloading(id)) {
-            return
+            // Only a real in-flight download blocks a new request. A leftover engine job whose
+            // stored item is not downloading any more (stuck/old attempt) is cancelled and
+            // restarted, otherwise tapping Download silently did nothing.
+            val live = _downloads.value.firstOrNull { it.id == id }
+            val reallyDownloading = live != null &&
+                (live.state == DownloadState.DOWNLOADING || live.state == DownloadState.QUEUED)
+            if (reallyDownloading) {
+                return
+            }
+            engine.pauseDownload(id)
         }
 
         val cleanDetailTitle = detail.title.replace('+', ' ').trim()

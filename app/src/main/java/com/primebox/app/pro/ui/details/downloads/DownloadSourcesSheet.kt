@@ -222,6 +222,19 @@ fun DownloadSourcesSheet(
     var activeDownloadStreamId by remember { mutableStateOf<String?>(null) }
     var activeDownloadState by remember { mutableStateOf(StreamDownloadState.IDLE) }
 
+    // Safety net: the rows stay disabled while a request is STARTING. If the enqueue never
+    // comes back (slow debrid lookup, cancelled coroutine), release the lock after 20s so
+    // the list can be tapped again instead of doing nothing.
+    LaunchedEffect(activeDownloadStreamId, activeDownloadState) {
+        if (activeDownloadStreamId != null && activeDownloadState == StreamDownloadState.STARTING) {
+            kotlinx.coroutines.delay(20_000L)
+            if (activeDownloadState == StreamDownloadState.STARTING) {
+                activeDownloadStreamId = null
+                activeDownloadState = StreamDownloadState.IDLE
+            }
+        }
+    }
+
     val executeStreamDownload: (StreamItem, String) -> Unit = { stream, streamKey ->
         val cleanKey = DownloadTokens.getStableStreamKey(stream)
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
