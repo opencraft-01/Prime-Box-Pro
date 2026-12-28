@@ -489,7 +489,7 @@ object StreamsRepository {
                                 scraper = scraper,
                                 addonName = scraper.name,
                                 addonId = addonId,
-                                originalLanguage = effectiveOriginalLanguage
+                                originalLanguage = if (isAnime) effectiveOriginalLanguage else null
                             )
                         }
                         val verifiedStreams = com.primebox.app.pro.core.matcher.MatchScorer.filterAndRankStreams(streamHints, streamItems)
@@ -615,7 +615,7 @@ object StreamsRepository {
                                 addonName = addon.displayTitle,
                                 addonId = addonId,
                                 addonLogo = addon.manifest?.logoUrl,
-                                originalLanguage = effectiveOriginalLanguage
+                                originalLanguage = if (isAnime) effectiveOriginalLanguage else null
                             ).filter { item ->
                                 !item.directPlaybackUrl.isNullOrBlank() || item.isTorrentStream
                             }

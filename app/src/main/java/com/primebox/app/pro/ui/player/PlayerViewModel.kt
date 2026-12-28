@@ -6805,7 +6805,7 @@ class PlayerViewModel(
         } else {
             com.primebox.app.pro.core.streams.AudioLanguageDiscovery.parseAudioLanguagesFromMetadata(
                 listOfNotNull(cleanServerName, s.description, s.language).joinToString(" "),
-                originalLanguage ?: if (mediaType == MediaType.ANIME) "ja" else null
+                if (mediaType == MediaType.ANIME) "ja" else null
             )
         }
         val aBadge = com.primebox.app.pro.core.streams.AudioLanguageDiscovery.formatLanguageBadges(parsedLangs)
