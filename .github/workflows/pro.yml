@@ -89,6 +89,9 @@ jobs:
           python3 -m pip install --quiet androguard > /dev/null 2>&1
           git clone --depth 1 https://github.com/codehasan/dex2c.git "$RUNNER_TEMP/dex2c" > /dev/null 2>&1
           wget -q -O "$RUNNER_TEMP/dex2c/tools/apktool.jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | tail -1)
+          cp "$BT/lib/apksigner.jar" "$RUNNER_TEMP/dex2c/tools/apksigner.jar"
+          export PATH="$PATH:$BT"
           NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/27.0.12077973 2>/dev/null | head -1)
           echo "ndk: $NDK_DIR"
           python3 - <<EOF
@@ -98,8 +101,9 @@ jobs:
           cfg["ndk_dir"] = "$NDK_DIR"
           cfg["signature"]["keystore_path"] = "$SIGNING_KEY_FILE"
           cfg["signature"]["alias"] = "$ALIAS"
-          cfg["signature"]["keystore_pass"] = "$KEY_PASSWORD"
-          cfg["signature"]["store_pass"] = "$KEY_STORE_PASSWORD"
+          # dex2c passes keystore_pass to --ks-pass and store_pass to --key-pass
+          cfg["signature"]["keystore_pass"] = "$KEY_STORE_PASSWORD"
+          cfg["signature"]["store_pass"] = "$KEY_PASSWORD"
           json.dump(cfg, open(path, "w"), indent=1)
           EOF
           printf 'com/primebox/app/pro/security/.*;.*\n!com/primebox/app/pro/security/SecurityNative;.*\n' > "$RUNNER_TEMP/dex2c/filter.txt"
