@@ -1541,6 +1541,18 @@ fun AppNavHost(
             }
 
             composable(
+                route = "settings/applog",
+                enterTransition = { EuthopiarNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { EuthopiarNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { EuthopiarNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { EuthopiarNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.primebox.app.pro.ui.settings.pages.AppLogScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
                 route = "settings/help",
                 enterTransition = { EuthopiarNavTransitions.lateralPushEnter(reduceMotion) },
                 exitTransition = { EuthopiarNavTransitions.lateralPushExit(reduceMotion) },

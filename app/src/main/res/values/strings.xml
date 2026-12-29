@@ -949,4 +949,6 @@
     <string name="details_show_less">Show less</string>
     <string name="details_trailers_header">Trailers</string>
     <string name="settings_details_layout_title">Media details layout</string>
+    <string name="settings_page_applog_title">App log</string>
+    <string name="settings_page_applog_subtitle">Live developer log (admin only)</string>
 </resources>

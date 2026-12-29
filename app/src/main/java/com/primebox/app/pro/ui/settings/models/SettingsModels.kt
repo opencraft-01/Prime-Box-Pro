@@ -129,6 +129,13 @@ enum class SettingsPage(
         subtitleRes = R.string.settings_page_about_subtitle,
         category = SettingsCategory.About,
         icon = androidx.compose.material.icons.Icons.Outlined.Info
+    ),
+    AppLog(
+        route = "settings/applog",
+        titleRes = R.string.settings_page_applog_title,
+        subtitleRes = R.string.settings_page_applog_subtitle,
+        category = SettingsCategory.Advanced,
+        icon = androidx.compose.material.icons.Icons.Outlined.Terminal
     );
 
     companion object {

@@ -671,6 +671,26 @@ fun SettingsRootScreen(
                     Spacer(modifier = Modifier.height(Dimens.spacing24))
                 }
 
+                // Admin-only: live developer log
+                item(key = "row_applog") {
+                    if (!isAdminUser) return@item
+                    Box(
+                        modifier = Modifier.gpuStaggeredEntrance(
+                            key = "row_applog",
+                            index = 6,
+                            revealedKeys = revealedKeys
+                        )
+                    ) {
+                        SettingsHairlineRow(
+                            title = stringResource(SettingsPage.AppLog.titleRes),
+                            subtitle = stringResource(SettingsPage.AppLog.subtitleRes),
+                            icon = SettingsPage.AppLog.icon,
+                            onClick = { onNavigateToPage(SettingsPage.AppLog.route) }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(Dimens.spacing24))
+                }
+
                 // Group 4: About
                 item(key = "group_about_header") {
                     SettingsSectionHeader(title = stringResource(SettingsCategory.About.titleRes))

@@ -104,6 +104,12 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
         try {
             com.primebox.app.pro.security.SecurityGuard.enforce(this)
         } catch (_: Throwable) {}
+        // Live developer log: only the admin/developer keeps the logcat reader running.
+        try {
+            if (com.primebox.app.pro.data.AdminGate.isAdmin(this)) {
+                com.primebox.app.pro.data.logging.AppLog.start(this)
+            }
+        } catch (_: Throwable) {}
         com.primebox.app.pro.ui.splash.SplashArtworkCache.preload(this)
         com.primebox.app.pro.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
         // Lightweight non-blocking reference wiring on main thread
