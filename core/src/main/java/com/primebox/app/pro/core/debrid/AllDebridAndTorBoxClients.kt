@@ -46,7 +46,7 @@ class TorBoxClient(
         if (apiKey.isBlank()) return@withContext Result.failure(IllegalArgumentException("Empty API key"))
         try {
             val request = Request.Builder()
-                .url("https://api.torbox.app/v1/api/user/me")
+                .url(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxFA4pPjImcQERK3Mrb3ABETJzKC06Ek42OQ=="))
                 .header("Authorization", "Bearer $apiKey")
                 .get()
                 .build()

@@ -17,7 +17,7 @@ class FilemoonExtractor(
 ) : ExtractorApi {
 
     override val name: String = "Filemoon"
-    override val mainUrl: String = "https://filemoon.sx"
+    override val mainUrl: String = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ6NDI6DQ40MnMtJw==")
     override val requiresReferer: Boolean = true
 
     override fun isHostFor(url: String): Boolean {

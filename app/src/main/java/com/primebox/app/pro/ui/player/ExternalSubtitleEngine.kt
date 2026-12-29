@@ -168,7 +168,7 @@ object ExternalSubtitleEngine {
                             for (i in 0 until subsArray.length()) {
                                 val obj = subsArray.optJSONObject(i) ?: continue
                                 val subUrl = obj.optString("url").trim()
-                                if (subUrl.isBlank() || (!subUrl.startsWith("http://") && !subUrl.startsWith("https://"))) {
+                                if (subUrl.isBlank() || (!subUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) && !subUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ=")))) {
                                     continue
                                 }
 

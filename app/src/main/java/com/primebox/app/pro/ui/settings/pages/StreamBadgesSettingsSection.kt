@@ -193,7 +193,7 @@ fun StreamBadgesSettingsSection() {
                 Box(modifier = Modifier.weight(1f)) {
                     if (urlInput.isBlank()) {
                         Text(
-                            text = "https://.../badges.json or GitHub repo",
+                            text = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnRyc3BwAgA/OzgtcQoSNDJ9MS1AJjIoFSs9QBM+LDI="),
                             style = TextStyle(
                                 fontFamily = AppSmallFontFamily,
                                 fontSize = 12.5.sp,

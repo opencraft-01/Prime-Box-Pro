@@ -854,7 +854,7 @@ private fun SupporterAvatarMedallion(
         MonogramPalettes[idx]
     }
     val validUrl = remember(avatarUrl) {
-        avatarUrl?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }
+        avatarUrl?.trim()?.takeIf { it.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true) }
     }
     var photoFailed by remember(validUrl) { mutableStateOf(false) }
 

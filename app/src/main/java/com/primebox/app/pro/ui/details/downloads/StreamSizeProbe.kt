@@ -37,7 +37,7 @@ object StreamSizeProbe {
         if (!stream.size.isNullOrBlank()) return false
         if (stream.isTorrentStream) return false
         val url = stream.playableDirectUrl ?: stream.url ?: return false
-        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+        if (!url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) && !url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true)) {
             return false
         }
         val lower = url.substringBefore('?').lowercase(Locale.US)

@@ -18,7 +18,7 @@ class RealDebridClient(
         if (apiKey.isBlank()) return@withContext Result.failure(IllegalArgumentException("Empty API key"))
         try {
             val request = Request.Builder()
-                .url("https://api.real-debrid.com/rest/1.0/user")
+                .url(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxEgQ6MHA6OgITMjhzPTANTik5LipwUU9rcygtOhI="))
                 .header("Authorization", "Bearer $apiKey")
                 .get()
                 .build()
@@ -45,7 +45,7 @@ class RealDebridClient(
                 .build()
 
             val request = Request.Builder()
-                .url("https://api.real-debrid.com/rest/1.0/unrestrict/link")
+                .url(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxEgQ6MHA6OgITMjhzPTANTik5LipwUU9rcygwLQUSLy40PStPDTIyNg=="))
                 .header("Authorization", "Bearer $apiKey")
                 .post(form)
                 .build()
@@ -76,7 +76,7 @@ class RealDebridClient(
             // 1. Add magnet to Real-Debrid
             val addForm = FormBody.Builder().add("magnet", magnet).build()
             val addReq = Request.Builder()
-                .url("https://api.real-debrid.com/rest/1.0/torrents/addMagnet")
+                .url(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxEgQ6MHA6OgITMjhzPTANTik5LipwUU9rcykxLRIENSgucT4EBRY9OjA6FA=="))
                 .header("Authorization", "Bearer $apiKey")
                 .post(addForm)
                 .build()

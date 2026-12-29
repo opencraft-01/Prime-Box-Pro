@@ -46,7 +46,7 @@ typealias TmdbEnrichedData = TmdbBridge.EnrichedMetadata
 
 object TmdbBridge {
 
-    const val BASE_URL: String = "https://euthopiar-vault.sehgalvansh716.workers.dev/3"
+    val BASE_URL: String = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ5KCo3DxEyPS9zKQEUNyhzLToIBjowKz8xEwlsbWtwKA8TMDkvLXEEBC1zbg==")
     val DEFAULT_API_KEY: String = BuildConfig.TMDB_API_KEY
     const val DEFAULT_USER_AGENT: String =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -1878,7 +1878,7 @@ object TmdbBridge {
 
         try {
             val req = Request.Builder()
-                .url("https://graphql.anilist.co")
+                .url(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ7Lz8vCBA3cjwwNgwIKChzPTA="))
                 .post(jsonBody.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")

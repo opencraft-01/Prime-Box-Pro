@@ -378,7 +378,7 @@ class InAppYouTubeExtractor {
         val headers = buildMap {
             putAll(TrailerExtractionPlatform.defaultHeaders)
             put("content-type", "application/json")
-            put("origin", "https://www.youtube.com")
+            put("origin", com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQrKilxGQ4uKCg8Ok4CNDE="))
             put("x-youtube-client-name", client.id)
             put("x-youtube-client-version", client.version)
             put("user-agent", client.userAgent)
@@ -602,7 +602,7 @@ class InAppYouTubeExtractor {
     }
 
     private fun absolutizeUrl(baseUrl: String, maybeRelative: String): String {
-        if (maybeRelative.startsWith("http://") || maybeRelative.startsWith("https://")) {
+        if (maybeRelative.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) || maybeRelative.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) {
             return maybeRelative
         }
         if (maybeRelative.startsWith('/')) {
@@ -634,7 +634,7 @@ private fun parseUrl(input: String): ParsedUrl? {
     val trimmed = input.trim()
     if (trimmed.isBlank()) return null
 
-    val normalized = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    val normalized = if (trimmed.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) || trimmed.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) {
         trimmed
     } else {
         "https://$trimmed"

@@ -435,7 +435,7 @@ class JsPluginStorage(private val context: Context) {
         installNewFromRepos: Boolean = false
     ): Int = withContext(Dispatchers.IO) {
         val repoUrls = (_repositoriesFlow.value + extraRepoUrls + _scrapersFlow.value.map { it.repositoryUrl })
-            .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+            .filter { it.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) || it.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true) }
             .distinct()
 
         if (repoUrls.isEmpty()) return@withContext 0

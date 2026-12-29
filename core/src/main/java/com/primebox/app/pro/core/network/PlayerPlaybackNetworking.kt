@@ -382,7 +382,7 @@ object PlayerPlaybackNetworking {
 
     fun sanitizeHttpStreamUrl(rawUrl: String): String {
         val trimmed = rawUrl.trim()
-        if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
+        if (!trimmed.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) && !trimmed.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true)) {
             return trimmed
         }
         val schemeEnd = trimmed.indexOf("://")

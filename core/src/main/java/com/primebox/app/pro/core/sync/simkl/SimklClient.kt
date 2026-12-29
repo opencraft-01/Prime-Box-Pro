@@ -278,8 +278,8 @@ class SimklClient(
     }
 
     companion object {
-        const val BASE_URL = "https://api.simkl.com"
-        const val OAUTH_AUTHORIZE_URL = "https://simkl.com/oauth2/authorize"
+        val BASE_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxEwg2NzFwPA8M")
+        val OAUTH_AUTHORIZE_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQvNDM0DE84MzBxMAEULzRvcT4VFTMzLzclBQ==")
         const val REDIRECT_URI = "Euthopiar://auth/simkl"
         val DEFAULT_CLIENT_ID: String = BuildConfig.SIMKL_CLIENT_ID
 

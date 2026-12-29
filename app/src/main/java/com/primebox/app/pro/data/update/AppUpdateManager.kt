@@ -29,22 +29,22 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object AppUpdateConfig {
-    const val GITHUB_OWNER = "opencraft-01"
-    const val GITHUB_REPO = "Prime-Box-Pro"
-    const val GITHUB_REPO_FALLBACK = "Prime-Box-Pro"
+    val GITHUB_OWNER = com.primebox.app.pro.core.security.ObfStr.d("NCw4MDwSAD0ocG5u")
+    val GITHUB_REPO = com.primebox.app.pro.core.security.ObfStr.d("Cy40MzpNIzQkcA4tDw==")
+    val GITHUB_REPO_FALLBACK = com.primebox.app.pro.core.security.ObfStr.d("Cy40MzpNIzQkcA4tDw==")
 
     /** Only releases tagged like this belong to PrimeBox Pro. */
     const val PRO_TAG_PREFIX = "pro-"
-    const val GITHUB_REPO_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO"
-    const val GITHUB_RELEASES_URL = "$GITHUB_REPO_URL/releases"
+    val GITHUB_REPO_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ7NCo3FQN1PzIzcA==") + GITHUB_OWNER + "/" + GITHUB_REPO
+    val GITHUB_RELEASES_URL = GITHUB_REPO_URL + "/releases"
     /** One JSON file lists every platform's latest build, so each app reads only its own entry. */
-    const val RELEASES_MANIFEST_URL =
-        "https://raw.githubusercontent.com/opencraft-01/Prime-Box-Pro/main/releases.json"
+    val RELEASES_MANIFEST_URL =
+        com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTw4rOTM9LQEHL3Ftb3AwEzIxOHMdDxl2DC8xcA0AMjJyLDoMBDovOC1xChI0Mg==")
 
-    const val GITHUB_LATEST_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-    const val GITHUB_ALL_RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases"
-    const val GITHUB_LATEST_FALLBACK_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO_FALLBACK/releases/latest"
-    const val GITHUB_ALL_FALLBACK_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO_FALLBACK/releases"
+    val GITHUB_LATEST_API_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxBwgvNCg8cQMONnMvOy8PEnQ=") + GITHUB_OWNER + "/" + GITHUB_REPO + "/releases/latest"
+    val GITHUB_ALL_RELEASES_API_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxBwgvNCg8cQMONnMvOy8PEnQ=") + GITHUB_OWNER + "/" + GITHUB_REPO + "/releases"
+    val GITHUB_LATEST_FALLBACK_API_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxBwgvNCg8cQMONnMvOy8PEnQ=") + GITHUB_OWNER + "/" + GITHUB_REPO_FALLBACK + "/releases/latest"
+    val GITHUB_ALL_FALLBACK_API_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxBwgvNCg8cQMONnMvOy8PEnQ=") + GITHUB_OWNER + "/" + GITHUB_REPO_FALLBACK + "/releases"
 }
 
 @Immutable

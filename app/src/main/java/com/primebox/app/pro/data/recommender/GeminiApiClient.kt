@@ -48,7 +48,7 @@ class GeminiApiClient(
     }
 
     companion object {
-        private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+        private val BASE_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ7ODA6EgAvNSs7MwEPPCk8OTpOBjQzOjI6AREyL3M9MA1OLW0/OysB")
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         private val defaultGeminiHttpClient: OkHttpClient by lazy {

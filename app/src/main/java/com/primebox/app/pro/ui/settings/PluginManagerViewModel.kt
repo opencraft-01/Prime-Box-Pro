@@ -456,9 +456,9 @@ class PluginManagerViewModel(
     fun addRepository(url: String, onResult: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
             val trimmed = url.trim()
-            if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+            if (!trimmed.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) && !trimmed.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) {
                 withContext(Dispatchers.Main) {
-                    onResult(false, "Invalid URL: Must start with http:// or https://")
+                    onResult(false, com.primebox.app.pro.core.security.ObfStr.d("EjIrPzMJBXsJDxJlQCwuLyl+LBQAKSh9KTYUCXs0KSovWk50fDIsfwgVLywuZHBP"))
                 }
                 return@launch
             }

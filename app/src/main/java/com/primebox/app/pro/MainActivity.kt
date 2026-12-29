@@ -308,6 +308,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        try {
+            com.primebox.app.pro.security.SecurityGuard.enforce(this)
+        } catch (_: Throwable) {}
         PipController.onRequestPip = { enterPipMode() }
         com.primebox.app.pro.data.tv.TvCompanionManager.getInstance(applicationContext).onAppForegrounded()
         lifecycleScope.launch(Dispatchers.IO) {

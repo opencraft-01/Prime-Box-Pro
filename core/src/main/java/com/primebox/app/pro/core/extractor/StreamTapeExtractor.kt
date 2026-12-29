@@ -16,7 +16,7 @@ class StreamTapeExtractor(
 ) : ExtractorApi {
 
     override val name: String = "StreamTape"
-    override val mainUrl: String = "https://streamtape.com"
+    override val mainUrl: String = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQvKSw6AQwvPS07cQMONg==")
     override val requiresReferer: Boolean = true
 
     override fun isHostFor(url: String): Boolean {

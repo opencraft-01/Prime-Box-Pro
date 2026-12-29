@@ -541,7 +541,7 @@ object PluginRuntime {
                             if (srcStr.startsWith("tracker:", ignoreCase = true)) {
                                 val t = srcStr.substring(8).trim()
                                 if (t.isNotBlank()) extractedTrackers.add(t)
-                            } else if (srcStr.startsWith("udp://", ignoreCase = true) || srcStr.startsWith("http://", ignoreCase = true) || srcStr.startsWith("https://", ignoreCase = true)) {
+                            } else if (srcStr.startsWith("udp://", ignoreCase = true) || srcStr.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) || srcStr.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true)) {
                                 extractedTrackers.add(srcStr)
                             }
                         }

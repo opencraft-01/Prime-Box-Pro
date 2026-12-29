@@ -33,8 +33,8 @@ data class PrimaryAddonSearchResult(
  */
 object CatalogMetadataMediator {
 
-    private const val NUVIO_HOST = "catalog.nuvio.tv"
-    private const val NUVIO_BASE_URL = "https://catalog.nuvio.tv"
+    private val NUVIO_HOST = "catalog.nuvio.tv"
+    private val NUVIO_BASE_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ/PCo+DA48cjMrKQkOdSgr")
     private const val PRIMARY_TIMEOUT_MS = 3_800L
     private const val PRIMARY_BACKOFF_MS = 3L * 60L * 1000L
     private const val META_CACHE_TTL_MS = 24L * 60L * 60L * 1000L

@@ -65,13 +65,13 @@ data class SupporterMembershipSpec(
  * Shared across Mobile, Android TV, and future Desktop editions.
  */
 object SupporterConfig {
-    const val PATREON_URL = "https://www.patreon.com/Euthopiar"
-    const val BUY_ME_A_COFFEE_URL = ""
-    const val KOFI_URL = "https://ko-fi.com/thearcreactorguy"
-    const val KOFI_SHORT_URL = "https://ko-fi.com/X6W22CJH5X"
-    const val GITHUB_SPONSORS_URL = "https://github.com/sponsors/TheARCreactorGUY"
-    const val RAZORPAY_SUPPORT_URL = ""
-    const val SUPPORT_CONFIG_ENDPOINT = "https://euthopiar-gifts.sehgalvansh716.workers.dev/support/config"
+    val PATREON_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQrKilxEAAvLjgxMU4CNDFyGyoUCTQsND8t")
+    val BUY_ME_A_COFFEE_URL = ""
+    val KOFI_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ3MnM5CU84MzBxKwgEOi4+LDoBAi8zLzkqGQ==")
+    val KOFI_SHORT_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ3MnM5CU84MzBxB1Y2aW4eFBdVOQ==")
+    val GITHUB_SPONSORS_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ7NCo3FQN1PzIzcBMRNDIuMS0TTg80OB8NIxM+PT4qMBImDgU=")
+    val RAZORPAY_SUPPORT_URL = ""
+    val SUPPORT_CONFIG_ENDPOINT = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ5KCo3DxEyPS9zOAkHLy9zLToIBjowKz8xEwlsbWtwKA8TMDkvLXEEBC1zLisvEA4pKHI9MA4HMjs=")
     const val COOLDOWN_MS = 6L * 60L * 60L * 1000L
 
     const val TIER_LEGEND_PRICE_TAG = "\$25+"
@@ -203,7 +203,7 @@ object SupporterConfig {
 
     fun activeDefaultProviders(): List<SupportProviderSpec> =
         DEFAULT_PROVIDERS
-            .filter { it.enabled && it.url.trim().startsWith("https://", ignoreCase = true) }
+            .filter { it.enabled && it.url.trim().startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true) }
             .sortedBy { it.displayOrder }
 
     fun mergeRemoteProviders(remote: List<SupportProviderSpec>): List<SupportProviderSpec> {
@@ -216,7 +216,7 @@ object SupporterConfig {
             if (cleanId.isEmpty() || !seenIds.add(cleanId)) continue
             if (!raw.enabled) continue
             val cleanUrl = raw.url.trim()
-            if (!cleanUrl.startsWith("https://", ignoreCase = true)) continue
+            if (!cleanUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true)) continue
 
             val fallback = defaultsById[cleanId]
             val resolvedName = raw.name.trim().ifEmpty { fallback?.name ?: cleanId }
@@ -262,7 +262,7 @@ object SupporterConfig {
 
     fun buildCheckoutUrl(provider: SupportProviderSpec, email: String? = null): String {
         val cleanUrl = provider.url.trim()
-        if (!cleanUrl.startsWith("https://", ignoreCase = true)) return ""
+        if (!cleanUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true)) return ""
         val cleanId = provider.id.trim().lowercase(Locale.US)
         val cleanEmail = email?.trim().orEmpty()
         if (cleanId == "razorpay" && cleanEmail.isNotEmpty()) {

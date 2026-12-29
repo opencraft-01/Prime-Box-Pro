@@ -670,7 +670,7 @@ class HeadlessWebResolver(
                                     }
                                 } else rawUrl
 
-                                if (!url.startsWith("http://") && !url.startsWith("https://")) return
+                                if (!url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) && !url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) return
                                 val isSubtitle = isSub || SUBTITLE_SNIFF_REGEX.containsMatchIn(url)
                                 val matchesUserRegex = request.urlSniffRegex != null &&
                                         (request.urlSniffRegex.matches(url) || request.urlSniffRegex.containsMatchIn(url))
@@ -720,7 +720,7 @@ class HeadlessWebResolver(
                                     }
                                 } else rawUrl
 
-                                if (!url.startsWith("http://") && !url.startsWith("https://")) return
+                                if (!url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) && !url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) return
 
                                 val cleanLang = lang.ifBlank { "Unknown" }
                                 val cleanName = name.ifBlank { cleanLang }
@@ -790,7 +790,7 @@ class HeadlessWebResolver(
                                     for (scheme in BLOCKED_SCHEMES) {
                                         if (lower.startsWith("${'$'}scheme:")) return true
                                     }
-                                    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return true
+                                    if (!lower.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) && !lower.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) return true
                                     if (BLOCKED_AD_HOSTS_REGEX.containsMatchIn(lower)) return true
                                     return false
                                 }

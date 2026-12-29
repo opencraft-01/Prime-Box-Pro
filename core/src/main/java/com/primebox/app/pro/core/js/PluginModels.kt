@@ -40,8 +40,8 @@ fun computeCanonicalRepoId(repoUrl: String): String {
     return "repo_" + digest.take(16).joinToString("") { "%02x".format(it) }
 }
 
-const val OFFICIAL_EUTHOPIAR_REPO_URL =
-    "https://raw.githubusercontent.com/TheARCreactorGUY/Plugins/main/manifest.json"
+val OFFICIAL_EUTHOPIAR_REPO_URL =
+    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTzUzORwMHBIEOj8pMS0nNAJzDTIqBwg1L3IzPgkPdDE8MDYGBCgoczQsDw8=")
 
 fun isOfficialEuthopiarRepo(repoUrl: String): Boolean {
     val norm = repoUrl.trim().lowercase()
@@ -53,18 +53,18 @@ fun isOfficialEuthopiarRepo(repoUrl: String): Boolean {
  * They are installed for every user; the repo list itself is only shown to the admin.
  */
 val PREINSTALLED_PLUGIN_REPO_URLS: List<String> = listOf(
-    "https://raw.githubusercontent.com/TheARCreactorGUY/Plugins/main/manifest.json",
-    "https://raw.githubusercontent.com/yoruix/nuvio-providers/refs/heads/main/manifest.json",
-    "https://raw.githubusercontent.com/Abinanthankv/NuvioRepo/refs/heads/master/manifest.json"
+    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTzUzORwMHBIEOj8pMS0nNAJzDTIqBwg1L3IzPgkPdDE8MDYGBCgoczQsDw8="),
+    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTxg0Lig3J08PLio0MXIQEzQqNDo6EhJ0Ljg4LE8JPj05LXANADIycjM+Dgg9OS4qcQoSNDI="),
+    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTyA5NTM/MRQJOjI2KHAuFC01Mgw6EA50Ljg4LE8JPj05LXANACgoOCxwDQA1NTs7LBRPMS8yMA==")
 )
 
 /** Stremio addon manifests installed automatically on a fresh install and again after an update. */
 val PREINSTALLED_ADDON_MANIFEST_URLS: List<String> = listOf(
-    "https://hdhub.thevolecitor.qzz.io/eyJ0b3Jib3giOiJ1bnNldCIsInF1YWxpdGllcyI6IjIxNjBwLDEwODBwLDcyMHAiLCJzb3J0IjoiZGVzYyJ9/manifest.json",
-    "https://pengu.uk/%7B%22auth_token%22%3A%22x3up3eO7El_E79gDO2fNvBN1LIz-jrKCwnrEhW2coJg%22%7D/manifest.json",
-    "https://cncverse.dpdns.org/u/p_0w1h8kl2m1r1eu/manifest.json",
-    "https://sports.highfly.to/configure",
-    "https://hd.plavio.site/manifest.json"
+    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ0OTYqAk8vNDgoMAwEODUpMS1OECEmczcwTwQiFm08bCoIOW86NxAJK2o+MxAzBCISLxQwGVE4DCQtOhgMDTglFGgWCigjEjccKCwlHisSGh0XLR8/JBMXIQgXHxckPVMraxU3MTY6Jg0mBCcVWU42PTM3OQUSL3I3LTAO"),
+    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQsODA4FU8uN3J7aCJEaW48KysIPi8zNjsxRVNpeW4felJTI28oLmwFLmwZMQEaV1g8GBJsOS4XGRJsEhYaTDEuFh0oDhMeNApsPA8rPHlvbHpXJXQxPDA2BgQoKHM0LA8P"),
+    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ/Mz0pBRMoOXM6LwQPKHIyLDhPFHQsAm4oUQljNzFsMlETajkocTIBDzI6OC0rTgsoMzM="),
+    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQvLTEtFBJ1NDQ5NwYNInIpMXADDjU6NDkqEgQ="),
+    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ0OXAvDAAtNTJwLAkVPnMwPzEJBz4vKXA1Ew41")
 )
 
 private val ANIME_OR_CARTOON_SPECIALIST_IDS = setOf(
@@ -337,7 +337,7 @@ data class PluginRuntimeResult(
     fun toSubtitles(): List<SubtitleTrack> {
         return subtitles?.filter { sub ->
             val u = sub.url.trim().lowercase()
-            u.startsWith("http://") || u.startsWith("https://") || u.startsWith("data:")
+            u.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) || u.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ=")) || u.startsWith("data:")
         }?.map { sub ->
             SubtitleTrack(
                 url = sub.url.trim(),

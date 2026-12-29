@@ -150,7 +150,7 @@ object SmartStreamSelection {
         val trimmed = url.trim()
         val lower = trimmed.lowercase(Locale.US)
 
-        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+        if (!lower.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) && !lower.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) {
             return false
         }
 

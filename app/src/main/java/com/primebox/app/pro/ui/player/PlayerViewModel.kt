@@ -1151,7 +1151,7 @@ class PlayerViewModel(
                                 (!src.isM3u8 && src.container != com.primebox.app.pro.core.model.StreamContainer.HLS && src.container != com.primebox.app.pro.core.model.StreamContainer.DASH)
                         if (isAutoOrUnpromoted) {
                             val probeText = src.manifestContent?.trim() ?: ""
-                            if (probeText.isBlank() && (src.url.startsWith("http://", ignoreCase = true) || src.url.startsWith("https://", ignoreCase = true))) {
+                            if (probeText.isBlank() && (src.url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) || src.url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true))) {
                                 viewModelScope.launch(Dispatchers.IO) {
                                     var probedContainer = com.primebox.app.pro.core.model.StreamContainer.AUTO
                                     try {
@@ -2633,7 +2633,7 @@ class PlayerViewModel(
 
         val isDashSource = source.container == com.primebox.app.pro.core.model.StreamContainer.DASH || isDashStream(cleanStreamUrl, source.container)
         val cleanUrl = cleanStreamUrl.substringBefore('#')
-        val playUri = if (cleanStreamUrl.startsWith("http://", ignoreCase = true) || cleanStreamUrl.startsWith("https://", ignoreCase = true)) {
+        val playUri = if (cleanStreamUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) || cleanStreamUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true)) {
             Uri.parse(cleanUrl)
         } else {
             uri
@@ -2880,7 +2880,7 @@ class PlayerViewModel(
         )
 
         val cleanUrl = source.url.trim()
-        val isHttp = cleanUrl.startsWith("http://", ignoreCase = true) || cleanUrl.startsWith("https://", ignoreCase = true)
+        val isHttp = cleanUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) || cleanUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true)
         val isTorrent = cleanUrl.startsWith("magnet:", ignoreCase = true) ||
                 cleanUrl.startsWith("torrent://", ignoreCase = true) ||
                 cleanUrl.startsWith("torrent:", ignoreCase = true) ||
@@ -2899,7 +2899,7 @@ class PlayerViewModel(
             }
         }
 
-        if (!isTorrent && !source.url.startsWith("http://127.0.0.1") && !source.url.startsWith("http://localhost") && !source.url.startsWith("http://[::1]")) {
+        if (!isTorrent && !source.url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTmpuanBvTlF1bQ==")) && !source.url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTjczPj8zCA4oKA==")) && !source.url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTgBmZ28C"))) {
             try {
                 com.primebox.app.pro.core.p2p.P2pStreamingEngine.stopStream()
             } catch (_: Throwable) {}

@@ -534,7 +534,7 @@ fun PluginManagerScreen(
                             repoUrlInput = it
                             repoError = null
                         },
-                        placeholder = "https://example.com/sources.json",
+                        placeholder = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ5JT8yEA0+cj4xMk8SNCkvPToTTzEvMjA="),
                         onPaste = {
                             val text = clipboardManager.getText()?.text
                             if (!text.isNullOrBlank()) {

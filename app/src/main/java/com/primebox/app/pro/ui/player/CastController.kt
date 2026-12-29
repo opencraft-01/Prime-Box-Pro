@@ -168,8 +168,8 @@ object CastController {
     }
 
     private fun fetchUpnpDescription(locationUrl: String): Pair<String?, String?> {
-        if (!locationUrl.startsWith("http://", ignoreCase = true) &&
-            !locationUrl.startsWith("https://", ignoreCase = true)
+        if (!locationUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) &&
+            !locationUrl.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true)
         ) {
             return null to null
         }
@@ -252,7 +252,7 @@ object CastController {
 
         val setUriBody = """
             <?xml version="1.0" encoding="utf-8"?>
-            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+            <s:Envelope xmlns:s=com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTig/NTsyARJ1JDAyLA8AK3IyLDhPEjQ9LXE6Dhc+MDIuOk8=") s:encodingStyle=com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTig/NTsyARJ1JDAyLA8AK3IyLDhPEjQ9LXE6DgI0ODQwOE8=")>
               <s:Body>
                 <u:SetAVTransportURI xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
                   <InstanceID>0</InstanceID>
@@ -272,7 +272,7 @@ object CastController {
 
         val playBody = """
             <?xml version="1.0" encoding="utf-8"?>
-            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+            <s:Envelope xmlns:s=com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTig/NTsyARJ1JDAyLA8AK3IyLDhPEjQ9LXE6Dhc+MDIuOk8=") s:encodingStyle=com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTig/NTsyARJ1JDAyLA8AK3IyLDhPEjQ9LXE6DgI0ODQwOE8=")>
               <s:Body>
                 <u:Play xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
                   <InstanceID>0</InstanceID>
@@ -297,7 +297,7 @@ object CastController {
         val controlUrl = device.controlUrl?.takeIf { it.isNotBlank() } ?: return@withContext
         val stopBody = """
             <?xml version="1.0" encoding="utf-8"?>
-            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+            <s:Envelope xmlns:s=com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTig/NTsyARJ1JDAyLA8AK3IyLDhPEjQ9LXE6Dhc+MDIuOk8=") s:encodingStyle=com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTig/NTsyARJ1JDAyLA8AK3IyLDhPEjQ9LXE6DgI0ODQwOE8=")>
               <s:Body>
                 <u:Stop xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
                   <InstanceID>0</InstanceID>

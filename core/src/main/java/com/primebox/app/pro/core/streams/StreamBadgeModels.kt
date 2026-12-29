@@ -49,7 +49,7 @@ data class StreamBadgeRuleJson(
 ) {
     val resolvedImageUrl: String?
         get() = (imageUrlUpper ?: imageUrlLower)?.trim()?.takeIf {
-            it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+            it.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true) || it.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true)
         }
 }
 

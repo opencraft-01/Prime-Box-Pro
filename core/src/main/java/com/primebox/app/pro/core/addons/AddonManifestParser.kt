@@ -147,7 +147,7 @@ object AddonManifestParser {
 
     private fun String.resolveAgainstManifest(manifestUrl: String): String =
         when {
-            startsWith("http://") || startsWith("https://") || startsWith("data:") -> this
+            startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) || startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ=")) || startsWith("data:") -> this
             startsWith("//") -> "https:$this"
             else -> {
                 val manifestBase = manifestUrl.substringBefore("?").substringBeforeLast('/', "")

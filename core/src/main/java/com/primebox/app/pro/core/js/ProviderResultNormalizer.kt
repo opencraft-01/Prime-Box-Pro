@@ -38,7 +38,7 @@ object ProviderResultNormalizer {
         for (r in results) {
             val url = r.url.trim()
             if (url.isEmpty()) continue
-            if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) continue
+            if (!url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), true) && !url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), true)) continue
             val quality = r.quality?.trim()?.takeIf { it.isNotEmpty() } ?: "Auto"
             val key = "$url|${quality.lowercase()}"
             if (!seen.add(key)) continue

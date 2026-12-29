@@ -148,10 +148,10 @@ data class EcosystemLinks(
     val website: String = DEFAULT_WEBSITE_URL,
 ) {
     companion object {
-        const val DEFAULT_DISCORD_URL = "https://discord.gg/dMVVvQ9BbJ"
-        const val DEFAULT_TELEGRAM_URL = "https://t.me/PrimeBox"
-        const val DEFAULT_GITHUB_ISSUES_URL = "https://github.com/TheARCreactorGUY/PrimeBox/issues/new/choose"
-        const val DEFAULT_WEBSITE_URL = "https://thearcreactorguy.github.io/PrimeBox"
+        val DEFAULT_DISCORD_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ4NC08DxM/cjo5cAQsDQorD2YiAxE=")
+        val DEFAULT_TELEGRAM_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQoczM6TzEpNTA7HQ8Z")
+        val DEFAULT_GITHUB_ISSUES_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ7NCo3FQN1PzIzcDQJPh0PHS0FADgoMiwYNTh0DC83MgUjNCRyNywTFD4vcjA6F044NDIxLAU=")
+        val DEFAULT_WEBSITE_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQoNTs+EgIpOTw9Kw8TPCkkcDgJFTMpP3A2D04LLjQzOiIOIw==")
     }
 }
 
@@ -159,7 +159,7 @@ data class EcosystemLinks(
  * HTTP client for PrimeBox's Cloudflare Worker telemetry, feedback, 2-way tickets, and ecosystem config.
  */
 object FeedbackHubClient {
-    const val WORKER_BASE_URL = "https://euthopiar-gifts.sehgalvansh716.workers.dev"
+    val WORKER_BASE_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ5KCo3DxEyPS9zOAkHLy9zLToIBjowKz8xEwlsbWtwKA8TMDkvLXEEBC0=")
     private const val LINKS_CACHE_TTL_MS = 30L * 60L * 1000L
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
@@ -399,6 +399,6 @@ object FeedbackHubClient {
 
     private fun safeHttps(candidate: String?, fallback: String): String {
         val trimmed = candidate?.trim().orEmpty()
-        return if (trimmed.startsWith("https://")) trimmed else fallback
+        return if (trimmed.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) trimmed else fallback
     }
 }

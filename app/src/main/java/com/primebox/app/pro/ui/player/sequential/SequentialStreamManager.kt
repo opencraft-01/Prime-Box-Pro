@@ -33,7 +33,7 @@ object SequentialStreamManager {
         val urlLower = trimmedUrl.lowercase()
 
         // 1. Must be a remote HTTP or HTTPS stream
-        if (!urlLower.startsWith("http://") && !urlLower.startsWith("https://")) {
+        if (!urlLower.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) && !urlLower.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) {
             return false
         }
 
@@ -138,7 +138,7 @@ object SequentialStreamManager {
         val pinned = getPinnedUrl(url)
         if (pinned != null) return@withContext pinned
 
-        if (url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost") || url.startsWith("http://[::1]")) {
+        if (url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTmpuanBvTlF1bQ==")) || url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTjczPj8zCA4oKA==")) || url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTgBmZ28C"))) {
             return@withContext url
         }
 

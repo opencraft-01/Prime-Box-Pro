@@ -911,7 +911,7 @@ private val sampleStreams = listOf(
         sourceName = "4KHDHub",
         addonName = "4KHDHub",
         addonId = "4khdhub",
-        url = "https://example.com/stream1.mp4"
+        url = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ5JT8yEA0+cj4xMk8SLy44PzJRTzYsaQ==")
     ),
     StreamItem(
         name = "Love of Your Life.2024.720p.Web-DL",
@@ -930,7 +930,7 @@ private val sampleStreams = listOf(
         sourceName = "SuperStream",
         addonName = "SuperStream",
         addonId = "superstream",
-        url = "https://example.com/stream2.mp4"
+        url = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ5JT8yEA0+cj4xMk8SLy44PzJSTzYsaQ==")
     )
 )
 

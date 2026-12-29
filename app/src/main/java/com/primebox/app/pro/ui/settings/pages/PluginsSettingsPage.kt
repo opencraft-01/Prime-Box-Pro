@@ -498,7 +498,7 @@ fun PluginsSettingsPage(
                                     PluginsGlassInputField(
                                         value = repoUrlInput,
                                         onValueChange = { repoUrlInput = it },
-                                        placeholder = "https://example.com/repo.json",
+                                        placeholder = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ5JT8yEA0+cj4xMk8TPiwycDUTDjU="),
                                         onPaste = {
                                             val text = clipboardManager.getText()?.text
                                             if (!text.isNullOrBlank()) {
@@ -739,7 +739,7 @@ fun PluginsSettingsPage(
                                     val repoInfo = providerRepos.find { it.url == url }
                                     val repoName = repoInfo?.name ?: url.substringAfterLast("/").substringBefore(".json").ifBlank { url }
                                     val host = remember(url) {
-                                        url.removePrefix("https://").removePrefix("http://").substringBefore("/")
+                                        url.removePrefix(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ=")).removePrefix(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")).substringBefore("/")
                                     }
 
                                     Row(
@@ -881,7 +881,7 @@ fun PluginsSettingsPage(
                                     PluginsGlassInputField(
                                         value = addonUrlInput,
                                         onValueChange = { addonUrlInput = it },
-                                        placeholder = "https://addon.example.com/manifest.json",
+                                        placeholder = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9OTowDk8+JDwzLwwEdT8yM3ANADU1OzssFE8xLzIw"),
                                         onPaste = {
                                             val text = clipboardManager.getText()?.text
                                             if (!text.isNullOrBlank()) {

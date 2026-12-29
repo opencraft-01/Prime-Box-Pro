@@ -94,7 +94,7 @@ object AddonMetaParser {
                     is JsonObject -> {
                         val src = elem.string("source")
                         if (!src.isNullOrBlank()) {
-                            if (src.startsWith("http://") || src.startsWith("https://")) src
+                            if (src.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) || src.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) src
                             else "https://www.youtube.com/watch?v=$src"
                         } else null
                     }
@@ -103,7 +103,7 @@ object AddonMetaParser {
                         else {
                             val s = elem.contentOrNull?.trim()
                             if (!s.isNullOrBlank() && !s.equals("null", ignoreCase = true)) {
-                                if (s.startsWith("http://") || s.startsWith("https://")) s
+                                if (s.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) || s.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) s
                                 else "https://www.youtube.com/watch?v=$s"
                             } else null
                         }
@@ -111,7 +111,7 @@ object AddonMetaParser {
                     else -> null
                 }
             } ?: meta.string("trailer")?.let { t ->
-                if (t.startsWith("http://") || t.startsWith("https://")) t
+                if (t.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")) || t.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="))) t
                 else "https://www.youtube.com/watch?v=$t"
             }
 

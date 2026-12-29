@@ -148,7 +148,7 @@ fun RepoPluginsScreen(
     val pageBg = if (isAmoled) PluginsGlassTokens.AmoledBackground else PluginsGlassTokens.BaseDarkBackground
     val repoTitle = repoIndex?.name ?: repoUrl.substringAfterLast("/").substringBefore(".json").ifBlank { "Repository" }
     val sanitizedUrl = remember(repoUrl) {
-        repoUrl.removePrefix("https://").removePrefix("http://")
+        repoUrl.removePrefix(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ=")).removePrefix(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="))
     }
     val canonicalRepoId = remember(repoUrl) { computeCanonicalRepoId(repoUrl) }
 

@@ -108,8 +108,8 @@ object StreamBadgeEngine {
     fun normalizeBadgeManifestUrls(rawUrl: String): List<String> {
         val trimmed = rawUrl.trim().trimEnd('/')
         if (trimmed.isEmpty()) return emptyList()
-        if (!trimmed.startsWith("https://", ignoreCase = true) &&
-            !trimmed.startsWith("http://", ignoreCase = true)
+        if (!trimmed.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true) &&
+            !trimmed.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true)
         ) {
             return emptyList()
         }

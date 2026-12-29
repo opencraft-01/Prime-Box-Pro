@@ -219,14 +219,14 @@ class AddonRepository private constructor(private val context: Context) {
     }
 
     companion object {
-        const val DEFAULT_CATALOG_MANIFEST_URL = "https://catalog.nuvio.tv/manifest.json"
-        const val DEFAULT_OPENSUBTITLES_MANIFEST_URL = "https://opensubtitles-v3.strem.io/manifest.json"
+        val DEFAULT_CATALOG_MANIFEST_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ/PCo+DA48cjMrKQkOdSgrcTIBDzI6OC0rTgsoMzM=")
+        val DEFAULT_OPENSUBTITLES_MANIFEST_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQzLTsxExQ5KDQqMwUSdipucCwUEz4xczcwTww6MjQ4OhMVdTYuMTE=")
 
         fun normalizeAddonUrl(url: String): String {
             var clean = url.trim()
             if (clean.startsWith("stremio://", ignoreCase = true)) {
-                clean = "https://" + clean.substring("stremio://".length)
-            } else if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
+                clean = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ=") + clean.substring("stremio://".length)
+            } else if (!clean.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) && !clean.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true)) {
                 clean = "https://$clean"
             }
             val query = clean.substringAfter("?", "")

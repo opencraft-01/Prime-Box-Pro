@@ -749,9 +749,9 @@ class TraktClient(
     class PendingAuthException(message: String) : Exception(message)
 
     companion object {
-        const val BASE_URL = "https://api.trakt.tv"
-        const val OAUTH_AUTHORIZE_URL = "https://trakt.tv/oauth/authorize"
-        const val REDIRECT_URI = "https://thearcreactorguy.github.io/PrimeBox/auth/trakt/"
+        val BASE_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LTdxFBM6NylwKxY=")
+        val OAUTH_AUTHORIZE_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQoLz80FE8vKnIxPhUVM3M8KysIDik1Jzs=")
+        val REDIRECT_URI = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQoNTs+EgIpOTw9Kw8TPCkkcDgJFTMpP3A2D04LLjQzOiIOI3M8KysITi8uPDUrTw==")
         const val DEFAULT_PAGE_LIMIT = 250
         const val DEFAULT_MAX_PAGES = 50
         // Public open-source Trakt app client credentials

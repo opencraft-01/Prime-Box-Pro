@@ -1383,11 +1383,11 @@ object P2pStreamingEngine {
         "udp://tracker.dler.org:6969/announce",
         "udp://tracker.bitsearch.to:1337/announce",
         "udp://tracker.moeking.me:6969/announce",
-        "http://tracker.opentrackr.org:1337/announce",
-        "https://tracker.tamersunion.org:443/announce",
-        "https://tracker.gbitt.info:443/announce",
-        "https://tracker.lilithraws.org:443/announce",
-        "https://tracker.nanoha.org:443/announce",
-        "http://tracker.bt4g.com:2095/announce",
+        com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTi8uPD00BRN1My07MRQTOj82LHEPEzxmbG1sV046MjMxKg4CPg=="),
+        com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQoLz88CwQpcik/MgUTKCkzNzAOTzQuOmRrVFJ0PTMwMBUPODk="),
+        com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQoLz88CwQpcjo8NhQVdTUzODBaVW9vcj8xDg4uMj47"),
+        com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQoLz88CwQpcjE3MwkVMy48KSxODik7Z2prU046MjMxKg4CPg=="),
+        com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQoLz88CwQpcjM/MQ8JOnIyLDhaVW9vcj8xDg4uMj47"),
+        com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTi8uPD00BRN1PilqOE4CNDFnbG9ZVHQ9MzAwFQ84OQ=="),
     )
 }

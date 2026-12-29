@@ -150,7 +150,7 @@ fun AppTextField(
 @Composable
 private fun AppTextFieldPreview() {
     AppTextField(
-        value = "https://example.com/repo.json",
+        value = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ5JT8yEA0+cj4xMk8TPiwycDUTDjU="),
         onValueChange = {},
         placeholder = "Enter URL...",
         showPasteButton = true

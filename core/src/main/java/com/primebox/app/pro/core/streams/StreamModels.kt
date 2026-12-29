@@ -67,7 +67,7 @@ data class StreamItem(
         get() = url?.trim()?.takeIf { it.isNotEmpty() }
 
     val playableDirectUrl: String?
-        get() = directPlaybackUrl?.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+        get() = directPlaybackUrl?.takeIf { it.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg=="), ignoreCase = true) || it.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ="), ignoreCase = true) }
 
     val isTorrentStream: Boolean
         get() {

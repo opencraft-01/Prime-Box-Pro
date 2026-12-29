@@ -72,7 +72,7 @@ import com.primebox.app.pro.ui.theme.adaptiveGlassPressable
 import com.primebox.app.pro.ui.theme.tabularNumbers
 import dev.chrisbanes.haze.HazeState
 
-private const val GOOGLE_AI_STUDIO_KEY_URL = "https://aistudio.google.com/apikey"
+private val GOOGLE_AI_STUDIO_KEY_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9NC0rFQUyM3M5MA8GNzlzPTANTjosNDU6GQ==")
 
 /**
  * Authentic Euthopiar Liquid / Frosted Glass BYOK setup modal & verified live model selector.

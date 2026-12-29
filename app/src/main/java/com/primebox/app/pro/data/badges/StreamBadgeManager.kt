@@ -322,8 +322,8 @@ class StreamBadgeManager private constructor(context: Context) {
     }
 
     companion object {
-        const val PRESET_FR_BADGES_URL = "https://raw.githubusercontent.com/farizmohd70/FR-Badges/main/badges.json"
-        const val PRESET_FR_BADGES_FROST_URL = "https://raw.githubusercontent.com/farizmohd70/FR-Badges/main/badges-frost.json"
+        val PRESET_FR_BADGES_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTwc6LjQkMg8JP2ttcRkyTBk9OTk6E042PTQwcAIAPzs4LXEKEjQy")
+        val PRESET_FR_BADGES_FROST_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTwc6LjQkMg8JP2ttcRkyTBk9OTk6E042PTQwcAIAPzs4LXIGEzQvKXA1Ew41")
 
         @Volatile
         private var instance: StreamBadgeManager? = null
