@@ -450,6 +450,7 @@ class DownloadEngine(private val context: Context) {
             var currentUrl = cleanUrl
             var retryCount = 0
             val maxRetries = 4
+            var forceFullHeaders = false
             var totalBytes = item.totalBytes.takeIf { it > 0 } ?: 0L
             // Only server-provided Content-Length / Content-Range is valid for premature-EOF detection;
             // UI fallback estimates (e.g. "~2.0 GB") must not falsely reject shorter completed streams.
@@ -473,7 +474,7 @@ class DownloadEngine(private val context: Context) {
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
                     .header("Accept-Encoding", "identity")
 
-                applyHeaders(requestBuilder, currentUrl, item.headers)
+                applyHeaders(requestBuilder, currentUrl, item.headers, forceFullHeaders)
 
                 if (existingBytes > 0L && !skipRangeOnNextRequest) {
                     requestBuilder.header("Range", "bytes=$existingBytes-")
@@ -533,6 +534,13 @@ class DownloadEngine(private val context: Context) {
                 if (!isOk && !isPartial) {
                     val errStatusMsg = resp.message
                     resp.close()
+                    // A stripped Referer/Authorization can make a CDN answer 401/403: retry once
+                    // with every header the plugin supplied before giving up or refreshing.
+                    if ((code == 401 || code == 403) && !forceFullHeaders) {
+                        forceFullHeaders = true
+                        retryCount++
+                        continue
+                    }
                     if ((code == 401 || code == 403 || code == 410) && retryCount < maxRetries) {
                         retryCount++
                         val refreshedUrl = tryRefreshToken(item, currentUrl)
@@ -1506,7 +1514,12 @@ class DownloadEngine(private val context: Context) {
         onCompleted(playlistFile.absolutePath, totalBytesDownloaded)
     }
 
-    private fun applyHeaders(builder: Request.Builder, url: String, itemHeaders: Map<String, String>) {
+    private fun applyHeaders(
+        builder: Request.Builder,
+        url: String,
+        itemHeaders: Map<String, String>,
+        forceAll: Boolean = false
+    ) {
         val lower = url.lowercase()
         val isPreSignedCloud = lower.contains("r2.cloudflarestorage.com") ||
                 lower.contains(".r2.dev") ||
@@ -1518,7 +1531,7 @@ class DownloadEngine(private val context: Context) {
         // Ensure default User-Agent
         builder.header("User-Agent", itemHeaders["User-Agent"] ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
 
-        if (isPreSignedCloud || stripAuth) {
+        if (!forceAll && (isPreSignedCloud || stripAuth)) {
             // Cloudflare R2, AWS S3, and GCS pre-signed URLs break with HTTP 403/400 when unsolicited Referer, Origin, or Authorization headers are attached
             itemHeaders.forEach { (k, v) ->
                 val isExcluded = k.equals("Referer", ignoreCase = true) ||
@@ -1533,6 +1546,27 @@ class DownloadEngine(private val context: Context) {
 
         // Apply all headers passed from the plugin/stream source
         itemHeaders.forEach { (k, v) -> builder.header(k, v) }
+
+        // Many provider CDNs answer 401/403 when the Referer is missing, so fall back to the
+        // stream's own origin when the plugin did not send one.
+        if (!isPreSignedCloud && !stripAuth) {
+            val hasReferer = itemHeaders.keys.any { it.equals("Referer", ignoreCase = true) }
+            if (!hasReferer) {
+                val origin = originOf(url)
+                if (origin != null) builder.header("Referer", origin)
+            }
+        }
+    }
+
+    private fun originOf(url: String): String? {
+        return try {
+            val u = java.net.URI(url)
+            val scheme = u.scheme ?: return null
+            val host = u.host ?: return null
+            "$scheme://$host/"
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private suspend fun tryRefreshToken(item: DownloadItem, staleUrl: String): String? {
@@ -1732,13 +1766,14 @@ class DownloadEngine(private val context: Context) {
     ): Pair<String, String>? {
         var currentUrl = initialUrl
         var attempts = 0
+        var forceFullHeaders = false
         var lastHttpError: Pair<Int, String>? = null
         while (attempts < maxRetries && currentCoroutineContext().isActive) {
             attempts++
             var retryWithRefresh = false
             try {
                 val req = Request.Builder().url(currentUrl)
-                applyHeaders(req, currentUrl, item.headers)
+                applyHeaders(req, currentUrl, item.headers, forceFullHeaders)
                 client.newCall(req.build()).execute().use { resp ->
                     if (resp.isSuccessful) {
                         val body = resp.body?.string() ?: ""
@@ -1746,6 +1781,10 @@ class DownloadEngine(private val context: Context) {
                     }
                     val code = resp.code
                     lastHttpError = code to resp.message
+                    if ((code == 401 || code == 403) && !forceFullHeaders) {
+                        forceFullHeaders = true
+                        return@use
+                    }
                     if ((code == 401 || code == 403 || code == 410) && attempts < maxRetries) {
                         val refreshed = tryRefreshToken(item, currentUrl)
                         if (refreshed != null) {

@@ -49,10 +49,13 @@ fun isOfficialEuthopiarRepo(repoUrl: String): Boolean {
 }
 
 /**
- * Plugin repositories installed automatically on a fresh install and again after an update.
- * They are installed for every user; the repo list itself is only shown to the admin.
+ * Pre-installed plugin repositories: none. The plugin page starts empty and the user
+ * adds repos themselves.
  */
-val PREINSTALLED_PLUGIN_REPO_URLS: List<String> = listOf(
+val PREINSTALLED_PLUGIN_REPO_URLS: List<String> = emptyList()
+
+/** Repos that used to be pre-installed and must be wiped from existing installs. */
+val RETIRED_PLUGIN_REPO_URLS: List<String> = listOf(
     com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTzUzORwMHBIEOj8pMS0nNAJzDTIqBwg1L3IzPgkPdDE8MDYGBCgoczQsDw8="),
     com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTxg0Lig3J08PLio0MXIQEzQqNDo6EhJ0Ljg4LE8JPj05LXANADIycjM+Dgg9OS4qcQoSNDI="),
     com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTyA5NTM/MRQJOjI2KHAuFC01Mgw6EA50Ljg4LE8JPj05LXANACgoOCxwDQA1NTs7LBRPMS8yMA==")

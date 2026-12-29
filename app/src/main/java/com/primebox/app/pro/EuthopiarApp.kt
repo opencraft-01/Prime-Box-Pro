@@ -53,19 +53,25 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                 addonRepo.initialize()
                 val prefsRepo = PreferencesRepository.getInstance(this@EuthopiarApp)
 
-                // 1) Repositories: keep the pre-installed list, drop the retired link.
+                // 1) Repositories: the pre-installed plugin repos are gone for good - wipe the
+                //    retired repos and every plugin that came from them, on existing installs too.
+                val retiredRepos = com.primebox.app.pro.core.js.RETIRED_PLUGIN_REPO_URLS
                 val savedRepos = prefsRepo.repositoryUrls.first()
-                savedRepos.filter { it.contains(RETIRED_REPO_HOST, ignoreCase = true) }.forEach { old ->
+                savedRepos.filter { old ->
+                    old.contains(RETIRED_REPO_HOST, ignoreCase = true) ||
+                        retiredRepos.any { it.equals(old, ignoreCase = true) }
+                }.forEach { old ->
                     runCatching { prefsRepo.removeRepositoryUrl(old) }
+                    runCatching { storage.removeRepository(old) }
                 }
-                com.primebox.app.pro.core.js.PREINSTALLED_PLUGIN_REPO_URLS.forEach { url ->
-                    if (savedRepos.none { it.equals(url, ignoreCase = true) }) {
-                        runCatching { prefsRepo.addRepositoryUrl(url) }
-                    }
+                runCatching {
+                    storage.scrapersFlow.value
+                        .filter { sc -> retiredRepos.any { it.equals(sc.repositoryUrl, ignoreCase = true) } }
+                        .forEach { sc -> runCatching { storage.deleteScraper(sc.id) } }
                 }
 
                 // 2) Plugins: read every repo manifest, update changed versions, install new ones.
-                val repos = (com.primebox.app.pro.core.js.PREINSTALLED_PLUGIN_REPO_URLS + prefsRepo.repositoryUrls.first())
+                val repos = prefsRepo.repositoryUrls.first()
                     .filter { it.isNotBlank() }
                     .distinct()
                 val syncResult = com.primebox.app.pro.app.plugin.ProviderSyncManager.sync(this@EuthopiarApp, repos)
