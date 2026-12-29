@@ -76,6 +76,44 @@ jobs:
           if [ -n "$SIGNER" ]; then "$SIGNER" verify --print-certs "$OUT" | head -4; fi
           echo "file=${OUT}" >> $GITHUB_OUTPUT
 
+      - name: Dex2C native conversion (best effort)
+        env:
+          SIGNING_KEY_FILE: ${{ runner.temp }}/primebox.jks
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+        run: |
+          set +e
+          APK="${{ steps.apk.outputs.file }}"
+          echo "dex2c target: $APK"
+          python3 -m pip install --quiet androguard > /dev/null 2>&1
+          git clone --depth 1 https://github.com/codehasan/dex2c.git "$RUNNER_TEMP/dex2c" > /dev/null 2>&1
+          wget -q -O "$RUNNER_TEMP/dex2c/tools/apktool.jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
+          NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/27.0.12077973 2>/dev/null | head -1)
+          echo "ndk: $NDK_DIR"
+          python3 - <<EOF
+          import json
+          path = "$RUNNER_TEMP/dex2c/dcc.cfg"
+          cfg = json.load(open(path))
+          cfg["ndk_dir"] = "$NDK_DIR"
+          cfg["signature"]["keystore_path"] = "$SIGNING_KEY_FILE"
+          cfg["signature"]["alias"] = "$ALIAS"
+          cfg["signature"]["keystore_pass"] = "$KEY_PASSWORD"
+          cfg["signature"]["store_pass"] = "$KEY_STORE_PASSWORD"
+          json.dump(cfg, open(path, "w"), indent=1)
+          EOF
+          printf 'com/primebox/app/pro/security/.*;.*\n!com/primebox/app/pro/security/SecurityNative;.*\n' > "$RUNNER_TEMP/dex2c/filter.txt"
+          cd "$RUNNER_TEMP/dex2c"
+          python3 dcc.py -a "$GITHUB_WORKSPACE/$APK" -o "$GITHUB_WORKSPACE/dex2c-out.apk" > "$RUNNER_TEMP/dex2c.log" 2>&1
+          tail -25 "$RUNNER_TEMP/dex2c.log"
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)
+          if [ -f "$GITHUB_WORKSPACE/dex2c-out.apk" ] && "$SIGNER" verify "$GITHUB_WORKSPACE/dex2c-out.apk" > /dev/null 2>&1; then
+            mv "$GITHUB_WORKSPACE/dex2c-out.apk" "$GITHUB_WORKSPACE/$APK"
+            echo "dex2c applied"
+          else
+            echo "dex2c not applied - keeping the normal APK"
+          fi
+
       - name: Publish to the shared release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

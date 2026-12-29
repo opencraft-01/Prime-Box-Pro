@@ -41,6 +41,13 @@ object SecurityGuard {
         // Debug builds are never blocked, so development stays possible.
         if (debuggable) return
 
+        // Fail-open: if the native library could not load on this device (e.g. an ABI we
+        // do not ship), skip the native checks instead of killing a healthy install.
+        if (!SecurityNative.isAvailable()) {
+            Log.w(TAG, "native security library unavailable; skipping native checks")
+            return
+        }
+
         try {
             if (!verifySignature(context)) {
                 terminate("signature mismatch")
@@ -57,8 +64,37 @@ object SecurityGuard {
             if (SecurityNative.detectRoot()) {
                 Log.w(TAG, "root environment detected (not blocking)")
             }
+            startRuntimeWatch()
         } catch (t: Throwable) {
             Log.w(TAG, "security check skipped: ${t.message}")
+        }
+    }
+
+    @Volatile
+    private var watchStarted = false
+
+    /**
+     * Re-runs the cheap native checks every few seconds while the app is alive, so a
+     * hook framework or debugger attached after launch is still caught.
+     */
+    fun startRuntimeWatch() {
+        if (watchStarted) return
+        watchStarted = true
+        try {
+            val thread = Thread({
+                while (true) {
+                    try {
+                        Thread.sleep(20_000L)
+                        if (!SecurityNative.isAvailable()) continue
+                        if (SecurityNative.detectFrida()) terminate("hook framework detected (runtime)")
+                        if (SecurityNative.detectDebugger()) terminate("debugger attached (runtime)")
+                    } catch (_: Throwable) {
+                    }
+                }
+            }, "security-watch")
+            thread.isDaemon = true
+            thread.start()
+        } catch (_: Throwable) {
         }
     }
 

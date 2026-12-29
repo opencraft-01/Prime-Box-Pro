@@ -176,9 +176,7 @@ Java_com_primebox_app_pro_security_SecurityNative_nativeDetectEmulator(JNIEnv*, 
 JNIEXPORT jstring JNICALL
 Java_com_primebox_app_pro_security_SecurityNative_nativeGetSecret(JNIEnv* env, jobject, jint id) {
     // XOR-encoded app secrets, decrypted in memory only when requested.
-    static const unsigned char kSalt[] = {
-            0x3b, 0x2f, 0x38, 0x33, 0x39, 0x2f, 0x30, 0x2d, 0x34, 0x33, 0x2f, 0x34
-    };
+    static const unsigned char kSalt[] = { 0x2a, 0x28, 0x33, 0x37, 0x3f, 0x38, 0x35, 0x22, 0x77, 0x33, 0x34, 0x2e, 0x3f, 0x3d, 0x28, 0x33, 0x2e, 0x23, 0x77, 0x29, 0x3b, 0x36, 0x2e };
     switch (id) {
         case 0: {
             std::string out = xorDecode(kSalt, sizeof(kSalt), 0x5A);

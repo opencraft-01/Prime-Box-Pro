@@ -23,6 +23,12 @@ object SecurityNative {
         }
     }
 
+    /** True when the native RASP library is actually loaded on this device. */
+    fun isAvailable(): Boolean {
+        ensureLoaded()
+        return loaded
+    }
+
     /** Compares the app signing certificate SHA-256 (hex, lowercase) with the pinned production hash. */
     fun verifySignatureHex(hex: String): Boolean {
         ensureLoaded()
