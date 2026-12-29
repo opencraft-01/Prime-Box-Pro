@@ -256,6 +256,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val SMART_FAILOVER_ENABLED = booleanPreferencesKey("smart_failover_enabled")
         val AUTO_BEST_SOURCE = booleanPreferencesKey("auto_best_source")
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audio_passthrough_enabled")
+        val PREFERRED_AUDIO_LANGUAGE = stringPreferencesKey("preferred_audio_language")
 
         // 1.4 Application Update Preferences
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
@@ -1754,6 +1755,23 @@ class PreferencesRepository private constructor(private val context: Context) {
     suspend fun setAudioPassthroughEnabled(enabled: Boolean) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED] = enabled
+        }
+    }
+
+    /** Language the user picked for a multi-audio source; reused for every later multi source. */
+    val preferredAudioLanguage: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] ?: ""
+        }
+        .distinctUntilChanged()
+
+    suspend fun setPreferredAudioLanguage(languageCode: String) {
+        context.preferencesDataStore.edit { preferences ->
+            if (languageCode.isBlank()) preferences.remove(PreferencesKeys.PREFERRED_AUDIO_LANGUAGE)
+            else preferences[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = languageCode
         }
     }
 

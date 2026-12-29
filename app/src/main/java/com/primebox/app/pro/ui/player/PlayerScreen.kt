@@ -29,6 +29,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -1351,6 +1352,15 @@ fun PlayerScreen(
                     .zIndex(19f)
             )
 
+            // Layer 12.55: Multi-audio source language picker (shown in portrait and landscape)
+            if (uiState.audioLanguagePickerOptions.isNotEmpty()) {
+                AudioLanguagePickerDialog(
+                    options = uiState.audioLanguagePickerOptions,
+                    onPick = { option -> viewModel.pickAudioLanguage(option) },
+                    onDismiss = { viewModel.dismissAudioLanguagePicker() }
+                )
+            }
+
             // Layer 12.6: Pre-Play Quality Conflict Alert Dialog
             uiState.qualityConflictNotice?.let { conflict ->
                 val reqMbps = (conflict.requiredBitrateBps / 1_000_000L).coerceAtLeast(1)
@@ -2134,5 +2144,52 @@ private fun PortraitControlIconButton(
             tint = Color.White,
             modifier = Modifier.size(22.dp)
         )
+    }
+}
+
+
+/**
+ * Popup shown when a multi-audio source starts: the user picks which language to play in.
+ * The choice is applied immediately and remembered for every later multi source.
+ */
+@Composable
+private fun AudioLanguagePickerDialog(
+    options: List<AudioTrackOption>,
+    onPick: (AudioTrackOption) -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            color = Color(0xFF17191F)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+                Text(
+                    text = "Choose audio language",
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                options.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(option) }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = option.displayName.ifBlank { option.label },
+                            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                            color = Color.White
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = onDismiss) {
+                    Text(text = "Cancel", color = Color(0xFFB6B8C0))
+                }
+            }
+        }
     }
 }

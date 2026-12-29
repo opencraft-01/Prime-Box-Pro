@@ -215,6 +215,8 @@ data class PlayerUiState(
     val selectedSubtitle: SubtitleOption = SubtitleOption("off", "Off"),
     val availableAudioTracks: List<AudioTrackOption> = listOf(AudioTrackOption("auto", "Auto (Default)", isAuto = true)),
     val selectedAudioTrack: AudioTrackOption = AudioTrackOption("auto", "Auto (Default)", isAuto = true),
+    // Non-empty while the "which language?" popup is open for a multi-audio source.
+    val audioLanguagePickerOptions: List<AudioTrackOption> = emptyList(),
     val dialogueBoostLevel: DialogueBoostLevel = DialogueBoostLevel.OFF,
     val isNightModeDrcEnabled: Boolean = false,
     val selectedSleepTimer: SleepTimerOption = SleepTimerOption.OFF,
@@ -422,6 +424,7 @@ class PlayerViewModel(
     private var playbackStartTimestampMs: Long = 0L
     private var autoUpgradedOnce: Boolean = false
     private var userPreferredAudioLanguage: String? = null
+    private var audioLanguagePickerOffered = false
     private val audioDspManager by lazy { AudioDspManager(application) }
     private var loudnessEnhancer: android.media.audiofx.LoudnessEnhancer? = null
     private var dynamicsProcessing: android.media.audiofx.DynamicsProcessing? = null
@@ -639,6 +642,11 @@ class PlayerViewModel(
         viewModelScope.launch {
             preferencesRepository.autoBestSourceEnabled.collect { enabled ->
                 _uiState.update { it.copy(autoBestSourceEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            preferencesRepository.preferredAudioLanguage.collect { code ->
+                userPreferredAudioLanguage = code.takeIf { it.isNotBlank() }
             }
         }
         viewModelScope.launch {
@@ -2853,7 +2861,8 @@ class PlayerViewModel(
         fastStartJob?.cancel()
         fastStartJob = null
         attemptedSoftwareFallbackForCurrentSource = false
-        _uiState.update { it.copy(userError = null, errorMessage = null) }
+        audioLanguagePickerOffered = false
+        _uiState.update { it.copy(userError = null, errorMessage = null, audioLanguagePickerOptions = emptyList()) }
 
         val activeScraper = com.primebox.app.pro.core.js.JsPluginStorage.getInstanceOrNull()?.scrapersFlow?.value?.find {
             it.name.equals(currentProvider, ignoreCase = true) || it.id.equals(currentProvider, ignoreCase = true)
@@ -3638,10 +3647,7 @@ class PlayerViewModel(
             val prefLang = userPreferredAudioLanguage
             val preferredTrack = if (prefLang != null) {
                 detectedAudio.firstOrNull { opt ->
-                    !opt.isAuto && (
-                        opt.language?.equals(prefLang, ignoreCase = true) == true ||
-                        opt.isoCode.equals(prefLang, ignoreCase = true)
-                    )
+                    !opt.isAuto && audioTrackMatchesLanguage(opt, prefLang)
                 }
             } else null
 
@@ -3661,6 +3667,17 @@ class PlayerViewModel(
                     },
                     selectedAudioTrack = effectiveSelected
                 )
+            }
+
+            // Multi-audio source: ask which language to play in when there are at least two
+            // different languages and the saved preference is not among them (or none is set yet).
+            val languageChoices = detectedAudio
+                .filter { !it.isAuto && !it.isoCode.equals("und", ignoreCase = true) }
+                .distinctBy { normalizedAudioLang(it) }
+            val distinctLanguageCount = languageChoices.map { normalizedAudioLang(it) }.filter { it.isNotBlank() }.distinct().size
+            if (preferredTrack == null && distinctLanguageCount >= 2 && !audioLanguagePickerOffered) {
+                audioLanguagePickerOffered = true
+                _uiState.update { it.copy(audioLanguagePickerOptions = languageChoices) }
             }
         }
 
@@ -4811,11 +4828,46 @@ class PlayerViewModel(
         showToast("Audio: $display")
     }
 
+    /** Normalised language token for an audio track, e.g. "hin" / "eng" / "tel". */
+    private fun normalizedAudioLang(opt: AudioTrackOption): String {
+        val raw = opt.language?.takeIf { it.isNotBlank() && it != "und" } ?: opt.isoCode
+        return com.primebox.app.pro.core.streams.AudioLanguageDiscovery.normalizeLanguageCode(raw)
+            ?: raw.trim().lowercase(java.util.Locale.US)
+    }
+
+    private fun audioTrackMatchesLanguage(opt: AudioTrackOption, prefLang: String): Boolean {
+        if (opt.language?.equals(prefLang, ignoreCase = true) == true) return true
+        if (opt.isoCode.equals(prefLang, ignoreCase = true)) return true
+        val prefNorm = com.primebox.app.pro.core.streams.AudioLanguageDiscovery.normalizeLanguageCode(prefLang)
+            ?: prefLang.trim().lowercase(java.util.Locale.US)
+        return normalizedAudioLang(opt) == prefNorm
+    }
+
+    /** User picked a language in the multi-audio popup: apply it and remember it. */
+    fun pickAudioLanguage(option: AudioTrackOption) {
+        audioLanguagePickerOffered = true
+        _uiState.update { it.copy(audioLanguagePickerOptions = emptyList()) }
+        selectAudioTrack(option)
+        val code = option.language?.takeIf { it.isNotBlank() && it != "und" } ?: option.isoCode
+        if (code.isNotBlank() && !code.equals("auto", ignoreCase = true)) {
+            userPreferredAudioLanguage = code
+            viewModelScope.launch { preferencesRepository.setPreferredAudioLanguage(code) }
+        }
+    }
+
+    fun dismissAudioLanguagePicker() {
+        _uiState.update { it.copy(audioLanguagePickerOptions = emptyList()) }
+    }
+
     fun selectAudioTrack(option: AudioTrackOption) {
         val prefLang = option.language?.takeIf { it.isNotBlank() && it != "und" }
             ?: option.isoCode.takeIf { it.isNotBlank() && it != "und" && it != "auto" }
         if (prefLang != null) {
             userPreferredAudioLanguage = prefLang
+            // Remember it so every later multi-audio source auto-selects this language.
+            if (!option.isAuto) {
+                viewModelScope.launch { preferencesRepository.setPreferredAudioLanguage(prefLang) }
+            }
         }
         _uiState.update { state ->
             state.copy(
