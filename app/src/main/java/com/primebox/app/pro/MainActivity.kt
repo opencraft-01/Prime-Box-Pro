@@ -14,6 +14,7 @@ import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -108,6 +109,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun applyScreenSecurity(enabled: Boolean) {
+        try {
+            if (enabled) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        } catch (_: Throwable) {}
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleManager.wrapAttachBaseContext(newBase))
     }
@@ -116,6 +127,26 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         handleDeepLink(intent)
         enableEdgeToEdge()
+
+        // Hardening: block touch events while another app draws an overlay (tapjacking).
+        try {
+            window.decorView.filterTouchesWhenObscured = true
+        } catch (_: Throwable) {}
+
+        // Hardening: runtime self-protection (signature, hook, debugger, emulator).
+        try {
+            com.primebox.app.pro.security.SecurityGuard.enforce(this)
+        } catch (_: Throwable) {}
+
+        // Hardening: block screenshots / screen recording (FLAG_SECURE) while the setting is on.
+        lifecycleScope.launch {
+            try {
+                val prefs = PreferencesRepository.getInstance(this@MainActivity)
+                prefs.screenSecurityEnabled.collect { enabled ->
+                    applyScreenSecurity(enabled)
+                }
+            } catch (_: Throwable) {}
+        }
 
         val pipSupported = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
         PipController.setPipSupported(pipSupported)

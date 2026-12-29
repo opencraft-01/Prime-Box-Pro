@@ -257,6 +257,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val AUTO_BEST_SOURCE = booleanPreferencesKey("auto_best_source")
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audio_passthrough_enabled")
         val PREFERRED_AUDIO_LANGUAGE = stringPreferencesKey("preferred_audio_language")
+        val SCREEN_SECURITY_ENABLED = booleanPreferencesKey("screen_security_enabled")
 
         // 1.4 Application Update Preferences
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
@@ -1767,6 +1768,22 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] ?: ""
         }
         .distinctUntilChanged()
+
+    /** Blocks screenshots and screen recording (FLAG_SECURE) across the whole app. */
+    val screenSecurityEnabled: Flow<Boolean> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.SCREEN_SECURITY_ENABLED] ?: true
+        }
+        .distinctUntilChanged()
+
+    suspend fun setScreenSecurityEnabled(enabled: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SCREEN_SECURITY_ENABLED] = enabled
+        }
+    }
 
     suspend fun setPreferredAudioLanguage(languageCode: String) {
         context.preferencesDataStore.edit { preferences ->

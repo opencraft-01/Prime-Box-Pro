@@ -94,6 +94,10 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // Hardening: runtime self-protection before anything else starts.
+        try {
+            com.primebox.app.pro.security.SecurityGuard.enforce(this)
+        } catch (_: Throwable) {}
         com.primebox.app.pro.ui.splash.SplashArtworkCache.preload(this)
         com.primebox.app.pro.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
         // Lightweight non-blocking reference wiring on main thread

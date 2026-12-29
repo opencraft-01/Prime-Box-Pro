@@ -111,6 +111,7 @@ fun PlaybackSettingsPage(
     val hardwareAccel by viewModel.hardwareAcceleration.collectAsState()
     val smartFailover by viewModel.smartFailover.collectAsState()
     val autoBestSource by viewModel.autoBestSource.collectAsState()
+    val screenSecurity by viewModel.screenSecurity.collectAsState()
     val audioPassthrough by viewModel.audioPassthrough.collectAsState()
     val p2pStreamsEnabled by viewModel.p2pStreamsEnabled.collectAsState()
 
@@ -291,6 +292,15 @@ fun PlaybackSettingsPage(
             subtitle = "Pick the best matching source automatically. Off = you choose",
             checked = autoBestSource,
             onCheckedChange = { viewModel.setAutoBestSource(it) },
+            hazeState = hazeState
+        )
+
+        // 3c. Screen security (block screenshots / recording) Row
+        OpenSettingsToggleRow(
+            title = "Block screenshots & recording",
+            subtitle = "FLAG_SECURE across the whole app. Off = screenshots allowed",
+            checked = screenSecurity,
+            onCheckedChange = { viewModel.setScreenSecurity(it) },
             hazeState = hazeState
         )
 

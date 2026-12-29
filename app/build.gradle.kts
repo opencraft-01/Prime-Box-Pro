@@ -10,10 +10,18 @@ android {
     namespace = "com.primebox.app.pro"
     compileSdk = 36
 
+    ndkVersion = "27.0.12077973"
+
     defaultConfig {
         applicationId = "com.primebox.app.pro"
         minSdk = 26
         targetSdk = 35
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++17", "-O3", "-fvisibility=hidden")
+                arguments += listOf("-DANDROID_STL=c++_static")
+            }
+        }
         versionCode = 20
         versionName = "1.8.1"
 
@@ -53,6 +61,13 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     testOptions {

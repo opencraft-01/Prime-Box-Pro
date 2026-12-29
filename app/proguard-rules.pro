@@ -44,3 +44,21 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn javax.annotation.**
+
+# --- Hardening: strip debug logging in release ---
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+    public static int w(...);
+    public static int e(...);
+}
+
+# --- Hardening: flatten package hierarchy ---
+-repackageclasses ''
+
+# --- Hardening: keep JNI native method names ---
+-keepclasseswithmembernames,includedescriptorclasses class * {
+    native <methods>;
+}
+-keep class com.primebox.app.pro.security.** { *; }
