@@ -64,17 +64,34 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Name and check the APK
+      - name: Name and check the APKs
         id: apk
         run: |
-          SRC=$(find app/build/outputs/apk -name "*.apk" ! -name "*-unsigned*" | head -1)
-          echo "found: $SRC"
-          OUT="PrimeBox_Pro_v.${{ steps.ver.outputs.name }}.apk"
-          cp "$SRC" "$OUT"
-          ls -lh "$OUT"
+          VER="${{ steps.ver.outputs.name }}"
+          rm -rf dist && mkdir -p dist
           SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)
-          if [ -n "$SIGNER" ]; then "$SIGNER" verify --print-certs "$OUT" | head -4; fi
-          echo "file=${OUT}" >> $GITHUB_OUTPUT
+          for SRC in app/build/outputs/apk/release/*.apk; do
+            case "$SRC" in *-unsigned*) continue;; esac
+            [ -f "$SRC" ] || continue
+            BASE=$(basename "$SRC")
+            case "$BASE" in
+              *universal*) OUT="PrimeBox_Pro_v.${VER}.apk";;
+              *arm64-v8a*) OUT="PrimeBox_Pro_v.${VER}-arm64-v8a.apk";;
+              *armeabi-v7a*) OUT="PrimeBox_Pro_v.${VER}-armeabi-v7a.apk";;
+              *x86_64*) OUT="PrimeBox_Pro_v.${VER}-x86_64.apk";;
+              *x86*) OUT="PrimeBox_Pro_v.${VER}-x86.apk";;
+              *) OUT="PrimeBox_Pro_v.${VER}.apk";;
+            esac
+            cp "$SRC" "dist/$OUT"
+            if [ -n "$SIGNER" ]; then "$SIGNER" verify --print-certs "dist/$OUT" | head -2; fi
+          done
+          ls -lh dist
+          echo "file=$(ls dist/*.apk | head -1)" >> $GITHUB_OUTPUT
+          {
+            echo "files<<EOF"
+            ls dist/*.apk
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
 
       - name: Dex2C native conversion (best effort)
         env:
@@ -84,8 +101,6 @@ jobs:
           ALIAS: ${{ secrets.ALIAS }}
         run: |
           set +e
-          APK="${{ steps.apk.outputs.file }}"
-          echo "dex2c target: $APK"
           python3 -m pip install --quiet androguard > /dev/null 2>&1
           git clone --depth 1 https://github.com/codehasan/dex2c.git "$RUNNER_TEMP/dex2c" > /dev/null 2>&1
           wget -q -O "$RUNNER_TEMP/dex2c/tools/apktool.jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
@@ -107,16 +122,21 @@ jobs:
           json.dump(cfg, open(path, "w"), indent=1)
           EOF
           printf 'com/primebox/app/pro/security/.*;.*\n!com/primebox/app/pro/security/SecurityNative;.*\n' > "$RUNNER_TEMP/dex2c/filter.txt"
-          cd "$RUNNER_TEMP/dex2c"
-          python3 dcc.py -a "$GITHUB_WORKSPACE/$APK" -o "$GITHUB_WORKSPACE/dex2c-out.apk" > "$RUNNER_TEMP/dex2c.log" 2>&1
-          tail -25 "$RUNNER_TEMP/dex2c.log"
           SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)
-          if [ -f "$GITHUB_WORKSPACE/dex2c-out.apk" ] && "$SIGNER" verify "$GITHUB_WORKSPACE/dex2c-out.apk" > /dev/null 2>&1; then
-            mv "$GITHUB_WORKSPACE/dex2c-out.apk" "$GITHUB_WORKSPACE/$APK"
-            echo "dex2c applied"
-          else
-            echo "dex2c not applied - keeping the normal APK"
-          fi
+          cd "$RUNNER_TEMP/dex2c"
+          for APK in $GITHUB_WORKSPACE/dist/*.apk; do
+            NAME=$(basename "$APK")
+            echo "dex2c target: $NAME"
+            rm -f "$RUNNER_TEMP/dex2c-out.apk"
+            python3 dcc.py -a "$APK" -o "$RUNNER_TEMP/dex2c-out.apk" > "$RUNNER_TEMP/dex2c.log" 2>&1
+            tail -5 "$RUNNER_TEMP/dex2c.log"
+            if [ -f "$RUNNER_TEMP/dex2c-out.apk" ] && "$SIGNER" verify "$RUNNER_TEMP/dex2c-out.apk" > /dev/null 2>&1; then
+              mv "$RUNNER_TEMP/dex2c-out.apk" "$APK"
+              echo "dex2c applied: $NAME"
+            else
+              echo "dex2c not applied - keeping the normal APK: $NAME"
+            fi
+          done
 
       - name: Publish to the shared release
         env:
@@ -125,7 +145,7 @@ jobs:
           gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1 \
             || gh release create latest --repo "${{ github.repository }}" \
                  --title "PrimeBox Pro - latest" --notes "Every platform, newest build."
-          gh release upload latest app/build/outputs/apk/**/*.apk --repo "${{ github.repository }}" --clobber || true
+          gh release upload latest dist/*.apk --repo "${{ github.repository }}" --clobber || true
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
@@ -135,5 +155,5 @@ jobs:
           body: |
             versionCode: ${{ steps.ver.outputs.code }}
             built from: PrimeBox-Pro
-          files: ${{ steps.apk.outputs.file }}
+          files: ${{ steps.apk.outputs.files }}
           make_latest: false

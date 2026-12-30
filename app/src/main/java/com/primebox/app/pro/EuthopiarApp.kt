@@ -110,6 +110,10 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                 com.primebox.app.pro.data.logging.AppLog.start(this)
             }
         } catch (_: Throwable) {}
+        // After an update the new version starts here: delete the APKs the updater left behind.
+        try {
+            com.primebox.app.pro.data.update.AppUpdateManager.getInstance(this).cleanupOldUpdateApks()
+        } catch (_: Throwable) {}
         com.primebox.app.pro.ui.splash.SplashArtworkCache.preload(this)
         com.primebox.app.pro.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
         // Lightweight non-blocking reference wiring on main thread

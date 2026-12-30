@@ -54,6 +54,17 @@ android {
         }
     }
 
+    // One APK per ABI (plus the universal one): the updater picks the APK that matches
+    // the phone, so a 13 MB arm64 build replaces the 49 MB four-ABI one.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

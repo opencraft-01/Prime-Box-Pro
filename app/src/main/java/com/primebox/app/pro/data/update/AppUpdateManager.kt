@@ -82,6 +82,22 @@ sealed interface ApkDownloadState {
 
 
 /** Turns "pro-v1.0.16", "v1.0.16" or "nightly-v1.0.3" into "1.0.16" / "1.0.3". */
+/** The ABI this phone actually runs, e.g. "arm64-v8a". */
+fun deviceAbi(): String =
+    try {
+        Build.SUPPORTED_ABIS.firstOrNull()?.lowercase(Locale.US) ?: "arm64-v8a"
+    } catch (_: Throwable) {
+        "arm64-v8a"
+}
+
+private val KNOWN_ABI_TOKENS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+/** True when the asset name belongs to a specific ABI (not the universal APK). */
+private fun assetAbiOf(name: String): String? {
+    val lower = name.lowercase(Locale.US)
+    return KNOWN_ABI_TOKENS.firstOrNull { lower.contains(it) }
+}
+
 fun cleanVersionTag(tag: String): String {
     val trimmed = tag.trim()
     val match = Regex("""(\d+(?:\.\d+)*)""").find(trimmed)
@@ -294,7 +310,12 @@ class AppUpdateManager private constructor(private val context: Context) {
                     ?: return null
                 if (!entry.optBoolean("available", false)) return null
                 val version = entry.optString("version", "").trim()
-                val url = entry.optString("url", "").trim()
+                val abi = deviceAbi()
+                val abiUrls = entry.optJSONObject("urls")
+                val abiUrl = abiUrls?.optString(abi)?.trim().orEmpty().ifBlank {
+                    abiUrls?.optString("universal")?.trim().orEmpty()
+                }
+                val url = abiUrl.ifBlank { entry.optString("url", "").trim() }
                 if (version.isBlank() || url.isBlank()) return null
                 ReleaseInfo(
                     tagName = "pro-v$version",
@@ -326,14 +347,26 @@ class AppUpdateManager private constructor(private val context: Context) {
 
         val assets = json.optJSONArray("assets")
         if (assets != null) {
+            val apks = ArrayList<Triple<String, String, Long>>()
             for (i in 0 until assets.length()) {
                 val asset = assets.getJSONObject(i)
                 val assetName = asset.optString("name", "")
                 if (assetName.endsWith(".apk", ignoreCase = true)) {
-                    apkDownloadUrl = asset.optString("browser_download_url", null)
-                    apkSizeBytes = asset.optLong("size", 0L)
-                    break
+                    val url = asset.optString("browser_download_url", "")
+                    if (url.isNotBlank()) {
+                        apks.add(Triple(assetName, url, asset.optLong("size", 0L)))
+                    }
                 }
+            }
+            // Pick the APK built for this phone's ABI; fall back to the universal one,
+            // then to any APK when the release only has one file.
+            val abi = deviceAbi()
+            val chosen = apks.firstOrNull { assetAbiOf(it.first) == abi }
+                ?: apks.firstOrNull { assetAbiOf(it.first) == null }
+                ?: apks.firstOrNull()
+            if (chosen != null) {
+                apkDownloadUrl = chosen.second
+                apkSizeBytes = chosen.third
             }
         }
 
@@ -594,6 +627,21 @@ class AppUpdateManager private constructor(private val context: Context) {
 
     fun resetDownloadState() {
         _downloadState.value = ApkDownloadState.Idle
+    }
+
+    /**
+     * Deletes every APK left in the update cache. After an update the new version starts
+     * this runs, so the installed APK and any older downloads are removed for good.
+     */
+    fun cleanupOldUpdateApks() {
+        try {
+            val dir = File(context.cacheDir, "updates")
+            if (!dir.exists()) return
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile) f.delete()
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     companion object {
