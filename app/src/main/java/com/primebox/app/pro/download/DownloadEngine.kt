@@ -346,7 +346,8 @@ class DownloadEngine(private val context: Context) {
         }
         activeJobs[item.id]?.cancel()
 
-        val job = scope.launch {
+        var job: Job? = null
+        job = scope.launch {
             try {
                 val (extractedUrl, extractedHeaders) = com.primebox.app.pro.core.network.PlayerPlaybackNetworking.extractUrlAndInlineHeaders(
                     item.streamUrl,
@@ -380,7 +381,9 @@ class DownloadEngine(private val context: Context) {
             } catch (e: Exception) {
                 onError(e.localizedMessage ?: "Download failed: connection interrupted")
             } finally {
-                activeJobs.remove(item.id)
+                // Only drop our own entry: a paused job finishing after a resume must not
+                // remove the freshly started job (that made pause/resume do nothing).
+                if (activeJobs[item.id] === job) activeJobs.remove(item.id)
             }
         }
 
@@ -1016,7 +1019,10 @@ class DownloadEngine(private val context: Context) {
                                                     if (elapsed >= 400L) {
                                                         val currentTransfer = transferredBytes.get()
                                                         val speed = if (elapsed > 0L) ((currentTransfer - lastBytes) * 1000L / elapsed) else 0L
-                                                        val downloaded = completedBytes.get() + chunkBytes
+                                                        // Global bytes (bytes on disk at session start + everything
+                                                        // read this session) so the number never jumps between
+                                                        // workers — a per-worker counter bounced the UI around.
+                                                        val downloaded = resumedBytes + currentTransfer
                                                         onProgress(downloaded.coerceAtMost(total), total,
                                                             (downloaded.toFloat() / total * 100f).coerceIn(0f, 100f),
                                                             formatSpeed(speed))
@@ -1054,7 +1060,7 @@ class DownloadEngine(private val context: Context) {
                         if (!success && error.get() == null) {
                             error.compareAndSet(null, "Download interrupted: ${lastFailure?.localizedMessage ?: "range request failed"}")
                         }
-                        val downloaded = completedBytes.get()
+                        val downloaded = resumedBytes + transferredBytes.get()
                         val now = android.os.SystemClock.elapsedRealtime()
                         synchronized(progressLock) {
                             val elapsed = now - lastUpdate
@@ -1087,7 +1093,7 @@ class DownloadEngine(private val context: Context) {
                     prevBytes = nowBytes
                     prevAt = nowAt
                     val status = controller.onSample(rate, 0)
-                    val done = completedBytes.get()
+                    val done = resumedBytes + transferredBytes.get()
                     onProgress(done.coerceAtMost(total), total, (done.toFloat() / total * 100f).coerceIn(0f, 100f), status)
                 }
             }

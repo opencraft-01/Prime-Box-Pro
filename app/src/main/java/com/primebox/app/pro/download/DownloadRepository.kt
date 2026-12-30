@@ -495,17 +495,22 @@ class DownloadRepository private constructor(private val context: Context) {
             item = item,
             onProgress = { bytesDownloaded, totalBytes, percent, speed ->
                 val resolvedTotal = if (totalBytes > 0L) totalBytes else fallbackTotalBytes
-                _downloads.update { list ->
-                    list.map {
-                        if (it.id == id) {
-                            it.copy(
-                                state = DownloadState.DOWNLOADING,
-                                bytesDownloaded = bytesDownloaded,
-                                totalBytes = resolvedTotal,
-                                progressPercentage = percent,
-                                speed = speed
-                            )
-                        } else it
+                // A paused item must stay paused: a late progress callback from the job that
+                // is still unwinding used to flip it back to DOWNLOADING right after Pause.
+                val pausedNow = _downloads.value.firstOrNull { it.id == id }?.state == DownloadState.PAUSED
+                if (!pausedNow) {
+                    _downloads.update { list ->
+                        list.map {
+                            if (it.id == id) {
+                                it.copy(
+                                    state = DownloadState.DOWNLOADING,
+                                    bytesDownloaded = bytesDownloaded,
+                                    totalBytes = resolvedTotal,
+                                    progressPercentage = percent,
+                                    speed = speed
+                                )
+                            } else it
+                        }
                     }
                 }
                 val now = System.currentTimeMillis()
