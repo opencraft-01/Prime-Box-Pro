@@ -122,7 +122,6 @@ fun DownloadSourcesSheet(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val clipboardManager = LocalClipboardManager.current
 
     val downloadRepository = remember { DownloadRepository.getInstance(context) }
     val preferencesRepository = remember { PreferencesRepository.getInstance(context) }
@@ -307,15 +306,6 @@ fun DownloadSourcesSheet(
         }
     }
 
-    val onLongClickCopy: (StreamItem) -> Unit = { stream ->
-        val link = stream.effectiveMagnetOrHash ?: stream.playableDirectUrl ?: stream.url
-        if (!link.isNullOrBlank()) {
-            clipboardManager.setText(AnnotatedString(link))
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     val onRetry = {
         StreamsRepository.load(
             type = mediaType,
@@ -382,7 +372,6 @@ fun DownloadSourcesSheet(
                 isAnyLoading = streamsUiState.isAnyLoading,
                 showP2pTab = p2pEnabled || hasActiveDebrid,
                 onDownloadClick = handleStreamDownload,
-                onLongClick = onLongClickCopy,
                 onRetry = onRetry,
                 playMode = playMode
             )
