@@ -200,12 +200,60 @@ class EuthopiarDownloadService : Service() {
             }
         }
 
+        private val thumbnailCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
+        private val thumbnailLoading = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+        /** Centre-crops a bitmap to 16:9 so the notification picture keeps the film ratio. */
+        private fun cropTo16x9(src: android.graphics.Bitmap): android.graphics.Bitmap {
+            val w = src.width
+            val h = src.height
+            if (w <= 0 || h <= 0) return src
+            val target = 16f / 9f
+            val ratio = w.toFloat() / h.toFloat()
+            return try {
+                if (ratio > target) {
+                    val newW = (h * target).toInt().coerceAtLeast(1)
+                    android.graphics.Bitmap.createBitmap(src, (w - newW) / 2, 0, newW, h)
+                } else {
+                    val newH = (w / target).toInt().coerceAtLeast(1)
+                    android.graphics.Bitmap.createBitmap(src, 0, (h - newH) / 2, w, newH)
+                }
+            } catch (_: Throwable) {
+                src
+            }
+        }
+
+        private fun loadThumbnailAsync(url: String, onReady: (android.graphics.Bitmap) -> Unit) {
+            thumbnailCache[url]?.let { onReady(it); return }
+            if (thumbnailLoading.putIfAbsent(url, true) != null) return
+            Thread {
+                try {
+                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+                    conn.inputStream.use { input ->
+                        val bmp = android.graphics.BitmapFactory.decodeStream(input)
+                        if (bmp != null) {
+                            val cropped = cropTo16x9(bmp)
+                            thumbnailCache[url] = cropped
+                            onReady(cropped)
+                        }
+                    }
+                } catch (_: Throwable) {
+                } finally {
+                    thumbnailLoading.remove(url)
+                }
+            }.start()
+        }
+
         fun updateProgress(
             context: Context,
             title: String,
             subtitle: String,
             progress: Int,
-            downloadId: String
+            downloadId: String,
+            thumbnailUrl: String? = null
         ) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
@@ -241,7 +289,15 @@ class EuthopiarDownloadService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            val thumb = thumbnailUrl?.let { thumbnailCache[it] }
+            if (thumb == null && !thumbnailUrl.isNullOrBlank()) {
+                // Load the 16:9 thumbnail once, then re-post the same notification with it.
+                loadThumbnailAsync(thumbnailUrl) {
+                    updateProgress(context, title, subtitle, progress, downloadId, thumbnailUrl)
+                }
+            }
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(subtitle)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -251,9 +307,16 @@ class EuthopiarDownloadService : Service() {
                 .setContentIntent(contentPendingIntent)
                 .addAction(android.R.drawable.ic_media_pause, "Pause", pausePendingIntent)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelPendingIntent)
-                .build()
+            if (thumb != null) {
+                builder.setLargeIcon(thumb)
+                builder.setStyle(
+                    NotificationCompat.BigPictureStyle()
+                        .bigPicture(thumb)
+                        .setSummaryText(subtitle)
+                )
+            }
 
-            manager.notify(NOTIFICATION_ID, notification)
+            manager.notify(NOTIFICATION_ID, builder.build())
         }
 
         fun notifyComplete(context: Context, title: String) {

@@ -529,7 +529,8 @@ class DownloadRepository private constructor(private val context: Context) {
                         title = item.title,
                         subtitle = subText,
                         progress = pctInt,
-                        downloadId = id
+                        downloadId = id,
+                        thumbnailUrl = item.backdropUrl ?: item.posterUrl
                     )
                 }
             },
