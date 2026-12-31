@@ -62,7 +62,7 @@ object HoldPreviewController {
                 id = item.id,
                 type = item.type,
                 title = item.title,
-                posterUrl = item.posterUrl ?: item.backdropUrl,
+                posterUrl = item.posterUrl,
                 trailerUrl = null
             )
         )
