@@ -147,7 +147,9 @@ data class MediaDetail(
     val trailerUrl: String? = null,
     val trailers: List<MediaTrailer> = emptyList(),
     val seasonPosters: Map<Int, String> = emptyMap(),
-    val directors: List<String> = emptyList()
+    val directors: List<String> = emptyList(),
+    val originalLanguage: String? = null,
+    val originCountry: List<String> = emptyList()
 )
 
 @Immutable
