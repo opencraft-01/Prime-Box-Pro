@@ -152,7 +152,7 @@ fun HoldPreviewOverlay(
                         modifier = Modifier.fillMaxSize(),
                         startMuted = true,
                         autoPlay = true,
-                        posterUrl = item.posterUrl ?: item.backdropUrl,
+                        posterUrl = item.posterUrl,
                         showBuiltInTopChrome = false
                     )
                 } else {
