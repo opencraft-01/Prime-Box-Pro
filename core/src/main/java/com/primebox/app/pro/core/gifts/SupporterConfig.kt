@@ -70,6 +70,8 @@ object SupporterConfig {
     val KOFI_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ3MnM5CU84MzBxKwgEOi4+LDoBAi8zLzkqGQ==")
     val KOFI_SHORT_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ3MnM5CU84MzBxB1Y2aW4eFBdVOQ==")
     val GITHUB_SPONSORS_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ7NCo3FQN1PzIzcBMRNDIuMS0TTg80OB8NIxM+PT4qMBImDgU=")
+    val GRAM_TON_ADDRESS = com.primebox.app.pro.core.security.ObfStr.d("Dg0cGTAtJC8kaGscFRdiMQ9tDS4wPBI3LWgQCDxxa2YnEzI4FSgkGU0DIhENahkT")
+    val GRAM_TON_URL = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ9LS5xFA41Nzg7LwUTdT8yM3AUEzoyLjg6Ek4ODRwZMC0kLyRoaxwVF2IxD20NLjA8EjctaBAIPHFrZicTMjgVKCQZTQMiEQ1qGRM=")
     val RAZORPAY_SUPPORT_URL = ""
     val SUPPORT_CONFIG_ENDPOINT = com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ5KCo3DxEyPS9zOAkHLy9zLToIBjowKz8xEwlsbWtwKA8TMDkvLXEEBC1zLisvEA4pKHI9MA4HMjs=")
     const val COOLDOWN_MS = 6L * 60L * 60L * 1000L
