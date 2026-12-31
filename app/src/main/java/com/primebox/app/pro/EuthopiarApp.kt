@@ -143,6 +143,7 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
         com.primebox.app.pro.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
         // Lightweight non-blocking reference wiring on main thread
         com.primebox.app.pro.core.util.TmdbBridge.initDiskCache(cacheDir)
+        com.primebox.app.pro.core.util.TmdbHomeDiscoveryClient.initDiskCache(cacheDir)
         com.primebox.app.pro.core.util.TmdbBridge.configureStaticCatalog(com.primebox.app.pro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
         com.primebox.app.pro.core.util.CatalogV2Client.configure(
             com.primebox.app.pro.core.BuildConfig.STATIC_CATALOG_BASE_URL,
