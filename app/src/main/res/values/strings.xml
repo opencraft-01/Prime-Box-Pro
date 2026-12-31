@@ -952,4 +952,5 @@
     <string name="settings_details_layout_title">Media details layout</string>
     <string name="settings_page_applog_title">App log</string>
     <string name="settings_page_applog_subtitle">Live developer log (admin only)</string>
+    <string name="action_see_all">See all</string>
 </resources>
