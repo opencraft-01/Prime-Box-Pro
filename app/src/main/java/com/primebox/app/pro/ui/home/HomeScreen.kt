@@ -118,6 +118,7 @@ fun HomeScreen(
     onNavigateToPluginManager: (() -> Unit)? = null,
     onOpenGiftBox: (() -> Unit)? = null,
     onOpenRecommender: (() -> Unit)? = null,
+    onOpenCatalogRail: ((String, List<MediaItem>, com.primebox.app.pro.core.model.StreamingProvider) -> Unit)? = null,
     viewModel: HomeViewModel = viewModel(),
     registry: PluginRegistry = PluginRegistry.Default,
     liquidBackdropController: LiquidBackdropController? = null,
@@ -816,6 +817,9 @@ fun HomeScreen(
                                         sectionLabelStyle = sectionLabelStyle,
                                         onItemClick = { onMediaClick(it) },
                                         onItemLongClick = { quickActionItem = it },
+                                        onSeeAllClick = if (onOpenCatalogRail != null) {
+                                            { onOpenCatalogRail(row.title, row.items, selectedStreamingProvider) }
+                                        } else null,
                                         modifier = Modifier.gpuStaggeredEntrance(
                                             key = rowKey,
                                             index = stagger,

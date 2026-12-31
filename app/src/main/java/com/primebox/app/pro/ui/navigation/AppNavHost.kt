@@ -320,7 +320,7 @@ fun AppNavHost(
     val visibleEntries by navController.visibleEntries.collectAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: NavTab.HOME.route
     val isFullscreenRoute: (String?) -> Boolean = { route ->
-        route != null && (route.startsWith("details") || route.startsWith("player") || route.startsWith("settings/") || route.startsWith("recommender"))
+        route != null && (route.startsWith("details") || route.startsWith("player") || route.startsWith("settings/") || route.startsWith("recommender") || route.startsWith("catalog_rail"))
     }
     val isFullscreen = isFullscreenRoute(currentRoute)
     val isAnyFullscreenVisible = isFullscreen || visibleEntries.any { isFullscreenRoute(it.destination.route) }
@@ -832,6 +832,20 @@ fun AppNavHost(
                     ) liquidBackdropController else null,
                     onOpenGiftBox = { navController.navigateSafely("settings/gifts") },
                     onOpenRecommender = { navController.navigateSafely("recommender") },
+                    onOpenCatalogRail = { title, items, provider ->
+                        val key = "${provider.id}|$title"
+                        com.primebox.app.pro.ui.home.CatalogRailSession.payload =
+                            com.primebox.app.pro.ui.home.CatalogRailSession.Payload(
+                                key = key,
+                                title = title,
+                                initialItems = items,
+                                provider = provider,
+                                presets = com.primebox.app.pro.core.util.TmdbBridge.activeRegionPresets
+                            )
+                        navController.navigateSafely(
+                            "catalog_rail?key=${rfc3986Encode(key)}&title=${rfc3986Encode(title)}&provider=${rfc3986Encode(provider.id)}"
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .then(this@composable.cardDepthBlur())
@@ -1404,6 +1418,37 @@ fun AppNavHost(
                         launchSingleTop = true
                     }
                 }
+            }
+
+            composable(
+                route = "catalog_rail?key={key}&title={title}&provider={provider}",
+                arguments = listOf(
+                    navArgument("key") { type = NavType.StringType; nullable = true; defaultValue = "" },
+                    navArgument("title") { type = NavType.StringType; nullable = true; defaultValue = "" },
+                    navArgument("provider") { type = NavType.StringType; nullable = true; defaultValue = "" }
+                )
+            ) { backStackEntry ->
+                val railKey = backStackEntry.arguments?.getString("key").orEmpty()
+                val railTitle = backStackEntry.arguments?.getString("title").orEmpty()
+                val railProvider = backStackEntry.arguments?.getString("provider").orEmpty()
+                com.primebox.app.pro.ui.home.CatalogRailScreen(
+                    routeKey = railKey,
+                    fallbackTitle = railTitle,
+                    fallbackProviderId = railProvider,
+                    onBack = { navController.popBackStack() },
+                    onMediaClick = { item ->
+                        navController.navigateSafely(
+                            buildDetailsRoute(
+                                mediaId = item.id,
+                                provider = item.provider,
+                                type = item.type.name,
+                                title = item.title,
+                                posterUrl = item.posterUrl ?: item.backdropUrl,
+                                logoUrl = item.logoUrl
+                            )
+                        )
+                    }
+                )
             }
 
             composable(
