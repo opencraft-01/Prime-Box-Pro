@@ -77,7 +77,8 @@ fun AboutSettingsPage(
     modifier: Modifier = Modifier,
     onNavigateToUpdates: (() -> Unit)? = null,
     onNavigateToSupporters: (() -> Unit)? = null,
-    onOpenLicenses: (() -> Unit)? = null
+    onOpenLicenses: (() -> Unit)? = null,
+    onOpenSupport: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
@@ -201,7 +202,7 @@ fun AboutSettingsPage(
         OpenSettingsRow(
             title = "Support PrimeBox Pro",
             subtitle = "Support via Buy Me a Coffee or Razorpay and help keep the application free",
-            onClick = { showSupportSheet = true },
+            onClick = { if (onOpenSupport != null) onOpenSupport() else showSupportSheet = true },
             trailingContent = {
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,

@@ -1764,7 +1764,18 @@ fun AppNavHost(
                     onBack = { navController.popBackStack() },
                     onNavigateToUpdates = { navController.navigateSafely("settings/updates") },
                     onNavigateToSupporters = { navController.navigateSafely("settings/supporters") },
-                    onOpenLicenses = { navController.navigateSafely("settings/about/licenses") }
+                    onOpenLicenses = { navController.navigateSafely("settings/about/licenses") },
+                    onOpenSupport = { navController.navigateSafely("settings/support") }
+                )
+            }
+
+            composable(
+                route = "settings/support"
+            ) {
+                com.primebox.app.pro.ui.settings.pages.SupportHubPage(
+                    onBack = { navController.popBackStack() },
+                    onOpenSupportersWall = { navController.navigateSafely("settings/supporters") },
+                    onOpenGiftBox = { navController.navigateSafely("settings/gifts") }
                 )
             }
 
