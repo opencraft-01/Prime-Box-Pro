@@ -238,6 +238,41 @@ object AppIconManager {
     }
 
     /**
+     * Guarantees exactly one launcher alias is enabled. After an app update the manifest's
+     * default alias can be active again while the previously chosen alias is still enabled,
+     * which showed two identical app icons on the home screen. Runs on every app start.
+     */
+    fun ensureSingleLauncherIcon(context: Context, preferredId: String? = null) {
+        try {
+            val stored = findById(preferredId) ?: findById(getActiveIconId(context)) ?: allIcons.first()
+            if (!isAliasInstalled(context, stored)) return
+            val pm = context.packageManager
+            val pkg = context.packageName
+            // Enable the wanted alias first so the launcher never loses its entry point.
+            pm.setComponentEnabledSetting(
+                ComponentName(pkg, stored.aliasClassName),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+            for (icon in allIcons) {
+                if (icon.id == stored.id) continue
+                val other = ComponentName(pkg, icon.aliasClassName)
+                val installed = isAliasInstalled(context, icon)
+                if (!installed) continue
+                val current = pm.getComponentEnabledSetting(other)
+                if (current != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                    pm.setComponentEnabledSetting(
+                        other,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP,
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
      * Ensures a signed-out or revoked device does not remain on a premium launcher alias.
      */
     fun enforceEntitlementIfNeeded(context: Context, entitlements: EntitlementSnapshot) {
