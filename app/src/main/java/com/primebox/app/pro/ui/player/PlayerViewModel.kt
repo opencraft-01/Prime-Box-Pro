@@ -467,6 +467,8 @@ class PlayerViewModel(
     private var currentOriginalLanguage: String? = null
     @Volatile
     private var isUserDebridActiveCached: Boolean = false
+    @Volatile
+    private var debridStreamsFirstCached: Boolean = true
 
     private fun isUserDebridActive(): Boolean {
         if (isUserDebridActiveCached) return true
@@ -475,6 +477,7 @@ class PlayerViewModel(
     }
 
     private suspend fun resolveUserHasDebrid(): Boolean {
+        debridStreamsFirstCached = preferencesRepository.debridStreamsFirst.firstOrNull() ?: true
         val debridEnabled = preferencesRepository.debridEnabled.firstOrNull() ?: false
         if (!debridEnabled) {
             isUserDebridActiveCached = false
@@ -6691,9 +6694,23 @@ class PlayerViewModel(
         //   -> "Best for the user" score (health/seeders, match, preferred resolution, cached debrid)
         //   -> raw matchScore -> Release type (REMUX/DV/HDR) -> Seeders -> Name
         // A wrong-title release can therefore never outrank a verified one just for being 4K.
+        val addonOrderIndex = com.primebox.app.pro.core.streams.StreamPriorityPolicy.buildAddonOrderIndex(
+            com.primebox.app.pro.core.addons.AddonRepository.getInstanceOrNull()?.uiState?.value?.addons.orEmpty()
+        )
         val userScores: Map<String, Double> = tier1Deduped.associate { opt ->
-            val cachedBonus = if (hasDebrid && (opt.isCached || opt.streamSource.isCached)) 150.0 else 0.0
-            opt.id to (scoreServerForInitialAutoPlay(opt, hasDebrid, sortPrefHeight) + cachedBonus)
+            val optAddonIdx = com.primebox.app.pro.core.streams.StreamPriorityPolicy.resolveAddonPriorityIndex(
+                addonId = opt.streamSource.addonId,
+                addonName = opt.streamSource.addonName,
+                addonNames = opt.addonNames,
+                orderIndex = addonOrderIndex
+            )
+            val priorityBonus = com.primebox.app.pro.core.streams.StreamPriorityPolicy.autoPlayPriorityBonus(
+                isCached = opt.isCached || opt.streamSource.isCached,
+                hasDebrid = hasDebrid,
+                debridStreamsFirst = debridStreamsFirstCached,
+                addonPriorityIndex = optAddonIdx
+            )
+            opt.id to (scoreServerForInitialAutoPlay(opt, hasDebrid, sortPrefHeight) + priorityBonus)
         }
         return tier1Deduped.sortedWith(
             compareBy<ServerSourceOption> { opt ->
@@ -6703,6 +6720,12 @@ class PlayerViewModel(
                     m >= 0.65 -> 1
                     else -> 2
                 }
+            }.thenBy { opt ->
+                com.primebox.app.pro.core.streams.StreamPriorityPolicy.debridPriorityBucket(
+                    isCached = opt.isCached || opt.streamSource.isCached,
+                    hasDebrid = hasDebrid,
+                    debridStreamsFirst = debridStreamsFirstCached
+                )
             }.thenBy { opt ->
                 val res = opt.resolutionLabel.lowercase()
                 when {
@@ -6730,6 +6753,13 @@ class PlayerViewModel(
                 opt.streamSource.matchScore
             }.thenByDescending { opt ->
                 opt.seeders ?: opt.streamSource.seeders ?: 0
+            }.thenBy { opt ->
+                com.primebox.app.pro.core.streams.StreamPriorityPolicy.resolveAddonPriorityIndex(
+                    addonId = opt.streamSource.addonId,
+                    addonName = opt.streamSource.addonName,
+                    addonNames = opt.addonNames,
+                    orderIndex = addonOrderIndex
+                )
             }.thenBy { opt ->
                 opt.serverName.lowercase()
             }

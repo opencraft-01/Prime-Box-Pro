@@ -234,6 +234,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val TORBOX_API_KEY = stringPreferencesKey("torbox_api_key")
         val ACTIVE_DEBRID_PROVIDER = stringPreferencesKey("active_debrid_provider")
         val DEBRID_ENABLED = booleanPreferencesKey("debrid_enabled")
+        val DEBRID_STREAMS_FIRST = booleanPreferencesKey("debrid_streams_first")
 
         // 1.3 Player Automations & External Subtitles
         val AUTO_SKIP_INTRO = booleanPreferencesKey("auto_skip_intro")
@@ -1317,6 +1318,15 @@ class PreferencesRepository private constructor(private val context: Context) {
 
     suspend fun setDebridEnabled(enabled: Boolean) {
         context.preferencesDataStore.edit { it[PreferencesKeys.DEBRID_ENABLED] = enabled }
+    }
+
+    /** Cached Debrid streams rank first when a Debrid account is active (default on). */
+    val debridStreamsFirst: Flow<Boolean> = context.preferencesDataStore.data
+        .map { it[PreferencesKeys.DEBRID_STREAMS_FIRST] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setDebridStreamsFirst(enabled: Boolean) {
+        context.preferencesDataStore.edit { it[PreferencesKeys.DEBRID_STREAMS_FIRST] = enabled }
     }
 
 
