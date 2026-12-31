@@ -100,6 +100,8 @@ fun PlaybackSettingsPage(
     val reduceMotion = LocalReduceMotion.current
 
     val defaultQuality by viewModel.defaultQuality.collectAsState()
+    val preferredAudioLanguage by viewModel.preferredAudioLanguage.collectAsState()
+    val preferredSubtitleLanguage by viewModel.preferredSubtitleLanguage.collectAsState()
     val autoPlayNext by viewModel.autoPlayNext.collectAsState()
     val autoSkipIntro by viewModel.autoSkipIntro.collectAsState()
     val skipIntroDuration by viewModel.skipIntroDuration.collectAsState()
@@ -315,6 +317,20 @@ fun PlaybackSettingsPage(
             hazeState = hazeState
         )
 
+        // 4b. Default audio language (opens the language picker page)
+        OpenSettingsRow(
+            title = "Default audio language",
+            subtitle = "Language picked for multi-audio sources",
+            onClick = { onOpenAudioLanguage?.invoke() },
+            trailingContent = {
+                Text(
+                    text = com.primebox.app.pro.ui.player.PlaybackLanguageOptions.labelForAudio(preferredAudioLanguage),
+                    style = AppTypography.bodyMedium,
+                    color = EuthopiarColors.TextWhite72
+                )
+            }
+        )
+
         // 5. Audio Passthrough Row
         OpenSettingsToggleRow(
             title = "Audio passthrough",
@@ -433,6 +449,20 @@ fun PlaybackSettingsPage(
 
         // Section 3: Subtitles & Captions
         OpenSettingsSectionHeader(title = "Subtitles & Captions")
+
+        // 0a. Default subtitle language (opens the language picker page)
+        OpenSettingsRow(
+            title = "Default subtitle language",
+            subtitle = "Preferred language for subtitles",
+            onClick = { onOpenSubtitleLanguage?.invoke() },
+            trailingContent = {
+                Text(
+                    text = com.primebox.app.pro.ui.player.PlaybackLanguageOptions.labelForSubtitle(preferredSubtitleLanguage),
+                    style = AppTypography.bodyMedium,
+                    color = EuthopiarColors.TextWhite72
+                )
+            }
+        )
 
         // 0. Quick 1-Tap Presets Strip
         val matchedPreset = remember(captionStyle) { SubtitlePreset.matchingPreset(captionStyle) }

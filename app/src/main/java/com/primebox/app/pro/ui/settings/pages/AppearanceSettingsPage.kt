@@ -151,7 +151,7 @@ fun AppearanceSettingsPage(
         OpenSettingsRow(
             title = stringResource(R.string.settings_app_language_title),
             subtitle = stringResource(R.string.settings_app_language_subtitle),
-            onClick = { showLanguageDialog = true },
+            onClick = { if (onOpenAppLanguage != null) onOpenAppLanguage() else showLanguageDialog = true },
             trailingContent = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
