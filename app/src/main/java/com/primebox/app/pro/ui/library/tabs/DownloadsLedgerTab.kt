@@ -36,6 +36,11 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -148,14 +153,28 @@ fun DownloadsLedgerTab(
         0f
     }
 
+    val sizeUnitContext = LocalContext.current
+    val sizeUnitPrefs = remember {
+        com.primebox.app.pro.data.preferences.PreferencesRepository.getInstance(sizeUnitContext)
+    }
+    val sizeUnitPref by sizeUnitPrefs.downloadSizeUnit.collectAsState(initial = "auto")
+    val sizeUnitScope = rememberCoroutineScope()
+    var showSizeUnitPopup by remember { mutableStateOf(false) }
+
     val appGb = totalAppBytes / (1024.0 * 1024.0 * 1024.0)
     val isUnderOneGb = appGb < 1.0 && totalAppBytes > 0
-    val targetHeroNumber = if (isUnderOneGb) {
+    // "gb" / "mb" force the unit from the size popup; "auto" keeps the under-1-GB rule.
+    val showInMb = when (sizeUnitPref) {
+        "mb" -> true
+        "gb" -> false
+        else -> isUnderOneGb
+    }
+    val targetHeroNumber = if (showInMb) {
         (totalAppBytes / (1024.0 * 1024.0)).toFloat()
     } else {
         appGb.toFloat()
     }
-    val heroUnit = if (isUnderOneGb) "MB" else "GB"
+    val heroUnit = if (showInMb) "MB" else "GB"
 
     val freeGb = (freeBytes / (1024.0 * 1024.0 * 1024.0)).toInt()
     val isStorageAlmostFull = hasReliableStorage && freeBytes in 0..(2L * 1024 * 1024 * 1024)
@@ -251,13 +270,20 @@ fun DownloadsLedgerTab(
 
                 val displayedNum = if (storageStats == null && totalAppBytes == 0L) {
                     "—"
-                } else if (isUnderOneGb) {
+                } else if (showInMb) {
                     heroNumberAnim.value.toInt().toString()
                 } else {
                     String.format(Locale.US, "%.1f", heroNumberAnim.value)
                 }
 
-                Row(verticalAlignment = Alignment.Bottom) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.pressable(
+                        scaleDown = 0.98f,
+                        role = Role.Button,
+                        onClick = { showSizeUnitPopup = true }
+                    )
+                ) {
                     Text(
                         text = displayedNum,
                         style = LibraryTypography.storageHeroNumeral64.tabularNumbers()
@@ -624,6 +650,117 @@ fun DownloadsLedgerTab(
                 TextButton(onClick = { galleryMessage = null }) { Text("OK") }
             }
         )
+    }
+
+    if (showSizeUnitPopup) {
+        SizeUnitPopup(
+            totalAppBytes = totalAppBytes,
+            currentUnit = if (showInMb) "mb" else "gb",
+            onPick = { unit ->
+                sizeUnitScope.launch { sizeUnitPrefs.setDownloadSizeUnit(unit) }
+                showSizeUnitPopup = false
+            },
+            onDismiss = { showSizeUnitPopup = false }
+        )
+    }
+}
+
+/**
+ * Swipeable two-page size-unit picker opened from the storage number on the Downloads page.
+ * Page 1 = GB ("1.3 GB"), page 2 = MB ("1331 MB"); tapping a page applies that unit.
+ */
+@Composable
+private fun SizeUnitPopup(
+    totalAppBytes: Long,
+    currentUnit: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        val pagerState = rememberPagerState(
+            initialPage = if (currentUnit == "mb") 1 else 0,
+            pageCount = { 2 }
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(ShapeM)
+                .background(EuthopiarColors.SurfaceElevated)
+                .padding(Dimens.spacing20),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Size display",
+                style = LibraryTypography.sectionLabel11,
+                color = LibraryColors.TextSecondary
+            )
+            Spacer(modifier = Modifier.height(Dimens.spacing12))
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth()
+            ) { page ->
+                val isGb = page == 0
+                val number = if (isGb) {
+                    String.format(Locale.US, "%.1f", totalAppBytes / (1024.0 * 1024.0 * 1024.0))
+                } else {
+                    (totalAppBytes / (1024.0 * 1024.0)).toString()
+                }
+                val unit = if (isGb) "GB" else "MB"
+                val selected = if (isGb) currentUnit == "gb" else currentUnit == "mb"
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.spacing8)
+                        .clip(ShapeM)
+                        .background(
+                            if (selected) LibraryColors.Crimson.copy(alpha = 0.18f)
+                            else EuthopiarColors.SurfaceHigh
+                        )
+                        .pressable(scaleDown = 0.98f, role = Role.Button) {
+                            onPick(if (isGb) "gb" else "mb")
+                        }
+                        .padding(vertical = Dimens.spacing24),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = number,
+                            style = LibraryTypography.storageHeroNumeral64.tabularNumbers()
+                        )
+                        Spacer(modifier = Modifier.width(Dimens.spacing8))
+                        Text(
+                            text = unit,
+                            style = LibraryTypography.storageHeroUnit18,
+                            modifier = Modifier.padding(bottom = Dimens.spacing8)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(Dimens.spacing8))
+                    Text(
+                        text = if (isGb) "Gigabytes" else "Megabytes",
+                        style = LibraryTypography.sectionLabel11,
+                        color = LibraryColors.TextSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(Dimens.spacing12))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)) {
+                repeat(2) { index ->
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (pagerState.currentPage == index) LibraryColors.TextPrimary
+                                else LibraryColors.TextSecondary.copy(alpha = 0.35f)
+                            )
+                    )
+                }
+            }
+        }
     }
 }
 

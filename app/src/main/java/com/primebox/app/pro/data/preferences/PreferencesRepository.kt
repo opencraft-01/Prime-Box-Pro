@@ -260,6 +260,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val SCREEN_SECURITY_ENABLED = booleanPreferencesKey("screen_security_enabled")
         val CONTENT_LANGUAGES = stringPreferencesKey("content_languages")
         val SELECTED_STREAMING_PROVIDER = stringPreferencesKey("selected_streaming_provider")
+        val DOWNLOAD_SIZE_UNIT = stringPreferencesKey("download_size_unit")
 
         // 1.4 Application Update Preferences
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
@@ -1803,6 +1804,22 @@ class PreferencesRepository private constructor(private val context: Context) {
     suspend fun setSelectedStreamingProviderId(providerId: String) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SELECTED_STREAMING_PROVIDER] = providerId.trim().lowercase().ifEmpty { "all" }
+        }
+    }
+
+    /** Size display unit for the Downloads page storage number: "auto" (default), "gb" or "mb". */
+    val downloadSizeUnit: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.DOWNLOAD_SIZE_UNIT] ?: "auto"
+        }
+        .distinctUntilChanged()
+
+    suspend fun setDownloadSizeUnit(unit: String) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.DOWNLOAD_SIZE_UNIT] = unit.trim().lowercase().ifEmpty { "auto" }
         }
     }
 
