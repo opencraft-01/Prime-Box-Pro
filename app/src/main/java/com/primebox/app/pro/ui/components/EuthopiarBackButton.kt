@@ -73,8 +73,7 @@ fun EuthopiarBackButton(
         reduceMotion = reduceMotion,
         enabled = enabled,
         size = EuthopiarBackButtonTokens.VisualSize,
-        cornerRadius = EuthopiarBackButtonTokens.CornerRadius,
-        scrollDockFraction = scrollDockFraction
+        cornerRadius = EuthopiarBackButtonTokens.CornerRadius
     ) { pressProgress ->
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,

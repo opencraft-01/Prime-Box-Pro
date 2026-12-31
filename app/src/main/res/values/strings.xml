@@ -344,6 +344,7 @@
 <string name="home_removed_continue_watching">Removed from Continue Watching</string>
 <string name="home_cleared_continue_watching">Cleared Continue Watching</string>
 <string name="action_undo">Undo</string>
+    <string name="home_all_loaded">All %1$d loaded</string>
 <string name="home_my_list_title">My List</string>
 <string name="home_my_list_subtitle">Your saved movies &amp; shows</string>
 <string name="home_my_list_eyebrow">Watchlist</string>
