@@ -153,6 +153,38 @@ class AddonRepository private constructor(private val context: Context) {
         }
     }
 
+    suspend fun moveAddon(manifestUrl: String, delta: Int): Boolean = withContext(Dispatchers.IO) {
+        var changed = false
+        mutex.withLock {
+            val reordered = com.primebox.app.pro.core.streams.StreamPriorityPolicy.moveAddonInList(
+                addons = _uiState.value.addons,
+                targetUrl = manifestUrl,
+                delta = delta,
+                normalizeUrl = Companion::normalizeAddonUrl
+            )
+            if (reordered != null) {
+                _uiState.update { state -> state.copy(addons = reordered) }
+                persist()
+                changed = true
+            }
+        }
+        changed
+    }
+
+    suspend fun reorderAddons(orderedUrls: List<String>) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val reordered = com.primebox.app.pro.core.streams.StreamPriorityPolicy.reorderAddonsSafely(
+                addons = _uiState.value.addons,
+                orderedUrls = orderedUrls,
+                normalizeUrl = Companion::normalizeAddonUrl
+            )
+            if (reordered != _uiState.value.addons) {
+                _uiState.update { state -> state.copy(addons = reordered) }
+                persist()
+            }
+        }
+    }
+
     suspend fun restoreAddons(newAddons: List<ManagedAddon>) = withContext(Dispatchers.IO) {
         if (newAddons.isEmpty()) return@withContext
         mutex.withLock {

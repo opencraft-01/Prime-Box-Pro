@@ -41,7 +41,8 @@ object StreamsRepository {
     ): String {
         val p2pEnabled = com.primebox.app.pro.core.p2p.P2pSettingsRepository.isP2pEnabled()
         val hasActiveDebrid = com.primebox.app.pro.core.debrid.DebridManager.hasActiveDebrid()
-        return "$type::$videoId::$season::$episode::$title::$year::$imdbId::p2p=$p2pEnabled::debrid=$hasActiveDebrid"
+        val langHash = com.primebox.app.pro.core.model.LanguageProfileStore.current().hash
+        return "$type::$videoId::$season::$episode::$title::$year::$imdbId::p2p=$p2pEnabled::debrid=$hasActiveDebrid::lang=$langHash"
     }
 
     fun load(
@@ -182,6 +183,25 @@ object StreamsRepository {
         if (_uiState.value.allStreams.isNotEmpty()) return
         if (prepared.isLiveTv || prepared.isCustomId) return
         val storage = JsPluginStorage.getInstanceOrNull() ?: return
+        // Tier 2: multi-audio / unknown-language sources only.
+        val multiOnly = prepared.scrapers.filter {
+            com.primebox.app.pro.core.model.LanguageTags.isMultiOrUnknown(it.contentLanguage)
+        }
+        if (multiOnly.isNotEmpty() && multiOnly.size < prepared.scrapers.size) {
+            val tier2 = prepared.copy(scrapers = multiOnly)
+            _uiState.update { current ->
+                current.copy(
+                    groups = buildInitialGroups(tier2),
+                    isAnyLoading = true,
+                    emptyStateReason = null,
+                    autoPlayStream = null,
+                    fallbackTier = 2
+                )
+            }
+            runStreamTasks(tier2, requestToken)
+            if (requestToken != activeRequestKey) return
+            if (_uiState.value.allStreams.isNotEmpty()) return
+        }
         val allScrapers = storage.getEnabledScrapersForType(prepared.normType, ignoreLanguage = true)
         if (allScrapers.size <= prepared.scrapers.size) return
         val tier3 = prepared.copy(scrapers = allScrapers)
