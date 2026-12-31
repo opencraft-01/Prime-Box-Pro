@@ -1724,7 +1724,16 @@ fun AppNavHost(
                 com.primebox.app.pro.ui.settings.pages.AboutSettingsPage(
                     onBack = { navController.popBackStack() },
                     onNavigateToUpdates = { navController.navigateSafely("settings/updates") },
-                    onNavigateToSupporters = { navController.navigateSafely("settings/supporters") }
+                    onNavigateToSupporters = { navController.navigateSafely("settings/supporters") },
+                    onOpenLicenses = { navController.navigateSafely("settings/about/licenses") }
+                )
+            }
+
+            composable(
+                route = "settings/about/licenses"
+            ) {
+                com.primebox.app.pro.ui.settings.pages.OpenSourceLicensesPage(
+                    onBack = { navController.popBackStack() }
                 )
             }
 

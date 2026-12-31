@@ -76,7 +76,8 @@ fun AboutSettingsPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateToUpdates: (() -> Unit)? = null,
-    onNavigateToSupporters: (() -> Unit)? = null
+    onNavigateToSupporters: (() -> Unit)? = null,
+    onOpenLicenses: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
@@ -258,7 +259,7 @@ fun AboutSettingsPage(
         OpenSettingsRow(
             title = "Open-Source Licenses",
             subtitle = "ExoPlayer, Jetpack Compose, Coil, Haze, Material3",
-            onClick = { showLicensesDialog = true },
+            onClick = { if (onOpenLicenses != null) onOpenLicenses() else showLicensesDialog = true },
             trailingContent = {
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,
