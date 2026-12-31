@@ -16,11 +16,47 @@ import com.primebox.app.pro.MainActivity
 
 class EuthopiarDownloadService : Service() {
 
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel(this)
+    }
+
+    /** Keeps the CPU awake so a download continues on the lock screen / screen off. */
+    private fun acquireWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return
+            wakeLock = pm.newWakeLock(
+                android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                "PrimeBox:downloads"
+            ).apply {
+                setReferenceCounted(false)
+                acquire(6 * 60 * 60 * 1000L)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.let { if (it.isHeld) it.release() }
+            wakeLock = null
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Swiping the app away must not stop an active download. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        releaseWakeLock()
+        super.onDestroy()
     }
 
     override fun onTimeout(startId: Int) {
@@ -45,6 +81,7 @@ class EuthopiarDownloadService : Service() {
 
         when (action) {
             ACTION_START -> {
+                acquireWakeLock()
                 val notification = buildNotification(this, "Preparing download...", "", 0, true)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ServiceCompat.startForeground(
@@ -73,6 +110,7 @@ class EuthopiarDownloadService : Service() {
                 }
             }
             ACTION_STOP_SERVICE -> {
+                releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }

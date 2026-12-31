@@ -390,6 +390,30 @@ class DownloadEngine(private val context: Context) {
         activeJobs[item.id] = job
     }
 
+    /**
+     * Bytes already on disk for this item (sequential .part, parallel chunk session or HLS
+     * segments). Used to seed the first progress callback so a resume never drops the UI to 0.
+     */
+    fun existingBytesOnDisk(item: DownloadItem): Long {
+        return try {
+            val dir = getDownloadDirectory()
+            val safeId = sanitizeFileId(item.id)
+            val part = File(dir, "$safeId.part")
+            val partBytes = if (part.exists()) part.length() else 0L
+            val chunkDir = File(dir, "$safeId.range-download")
+            val chunkBytes = if (chunkDir.exists()) {
+                chunkDir.listFiles()?.filter { it.name.startsWith("chunk-") }?.sumOf { it.length() } ?: 0L
+            } else 0L
+            val hlsDir = File(dir, safeId)
+            val hlsBytes = if (hlsDir.exists() && hlsDir.isDirectory) {
+                hlsDir.listFiles()?.filter { it.isFile && it.name != "index.m3u8" }?.sumOf { it.length() } ?: 0L
+            } else 0L
+            maxOf(partBytes, chunkBytes, hlsBytes)
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
     private suspend fun downloadDirectFile(
         item: DownloadItem,
         cleanUrl: String,
@@ -398,13 +422,17 @@ class DownloadEngine(private val context: Context) {
         onError: (errorMessage: String) -> Unit
     ) = withContext(Dispatchers.IO) {
         val queuedTotal = item.totalBytes.takeIf { it > 0L } ?: 0L
+        val alreadyOnDisk = existingBytesOnDisk(item)
+        val initialPct = if (queuedTotal > 0L) {
+            (alreadyOnDisk.toFloat() / queuedTotal * 100f).coerceIn(0f, 100f)
+        } else 0f
         if (directDownloadSemaphore.availablePermits <= 0) {
-            onProgress(0L, queuedTotal, 0f, "Queued...")
+            onProgress(alreadyOnDisk, queuedTotal, initialPct, "Queued...")
         } else {
-            onProgress(0L, queuedTotal, 0f, "Connecting...")
+            onProgress(alreadyOnDisk, queuedTotal, initialPct, if (alreadyOnDisk > 0L) "Resuming..." else "Connecting...")
         }
         directDownloadSemaphore.withPermit {
-            onProgress(0L, queuedTotal, 0f, "Connecting...")
+            onProgress(alreadyOnDisk, queuedTotal, initialPct, if (alreadyOnDisk > 0L) "Resuming..." else "Connecting...")
             val dir = getDownloadDirectory()
             if (!isDirectoryWritable(dir)) {
                 onError("Download folder is not writable")
@@ -1187,9 +1215,14 @@ class DownloadEngine(private val context: Context) {
         }
         val safeId = sanitizeFileId(item.id)
 
-        // Initial progress notification
+        // Initial progress notification — seeded from what is already on disk so a resume
+        // never flashes back to 0.
         val initialTotal = if (item.totalBytes > 0L) item.totalBytes else 0L
-        onProgress(0L, initialTotal, 0f, "Connecting...")
+        val alreadyOnDisk = existingBytesOnDisk(item)
+        val initialPct = if (initialTotal > 0L) {
+            (alreadyOnDisk.toFloat() / initialTotal * 100f).coerceIn(0f, 100f)
+        } else 0f
+        onProgress(alreadyOnDisk, initialTotal, initialPct, if (alreadyOnDisk > 0L) "Resuming..." else "Connecting...")
 
         // 1. Fetch playlist with transient retry & token refresh support
         val primaryPlaylistFetch = fetchTextWithRetry(item, cleanUrl)

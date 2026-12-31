@@ -502,11 +502,15 @@ class DownloadRepository private constructor(private val context: Context) {
                     _downloads.update { list ->
                         list.map {
                             if (it.id == id) {
+                                // Progress must never go backwards: a resume used to report a
+                                // low value for a moment and the list fell back to 0%.
+                                val monotonicBytes = maxOf(bytesDownloaded, it.bytesDownloaded)
+                                val monotonicPct = maxOf(percent, it.progressPercentage)
                                 it.copy(
                                     state = DownloadState.DOWNLOADING,
-                                    bytesDownloaded = bytesDownloaded,
+                                    bytesDownloaded = monotonicBytes,
                                     totalBytes = resolvedTotal,
-                                    progressPercentage = percent,
+                                    progressPercentage = monotonicPct,
                                     speed = speed
                                 )
                             } else it
