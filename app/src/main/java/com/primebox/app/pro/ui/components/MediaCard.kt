@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -167,7 +168,8 @@ fun MediaCard(
     item: MediaItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    enableHoldPreview: Boolean = false
 ) {
     val scaleMode = LocalCardScaleMode.current
     val cardWidth = CardDimensions.verticalWidth(scaleMode)
@@ -199,6 +201,23 @@ fun MediaCard(
             .semantics(mergeDescendants = true) {
                 contentDescription = a11yDescription
             }
+            .then(
+                if (enableHoldPreview) {
+                    Modifier.pointerInput(item.id) {
+                        androidx.compose.foundation.gestures.awaitEachGesture {
+                            androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+                            val releasedEarly = withTimeoutOrNull(380L) {
+                                androidx.compose.foundation.gestures.waitForUpOrCancellation()
+                            }
+                            if (releasedEarly == null) {
+                                com.primebox.app.pro.ui.longpress.HoldPreviewController.show(item)
+                                androidx.compose.foundation.gestures.waitForUpOrCancellation()
+                                com.primebox.app.pro.ui.longpress.HoldPreviewController.clear()
+                            }
+                        }
+                    }
+                } else Modifier
+            )
             .pressable(
                 onClick = {
                     cardTransform.tap()

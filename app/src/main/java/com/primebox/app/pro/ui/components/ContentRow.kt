@@ -73,7 +73,8 @@ fun ContentRow(
                 MediaCard(
                     item = item,
                     onClick = { onItemClick(item) },
-                    onLongClick = onItemLongClick?.let { { it(item) } }
+                    onLongClick = onItemLongClick?.let { { it(item) } },
+                    enableHoldPreview = true
                 )
             }
         }

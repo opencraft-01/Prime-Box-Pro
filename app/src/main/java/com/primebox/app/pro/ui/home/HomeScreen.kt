@@ -144,6 +144,7 @@ fun HomeScreen(
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isProgressiveLoading by viewModel.isProgressiveLoading.collectAsState()
     val isAnimeLoading by viewModel.isAnimeLoading.collectAsState()
+    val holdPreviewItem by com.primebox.app.pro.ui.longpress.HoldPreviewController.activeItem.collectAsState()
     val availableStreamingProviders by viewModel.availableStreamingProviders.collectAsState()
     val selectedStreamingProvider by viewModel.selectedStreamingProvider.collectAsState()
     val isProviderLoading by viewModel.isProviderLoading.collectAsState()
@@ -921,6 +922,14 @@ fun HomeScreen(
                 }
             }
         }
+
+    // Hold-to-preview overlay (muted trailer loop while a card is held)
+    holdPreviewItem?.let { hp ->
+        com.primebox.app.pro.ui.longpress.HoldPreviewOverlay(
+            item = hp,
+            onDismiss = { com.primebox.app.pro.ui.longpress.HoldPreviewController.clear() }
+        )
+    }
 
     // Long-Press Quick Actions Host (sits on top of blurred hazeSource content)
     quickActionItem?.let { item ->
