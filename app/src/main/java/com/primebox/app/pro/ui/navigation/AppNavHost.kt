@@ -1555,6 +1555,26 @@ fun AppNavHost(
                 popExitTransition = { EuthopiarNavTransitions.lateralPopExit(reduceMotion) }
             ) {
                 com.primebox.app.pro.ui.settings.pages.PlaybackSettingsPage(
+                    onBack = { navController.popBackStack() },
+                    onOpenAudioLanguage = { navController.navigateSafely("settings/playback/audio_language") },
+                    onOpenSubtitleLanguage = { navController.navigateSafely("settings/playback/subtitle_language") }
+                )
+            }
+
+            composable(
+                route = "settings/playback/audio_language"
+            ) {
+                com.primebox.app.pro.ui.settings.pages.SettingsLanguagePickerPage(
+                    kind = com.primebox.app.pro.ui.settings.pages.LanguagePickerKind.AUDIO,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = "settings/playback/subtitle_language"
+            ) {
+                com.primebox.app.pro.ui.settings.pages.SettingsLanguagePickerPage(
+                    kind = com.primebox.app.pro.ui.settings.pages.LanguagePickerKind.SUBTITLE,
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -1569,7 +1589,17 @@ fun AppNavHost(
                 com.primebox.app.pro.ui.settings.pages.AppearanceSettingsPage(
                     onBack = { navController.popBackStack() },
                     onOpenCatalogRegions = { navController.navigateSafely("settings/appearance/catalog_regions") },
-                    onOpenTypography = { navController.navigateSafely("settings/typography") }
+                    onOpenTypography = { navController.navigateSafely("settings/typography") },
+                    onOpenAppLanguage = { navController.navigateSafely("settings/appearance/language") }
+                )
+            }
+
+            composable(
+                route = "settings/appearance/language"
+            ) {
+                com.primebox.app.pro.ui.settings.pages.SettingsLanguagePickerPage(
+                    kind = com.primebox.app.pro.ui.settings.pages.LanguagePickerKind.APP,
+                    onBack = { navController.popBackStack() }
                 )
             }
 

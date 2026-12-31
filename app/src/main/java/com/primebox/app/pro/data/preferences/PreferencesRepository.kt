@@ -258,6 +258,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val AUTO_BEST_SOURCE = booleanPreferencesKey("auto_best_source")
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audio_passthrough_enabled")
         val PREFERRED_AUDIO_LANGUAGE = stringPreferencesKey("preferred_audio_language")
+        val PREFERRED_SUBTITLE_LANGUAGE = stringPreferencesKey("preferred_subtitle_language")
         val SCREEN_SECURITY_ENABLED = booleanPreferencesKey("screen_security_enabled")
         val CONTENT_LANGUAGES = stringPreferencesKey("content_languages")
         val SELECTED_STREAMING_PROVIDER = stringPreferencesKey("selected_streaming_provider")
@@ -1781,6 +1782,24 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] ?: ""
         }
         .distinctUntilChanged()
+
+    /** Default subtitle language the user picked ("en" when unset). */
+    val preferredSubtitleLanguage: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE]?.takeIf { it.isNotBlank() } ?: "en"
+        }
+        .distinctUntilChanged()
+
+    suspend fun setPreferredSubtitleLanguage(languageCode: String) {
+        context.preferencesDataStore.edit { preferences ->
+            val normalized = languageCode.trim().lowercase()
+            if (normalized.isBlank()) preferences.remove(PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE)
+            else preferences[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = normalized
+        }
+    }
 
     /** Content languages the user picked (language-first source selection); CSV of 2-letter codes. */
     val contentLanguagesSelected: Flow<List<String>> = context.preferencesDataStore.data

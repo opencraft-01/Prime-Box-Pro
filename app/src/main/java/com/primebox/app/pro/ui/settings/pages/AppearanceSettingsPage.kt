@@ -99,6 +99,7 @@ fun AppearanceSettingsPage(
     onBack: () -> Unit,
     onOpenCatalogRegions: () -> Unit = {},
     onOpenTypography: () -> Unit = {},
+    onOpenAppLanguage: (() -> Unit)? = null,
     viewModel: AppearanceSettingsViewModel = viewModel(),
     modifier: Modifier = Modifier
 ) {

@@ -91,6 +91,8 @@ import dev.chrisbanes.haze.HazeState
 @Composable
 fun PlaybackSettingsPage(
     onBack: () -> Unit,
+    onOpenAudioLanguage: (() -> Unit)? = null,
+    onOpenSubtitleLanguage: (() -> Unit)? = null,
     viewModel: PlaybackSettingsViewModel = viewModel(),
     modifier: Modifier = Modifier
 ) {

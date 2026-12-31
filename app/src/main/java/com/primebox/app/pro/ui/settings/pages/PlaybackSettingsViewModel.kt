@@ -83,6 +83,15 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
     private val _p2pStreamsEnabled = MutableStateFlow(com.primebox.app.pro.core.p2p.P2pSettingsRepository.isP2pEnabled())
     val p2pStreamsEnabled: StateFlow<Boolean> = _p2pStreamsEnabled.asStateFlow()
 
+    private val _preferredAudioLanguage = MutableStateFlow("auto")
+    val preferredAudioLanguage: StateFlow<String> = _preferredAudioLanguage.asStateFlow()
+
+    private val _preferredSubtitleLanguage = MutableStateFlow("en")
+    val preferredSubtitleLanguage: StateFlow<String> = _preferredSubtitleLanguage.asStateFlow()
+
+    private val _appLanguageTag = MutableStateFlow("system")
+    val appLanguageTag: StateFlow<String> = _appLanguageTag.asStateFlow()
+
     init {
         viewModelScope.launch { prefs.defaultQuality.collect { _defaultQuality.value = it } }
         viewModelScope.launch { prefs.autoPlayNextEpisode.collect { _autoPlayNext.value = it } }
@@ -108,6 +117,11 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
         viewModelScope.launch { prefs.screenSecurityEnabled.collect { _screenSecurity.value = it } }
         viewModelScope.launch { prefs.audioPassthroughEnabled.collect { _audioPassthrough.value = it } }
         viewModelScope.launch { prefs.p2pStreamsEnabled.collect { _p2pStreamsEnabled.value = it } }
+        viewModelScope.launch {
+            prefs.preferredAudioLanguage.collect { _preferredAudioLanguage.value = it.ifBlank { "auto" } }
+        }
+        viewModelScope.launch { prefs.preferredSubtitleLanguage.collect { _preferredSubtitleLanguage.value = it } }
+        viewModelScope.launch { prefs.appLanguageTag.collect { _appLanguageTag.value = it } }
     }
 
     fun setDefaultQuality(quality: String) {
@@ -310,5 +324,20 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
         _subtitleOutline.value = def.outlineEnabled
         viewModelScope.launch { prefs.resetCaptionStyleDefaults() }
         setExternalSubtitlesEnabled(true)
+    }
+
+    fun setPreferredAudioLanguage(code: String) {
+        _preferredAudioLanguage.value = code
+        viewModelScope.launch { prefs.setPreferredAudioLanguage(if (code == "auto") "" else code) }
+    }
+
+    fun setPreferredSubtitleLanguage(code: String) {
+        _preferredSubtitleLanguage.value = code
+        viewModelScope.launch { prefs.setPreferredSubtitleLanguage(code) }
+    }
+
+    fun setAppLanguageTag(tag: String) {
+        _appLanguageTag.value = tag
+        viewModelScope.launch { prefs.setAppLanguageTag(tag) }
     }
 }
