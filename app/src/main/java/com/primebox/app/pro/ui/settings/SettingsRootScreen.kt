@@ -104,6 +104,8 @@ fun SettingsRootScreen(
     val tvSavedDevice by tvManager.savedTv.collectAsState()
     val giftManager = remember(context) { com.primebox.app.pro.data.gifts.GiftManager.getInstance(context) }
     val unopenedGiftsCount by giftManager.unopenedGiftsCount.collectAsState()
+    val vaultBurstController = com.primebox.app.pro.ui.gifts.rememberVaultGiftBurstController()
+    var isGiftHoldActive by remember { mutableStateOf(false) }
 
     val isAmoled = LocalAmoledMode.current
     val reduceMotion = LocalReduceMotion.current
@@ -466,6 +468,25 @@ fun SettingsRootScreen(
                             )
                     ) {
                         GoogleCloudAccountCard()
+                    }
+                }
+
+                // 3c. 3D Vault Gift Drop Card (only while unopened gifts exist)
+                if (unopenedGiftsCount > 0) {
+                    item(key = "vault_gift_drop") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Dimens.spacing20)
+                                .padding(top = Dimens.spacing12)
+                        ) {
+                            com.primebox.app.pro.ui.gifts.VaultGiftDropCard(
+                                unopenedCount = unopenedGiftsCount,
+                                burstController = vaultBurstController,
+                                onHoldActiveChanged = { isGiftHoldActive = it },
+                                onOpenGiftBox = { giftManager.requestOpenGiftBox() },
+                            )
+                        }
                     }
                 }
 
