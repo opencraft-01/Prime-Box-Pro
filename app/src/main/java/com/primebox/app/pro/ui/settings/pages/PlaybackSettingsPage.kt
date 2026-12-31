@@ -91,6 +91,7 @@ import dev.chrisbanes.haze.HazeState
 @Composable
 fun PlaybackSettingsPage(
     onBack: () -> Unit,
+    onOpenSubtitleStudio: (() -> Unit)? = null,
     onOpenAudioLanguage: (() -> Unit)? = null,
     onOpenSubtitleLanguage: (() -> Unit)? = null,
     viewModel: PlaybackSettingsViewModel = viewModel(),
@@ -449,6 +450,13 @@ fun PlaybackSettingsPage(
 
         // Section 3: Subtitles & Captions
         OpenSettingsSectionHeader(title = "Subtitles & Captions")
+
+        // 0. Subtitle studio (full style studio page)
+        OpenSettingsRow(
+            title = "Subtitle studio",
+            subtitle = "Typography, colour, edge and position of captions",
+            onClick = { onOpenSubtitleStudio?.invoke() }
+        )
 
         // 0a. Default subtitle language (opens the language picker page)
         OpenSettingsRow(

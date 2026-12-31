@@ -1556,8 +1556,17 @@ fun AppNavHost(
             ) {
                 com.primebox.app.pro.ui.settings.pages.PlaybackSettingsPage(
                     onBack = { navController.popBackStack() },
+                    onOpenSubtitleStudio = { navController.navigateSafely("settings/playback/subtitles") },
                     onOpenAudioLanguage = { navController.navigateSafely("settings/playback/audio_language") },
                     onOpenSubtitleLanguage = { navController.navigateSafely("settings/playback/subtitle_language") }
+                )
+            }
+
+            composable(
+                route = "settings/playback/subtitles"
+            ) {
+                com.primebox.app.pro.ui.settings.pages.SubtitleStudioPage(
+                    onBack = { navController.popBackStack() }
                 )
             }
 
