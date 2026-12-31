@@ -39,6 +39,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.material.icons.outlined.OpenInNew
@@ -724,6 +727,17 @@ fun MediaDetailsScreen(
                                             isTrailerPlaybackActive = false
                                         },
                                         mediaId = detail.id,
+                                        onHoldPreview = {
+                                            com.primebox.app.pro.ui.longpress.HoldPreviewController.show(
+                                                com.primebox.app.pro.ui.longpress.HoldPreviewRequest(
+                                                    id = detail.id,
+                                                    type = detail.type,
+                                                    title = detail.title,
+                                                    posterUrl = detail.posterUrl ?: detail.backdropUrl,
+                                                    trailerUrl = detail.trailerUrl
+                                                )
+                                            )
+                                        },
                                         onHeroClick = if (!detail.trailerUrl.isNullOrBlank() && !hasTrailerFailed) {
                                             { isBackdropTrailerEnabled = !isBackdropTrailerEnabled }
                                         } else null,
@@ -2278,6 +2292,14 @@ fun MediaDetailsScreen(
                 }
             }
         }
+            // Hold-to-preview overlay for the details poster/hero
+            val holdPreviewRequest by com.primebox.app.pro.ui.longpress.HoldPreviewController.activeItem.collectAsState()
+            holdPreviewRequest?.let { hp ->
+                com.primebox.app.pro.ui.longpress.HoldPreviewOverlay(
+                    request = hp,
+                    onDismiss = { com.primebox.app.pro.ui.longpress.HoldPreviewController.clear() }
+                )
+            }
     }
     }
 }
@@ -2514,6 +2536,7 @@ private fun DetailsBackdropHero(
     posterUrl: String? = null,
     showBackdropLayer: Boolean = true,
     titleForFallback: String? = title,
+    onHoldPreview: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -2549,6 +2572,23 @@ private fun DetailsBackdropHero(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { onHeroClick() }
+                } else Modifier
+            )
+            .then(
+                if (onHoldPreview != null) {
+                    Modifier.pointerInput(mediaId) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            val releasedEarly = withTimeoutOrNull(380L) {
+                                waitForUpOrCancellation()
+                            }
+                            if (releasedEarly == null) {
+                                onHoldPreview()
+                                waitForUpOrCancellation()
+                                com.primebox.app.pro.ui.longpress.HoldPreviewController.clear()
+                            }
+                        }
+                    }
                 } else Modifier
             )
     ) {

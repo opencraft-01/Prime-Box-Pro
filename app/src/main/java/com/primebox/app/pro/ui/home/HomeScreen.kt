@@ -926,7 +926,7 @@ fun HomeScreen(
     // Hold-to-preview overlay (muted trailer loop while a card is held)
     holdPreviewItem?.let { hp ->
         com.primebox.app.pro.ui.longpress.HoldPreviewOverlay(
-            item = hp,
+            request = hp,
             onDismiss = { com.primebox.app.pro.ui.longpress.HoldPreviewController.clear() }
         )
     }

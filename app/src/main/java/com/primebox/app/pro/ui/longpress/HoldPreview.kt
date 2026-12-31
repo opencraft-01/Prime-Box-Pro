@@ -43,12 +43,33 @@ import kotlinx.coroutines.flow.asStateFlow
  * Hold-to-preview: while a thumbnail is held, a muted trailer loop plays over the page.
  * Releasing the finger clears the preview.
  */
+/** What the hold-preview overlay needs: works for both a Home card and the details hero. */
+data class HoldPreviewRequest(
+    val id: String,
+    val type: com.primebox.app.pro.core.model.MediaType,
+    val title: String,
+    val posterUrl: String?,
+    val trailerUrl: String?
+)
+
 object HoldPreviewController {
-    private val _activeItem = MutableStateFlow<MediaItem?>(null)
-    val activeItem: StateFlow<MediaItem?> = _activeItem.asStateFlow()
+    private val _activeItem = MutableStateFlow<HoldPreviewRequest?>(null)
+    val activeItem: StateFlow<HoldPreviewRequest?> = _activeItem.asStateFlow()
 
     fun show(item: MediaItem) {
-        if (_activeItem.value?.id != item.id) _activeItem.value = item
+        show(
+            HoldPreviewRequest(
+                id = item.id,
+                type = item.type,
+                title = item.title,
+                posterUrl = item.posterUrl ?: item.backdropUrl,
+                trailerUrl = null
+            )
+        )
+    }
+
+    fun show(request: HoldPreviewRequest) {
+        if (_activeItem.value?.id != request.id) _activeItem.value = request
     }
 
     fun clear() {
@@ -82,16 +103,19 @@ object HoldPreviewRegistry {
 /** Full-screen scrim with a centred 16:9 muted trailer preview for the held card. */
 @Composable
 fun HoldPreviewOverlay(
-    item: MediaItem,
+    request: HoldPreviewRequest,
     onDismiss: () -> Unit
 ) {
-    var trailerUrl by remember(item.id) { mutableStateOf<String?>(null) }
-    var isResolving by remember(item.id) { mutableStateOf(true) }
+    val item = request
+    var trailerUrl by remember(item.id) { mutableStateOf<String?>(item.trailerUrl) }
+    var isResolving by remember(item.id) { mutableStateOf(item.trailerUrl.isNullOrBlank()) }
 
     LaunchedEffect(item.id) {
-        trailerUrl = runCatching {
-            ProviderRepository.Default.getDetails(item.id, item.type).trailerUrl
-        }.getOrNull()
+        if (trailerUrl.isNullOrBlank()) {
+            trailerUrl = runCatching {
+                ProviderRepository.Default.getDetails(item.id, item.type).trailerUrl
+            }.getOrNull()
+        }
         isResolving = false
     }
 
