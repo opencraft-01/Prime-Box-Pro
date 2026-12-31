@@ -394,24 +394,6 @@ class PreferencesRepository private constructor(private val context: Context) {
         context.preferencesDataStore.edit { it[PreferencesKeys.EPISODE_LAYOUT_STYLE] = style.id }
     }
 
-    val appIconId: Flow<String> = context.preferencesDataStore.data
-        .catch { exception ->
-            if (exception is IOException) emit(emptyPreferences()) else throw exception
-        }
-        .map { preferences ->
-            preferences[PreferencesKeys.APP_ICON_ID]?.takeIf { it.isNotBlank() }
-                ?: com.primebox.app.pro.data.icons.AppIconManager.DEFAULT_ICON_ID
-        }
-        .distinctUntilChanged()
-
-    suspend fun setAppIconId(iconId: String) {
-        val clean = com.primebox.app.pro.data.icons.AppIconManager.findById(iconId)?.id
-            ?: com.primebox.app.pro.data.icons.AppIconManager.DEFAULT_ICON_ID
-        context.preferencesDataStore.edit { preferences ->
-            preferences[PreferencesKeys.APP_ICON_ID] = clean
-        }
-    }
-
     val streamBadgesEnabled: Flow<Boolean> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception

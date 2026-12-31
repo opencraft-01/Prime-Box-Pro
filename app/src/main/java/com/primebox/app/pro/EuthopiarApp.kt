@@ -123,18 +123,6 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                 }
             }
         } catch (_: Throwable) {}
-        // Exactly one launcher alias: after an update the manifest default alias can come back
-        // enabled next to the chosen one, which showed two identical app icons.
-        try {
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching {
-                    val prefs = PreferencesRepository.getInstance(this@EuthopiarApp)
-                    val storedIcon = prefs.appIconId.first()
-                    com.primebox.app.pro.data.icons.AppIconManager
-                        .ensureSingleLauncherIcon(this@EuthopiarApp, storedIcon)
-                }
-            }
-        } catch (_: Throwable) {}
         // After an update the new version starts here: delete the APKs the updater left behind.
         try {
             com.primebox.app.pro.data.update.AppUpdateManager.getInstance(this).cleanupOldUpdateApks()

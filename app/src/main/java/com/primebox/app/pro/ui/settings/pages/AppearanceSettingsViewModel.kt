@@ -55,10 +55,6 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _episodeLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(prefs.cachedEpisodeLayoutStyle)
     val episodeLayoutStyle: StateFlow<EpisodeLayoutStyle> = _episodeLayoutStyle
 
-    private val _appIconId = kotlinx.coroutines.flow.MutableStateFlow(
-        com.primebox.app.pro.data.icons.AppIconManager.getActiveIconId(application)
-    )
-    val appIconId: StateFlow<String> = _appIconId
 
     init {
         viewModelScope.launch {
@@ -191,23 +187,6 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         viewModelScope.launch { prefs.setEpisodeLayoutStyle(style) }
     }
 
-    /** Applies a launcher icon alias and remembers it. Returns false when it could not be applied. */
-    fun selectAppIcon(
-        iconId: String,
-        entitlements: com.primebox.app.pro.core.gifts.EntitlementSnapshot
-    ): Boolean {
-        val option = com.primebox.app.pro.data.icons.AppIconManager.findById(iconId) ?: return false
-        if (!com.primebox.app.pro.data.icons.AppIconManager.isUnlocked(option, entitlements) &&
-            !com.primebox.app.pro.data.AdminGate.isAdmin(getApplication())
-        ) return false
-        val applied = com.primebox.app.pro.data.icons.AppIconManager.applyAppIcon(getApplication(), option.id)
-        if (applied) {
-            _appIconId.value = option.id
-            viewModelScope.launch { prefs.setAppIconId(option.id) }
-        }
-        return applied
-    }
-
     fun resetDefaults() {
         setContentRegionPresets(listOf(ContentRegionPreset.GLOBAL))
         setNavbarStyle(NavbarStyle.FLOATING)
@@ -221,9 +200,5 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         setEpisodeLayoutStyle(EpisodeLayoutStyle.HORIZONTAL)
         setReduceMotion(false)
         setAmoledMode(true)
-        selectAppIcon(
-            com.primebox.app.pro.data.icons.AppIconManager.DEFAULT_ICON_ID,
-            com.primebox.app.pro.core.gifts.EntitlementSnapshot.EMPTY
-        )
     }
 }
