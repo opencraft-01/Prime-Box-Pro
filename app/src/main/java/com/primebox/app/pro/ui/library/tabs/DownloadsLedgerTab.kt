@@ -692,7 +692,7 @@ private fun SizeUnitPopup(
             Text(
                 text = "Size display",
                 style = LibraryTypography.sectionLabel11,
-                color = LibraryColors.TextSecondary
+                color = LibraryColors.TextMutedReadable
             )
             Spacer(modifier = Modifier.height(Dimens.spacing12))
 
@@ -740,7 +740,7 @@ private fun SizeUnitPopup(
                     Text(
                         text = if (isGb) "Gigabytes" else "Megabytes",
                         style = LibraryTypography.sectionLabel11,
-                        color = LibraryColors.TextSecondary
+                        color = LibraryColors.TextMutedReadable
                     )
                 }
             }
@@ -754,8 +754,8 @@ private fun SizeUnitPopup(
                             .size(8.dp)
                             .clip(CircleShape)
                             .background(
-                                if (pagerState.currentPage == index) LibraryColors.TextPrimary
-                                else LibraryColors.TextSecondary.copy(alpha = 0.35f)
+                                if (pagerState.currentPage == index) LibraryColors.TextWhite
+                                else LibraryColors.TextMutedReadable.copy(alpha = 0.35f)
                             )
                     )
                 }
