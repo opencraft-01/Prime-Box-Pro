@@ -127,10 +127,15 @@ object FeedbackInboxManager {
                         val lastNotified = prefs.getString(KEY_LAST_NOTIFIED_AT, null)
                         if (summary.unreadCount > 0 && !latest.isNullOrBlank() && latest != lastNotified) {
                             prefs.edit().putString(KEY_LAST_NOTIFIED_AT, latest).apply()
-                            _pendingReplyAlert.value = if (summary.unreadCount == 1) {
+                            val alertMsg = if (summary.unreadCount == 1) {
                                 "PrimeBox replied to your report"
                             } else {
                                 "${summary.unreadCount} new support replies waiting"
+                            }
+                            _pendingReplyAlert.value = alertMsg
+                            runCatching {
+                                com.primebox.app.pro.data.notifications.PrimeBoxNotifications
+                                    .notifyTicketReply(appCtx, alertMsg, latest)
                             }
                         }
                     }

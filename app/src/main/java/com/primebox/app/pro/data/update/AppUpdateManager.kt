@@ -280,6 +280,10 @@ class AppUpdateManager private constructor(private val context: Context) {
                 val release = parseReleaseInfo(releaseJson)
                 if (isRemoteVersionNewer(currentVersion, release.tagName)) {
                     _updateState.value = UpdateCheckState.UpdateAvailable(release, currentVersion)
+                    runCatching {
+                        com.primebox.app.pro.data.notifications.PrimeBoxNotifications
+                            .notifyUpdateAvailable(context, release)
+                    }
                 } else {
                     _updateState.value = UpdateCheckState.UpToDate(currentVersion, release)
                 }
