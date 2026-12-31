@@ -224,6 +224,15 @@ class MainActivity : ComponentActivity() {
                 )
             }
             val baseConfig = LocalConfiguration.current
+            androidx.compose.runtime.LaunchedEffect(
+                baseConfig.screenWidthDp,
+                baseConfig.screenHeightDp
+            ) {
+                com.primebox.app.pro.ui.util.DisplayRefreshRates.applyRefreshRate(
+                    activity = this@MainActivity,
+                    targetHz = 0
+                )
+            }
             val (localizedContext, localizedConfig) = remember(selectedLanguageTag, baseConfig) {
                 AppLocaleManager.createLocalizedContextWrapper(
                     activityContext = this@MainActivity,
