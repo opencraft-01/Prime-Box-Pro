@@ -348,7 +348,8 @@ fun TopHeaderBar(
     hazeState: HazeState? = null,
     hasUpdateAvailable: Boolean = false,
     onUpdateBadgeClick: (() -> Unit)? = null,
-    liquidBackdropController: LiquidBackdropController? = null
+    liquidBackdropController: LiquidBackdropController? = null,
+    providerSwitcher: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -435,6 +436,7 @@ fun TopHeaderBar(
                     Modifier
                 }
             ) {
+                providerSwitcher?.invoke()
                 if (hasUpdateAvailable && onUpdateBadgeClick != null) {
                     HeaderGlassActionButton(
                         onClickLabel = "Update available",

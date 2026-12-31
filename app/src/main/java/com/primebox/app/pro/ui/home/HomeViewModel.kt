@@ -271,6 +271,24 @@ class HomeViewModel(
     private val _uiState = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    // Home streaming-provider switcher (Netflix / Prime Video / ...): filters Home rails by provider.
+    private val _availableStreamingProviders = MutableStateFlow(
+        com.primebox.app.pro.core.model.StreamingProvider.forPresets(
+            listOf(com.primebox.app.pro.core.model.ContentRegionPreset.GLOBAL)
+        )
+    )
+    val availableStreamingProviders: StateFlow<List<com.primebox.app.pro.core.model.StreamingProvider>> =
+        _availableStreamingProviders.asStateFlow()
+    private val _selectedStreamingProvider =
+        MutableStateFlow(com.primebox.app.pro.core.model.StreamingProvider.ALL)
+    val selectedStreamingProvider: StateFlow<com.primebox.app.pro.core.model.StreamingProvider> =
+        _selectedStreamingProvider.asStateFlow()
+    private val _isProviderLoading = MutableStateFlow(false)
+    val isProviderLoading: StateFlow<Boolean> = _isProviderLoading.asStateFlow()
+    private var providerCatalogRows: List<CatalogRow> = emptyList()
+    private var providerHeroItems: List<MediaItem> = emptyList()
+    private var providerLoadJob: kotlinx.coroutines.Job? = null
+
     private var rawCatalogRows: List<CatalogRow> = emptyList()
     private var rawHeroItems: List<MediaItem> = emptyList()
     private var rawHeroItemsByTab: Map<HomeFilterTab, List<MediaItem>> = emptyMap()
@@ -351,22 +369,103 @@ class HomeViewModel(
         }
     }
 
+    private fun activeSourceRows(): List<CatalogRow> =
+        if (_selectedStreamingProvider.value != com.primebox.app.pro.core.model.StreamingProvider.ALL &&
+            providerCatalogRows.isNotEmpty()
+        ) providerCatalogRows else rawCatalogRows
+
+    private fun activeSourceHeroes(): List<MediaItem> =
+        if (_selectedStreamingProvider.value != com.primebox.app.pro.core.model.StreamingProvider.ALL &&
+            providerHeroItems.isNotEmpty()
+        ) providerHeroItems else rawHeroItems
+
     private fun updateSuccessState() {
-        if (rawCatalogRows.isEmpty()) return
-        val rowsMap = computedTabs.associateWith { tab -> filterRowsForTab(tab, rawCatalogRows) }
-        val heroMap = buildHeroMap(computedTabs, rowsMap, rawHeroItems)
+        val sourceRows = activeSourceRows()
+        if (sourceRows.isEmpty()) return
+        val sourceHeroes = activeSourceHeroes()
+        val rowsMap = computedTabs.associateWith { tab -> filterRowsForTab(tab, sourceRows) }
+        val heroMap = buildHeroMap(computedTabs, rowsMap, sourceHeroes)
         rawHeroItemsByTab = heroMap
         val currentTab = _selectedTab.value
-        val filtered = rowsMap[currentTab] ?: filterRowsForTab(currentTab, rawCatalogRows)
-        val activeHeroes = heroMap[currentTab]?.takeIf { it.isNotEmpty() } ?: rawHeroItems
+        val filtered = rowsMap[currentTab] ?: filterRowsForTab(currentTab, sourceRows)
+        val activeHeroes = heroMap[currentTab]?.takeIf { it.isNotEmpty() } ?: sourceHeroes
         _uiState.value = HomeUiState.Success(
             heroItems = activeHeroes,
-            catalogRows = rawCatalogRows,
+            catalogRows = sourceRows,
             availableTabs = computedTabs,
             filteredRows = filtered,
             rowsByTab = rowsMap,
             heroItemsByTab = heroMap
         )
+    }
+
+    /** Switches the Home rails to one streaming provider, or back to All. */
+    fun selectStreamingProvider(
+        provider: com.primebox.app.pro.core.model.StreamingProvider,
+        persist: Boolean = true,
+        onError: ((String) -> Unit)? = null
+    ) {
+        if (provider == _selectedStreamingProvider.value &&
+            (provider == com.primebox.app.pro.core.model.StreamingProvider.ALL || providerCatalogRows.isNotEmpty())
+        ) {
+            return
+        }
+        providerLoadJob?.cancel()
+
+        if (provider == com.primebox.app.pro.core.model.StreamingProvider.ALL) {
+            _selectedStreamingProvider.value = com.primebox.app.pro.core.model.StreamingProvider.ALL
+            _isProviderLoading.value = false
+            providerCatalogRows = emptyList()
+            providerHeroItems = emptyList()
+            if (persist) {
+                viewModelScope.launch {
+                    runCatching { preferencesRepository.setSelectedStreamingProviderId(provider.id) }
+                }
+            }
+            computedTabs = computeHomeTabs(rawCatalogRows)
+            if (_selectedTab.value !in computedTabs) _selectedTab.value = HomeFilterTab.ALL
+            updateSuccessState()
+            return
+        }
+
+        _isProviderLoading.value = true
+        providerLoadJob = viewModelScope.launch {
+            try {
+                val presets = preferencesRepository.contentRegionPresets.first()
+                val rows = com.primebox.app.pro.core.util.TmdbHomeDiscoveryClient.fetchProviderHomeRows(
+                    provider = provider,
+                    presets = presets
+                )
+                if (rows.isEmpty()) {
+                    _isProviderLoading.value = false
+                    onError?.invoke("Couldn't load ${provider.displayName} right now")
+                    return@launch
+                }
+                val deduped = deduplicateCatalogRows(rows)
+                val heroes = deduped
+                    .flatMap { it.items }
+                    .distinctBy { it.id.trim().lowercase() }
+                    .filter { isHeroEligible(it) }
+                    .take(6)
+                providerCatalogRows = deduped
+                providerHeroItems = heroes
+                _selectedStreamingProvider.value = provider
+                if (persist) {
+                    viewModelScope.launch {
+                        runCatching { preferencesRepository.setSelectedStreamingProviderId(provider.id) }
+                    }
+                }
+                computedTabs = computeHomeTabs(providerCatalogRows)
+                if (_selectedTab.value !in computedTabs) _selectedTab.value = HomeFilterTab.ALL
+                _isProviderLoading.value = false
+                updateSuccessState()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _isProviderLoading.value = false
+                onError?.invoke("Couldn't load ${provider.displayName} right now")
+            }
+        }
     }
 
     private fun filterRowsForTab(tab: HomeFilterTab, rows: List<CatalogRow>): List<CatalogRow> {
@@ -410,10 +509,22 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch {
+            runCatching {
+                val storedId = preferencesRepository.selectedStreamingProviderId.first()
+                val stored = com.primebox.app.pro.core.model.StreamingProvider.entries
+                    .firstOrNull { it.id == storedId }
+                if (stored != null && stored != com.primebox.app.pro.core.model.StreamingProvider.ALL) {
+                    selectStreamingProvider(stored, persist = false)
+                }
+            }
+        }
+        viewModelScope.launch {
             preferencesRepository.contentRegionPresets
                 .distinctUntilChanged()
                 .collect { presets ->
                     com.primebox.app.pro.core.util.TmdbBridge.activeRegionPresets = presets
+                    _availableStreamingProviders.value =
+                        com.primebox.app.pro.core.model.StreamingProvider.forPresets(presets)
                     com.primebox.app.pro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
                         appLanguageTag = com.primebox.app.pro.data.preferences.AppLocaleManager.readSavedTagSync(getApplication()),
                         regionPresets = presets

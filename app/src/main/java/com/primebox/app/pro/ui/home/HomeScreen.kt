@@ -143,6 +143,9 @@ fun HomeScreen(
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isProgressiveLoading by viewModel.isProgressiveLoading.collectAsState()
     val isAnimeLoading by viewModel.isAnimeLoading.collectAsState()
+    val availableStreamingProviders by viewModel.availableStreamingProviders.collectAsState()
+    val selectedStreamingProvider by viewModel.selectedStreamingProvider.collectAsState()
+    val isProviderLoading by viewModel.isProviderLoading.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     var quickActionItem by remember { mutableStateOf<MediaItem?>(null) }
     var addToPlaylistMedia by remember { mutableStateOf<MediaItem?>(null) }
@@ -879,7 +882,18 @@ fun HomeScreen(
                 hazeState = if (isPreviewActive) null else homeHazeState,
                 hasUpdateAvailable = updateState is UpdateCheckState.UpdateAvailable,
                 onUpdateBadgeClick = { showUpdateDialog = true },
-                liquidBackdropController = if (isPreviewActive) null else liquidBackdropController
+                liquidBackdropController = if (isPreviewActive) null else liquidBackdropController,
+                providerSwitcher = {
+                    HomeProviderButton(
+                        providers = availableStreamingProviders,
+                        selectedProvider = selectedStreamingProvider,
+                        isLoading = isProviderLoading,
+                        scrollFraction = { headerScrollFraction },
+                        onSelectProvider = { provider ->
+                            viewModel.selectStreamingProvider(provider) { }
+                        }
+                    )
+                }
             )
             Box(modifier = Modifier.adaptiveHorizontalSafePadding()) {
                 OfflineBanner()
