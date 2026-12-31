@@ -990,6 +990,17 @@ object TmdbBridge {
 
     private val imdbIdCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    /** Seeds the in-memory IMDb <-> TMDB map from a pre-baked mapping file (no network). */
+    fun seedImdbMappings(mappings: Map<String, Pair<String, Boolean>>) {
+        for ((rawImdb, pair) in mappings) {
+            val cleanImdb = rawImdb.trim().lowercase(java.util.Locale.US)
+            val cleanTmdb = pair.first.trim()
+            if (!cleanImdb.startsWith("tt") || cleanTmdb.isBlank()) continue
+            imdbIdCache.putIfAbsent(cleanImdb, cleanTmdb)
+            imdbIdCache.putIfAbsent("${if (pair.second) "tv" else "movie"}:$cleanTmdb", cleanImdb)
+        }
+    }
+
     /** Cached TMDB id for an IMDb id, or null when it has not been resolved yet. */
     fun getCachedTmdbIdByImdb(imdbId: String): String? {
         val clean = imdbId.trim().substringBefore(':').substringBefore('/')
