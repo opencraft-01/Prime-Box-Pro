@@ -56,6 +56,29 @@ object HoldPreviewController {
     }
 }
 
+/**
+ * Card bounds in root coordinates, so that dragging while holding a card can switch the preview
+ * to the card now under the finger.
+ */
+object HoldPreviewRegistry {
+    private val entries = java.util.concurrent.ConcurrentHashMap<String, Pair<androidx.compose.ui.geometry.Rect, MediaItem>>()
+
+    fun update(id: String, rect: androidx.compose.ui.geometry.Rect, item: MediaItem) {
+        entries[id] = rect to item
+    }
+
+    fun remove(id: String) {
+        entries.remove(id)
+    }
+
+    fun itemAt(point: androidx.compose.ui.geometry.Offset): MediaItem? {
+        for (entry in entries.values) {
+            if (entry.first.contains(point)) return entry.second
+        }
+        return null
+    }
+}
+
 /** Full-screen scrim with a centred 16:9 muted trailer preview for the held card. */
 @Composable
 fun HoldPreviewOverlay(

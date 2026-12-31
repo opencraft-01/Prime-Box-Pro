@@ -21,6 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -175,6 +179,12 @@ fun MediaCard(
     enableHoldPreview: Boolean = false
 ) {
     val scaleMode = LocalCardScaleMode.current
+    var holdCardRootOffset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    if (enableHoldPreview) {
+        androidx.compose.runtime.DisposableEffect(item.id) {
+            onDispose { com.primebox.app.pro.ui.longpress.HoldPreviewRegistry.remove(item.id) }
+        }
+    }
     val cardWidth = CardDimensions.verticalWidth(scaleMode)
     val cardShape = RoundedCornerShape(CardDimensions.posterCornerRadius(scaleMode))
     val titleTopGap = CardDimensions.titleTopSpacing(scaleMode)
@@ -206,15 +216,43 @@ fun MediaCard(
             }
             .then(
                 if (enableHoldPreview) {
+                    Modifier.onGloballyPositioned { coords ->
+                        val offset = coords.positionInRoot()
+                        holdCardRootOffset = offset
+                        com.primebox.app.pro.ui.longpress.HoldPreviewRegistry.update(
+                            id = item.id,
+                            rect = androidx.compose.ui.geometry.Rect(
+                                offset = offset,
+                                size = androidx.compose.ui.geometry.Size(
+                                    coords.size.width.toFloat(),
+                                    coords.size.height.toFloat()
+                                )
+                            ),
+                            item = item
+                        )
+                    }
+                } else Modifier
+            )
+            .then(
+                if (enableHoldPreview) {
                     Modifier.pointerInput(item.id) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = false)
                             val releasedEarly = withTimeoutOrNull(380L) {
                                 waitForUpOrCancellation()
                             }
                             if (releasedEarly == null) {
                                 com.primebox.app.pro.ui.longpress.HoldPreviewController.show(item)
-                                waitForUpOrCancellation()
+                                // Keep tracking the finger: dragging over another card switches the preview.
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null || !change.pressed) break
+                                    val rootPoint = holdCardRootOffset + change.position
+                                    com.primebox.app.pro.ui.longpress.HoldPreviewRegistry
+                                        .itemAt(rootPoint)
+                                        ?.let { com.primebox.app.pro.ui.longpress.HoldPreviewController.show(it) }
+                                }
                                 com.primebox.app.pro.ui.longpress.HoldPreviewController.clear()
                             }
                         }
