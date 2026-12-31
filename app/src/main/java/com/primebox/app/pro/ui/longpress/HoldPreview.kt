@@ -62,17 +62,14 @@ fun HoldPreviewOverlay(
     item: MediaItem,
     onDismiss: () -> Unit
 ) {
-    var trailerUrl by remember(item.id) { mutableStateOf(item.trailerUrl) }
-    var isResolving by remember(item.id) { mutableStateOf(item.trailerUrl.isNullOrBlank()) }
+    var trailerUrl by remember(item.id) { mutableStateOf<String?>(null) }
+    var isResolving by remember(item.id) { mutableStateOf(true) }
 
     LaunchedEffect(item.id) {
-        if (trailerUrl.isNullOrBlank()) {
-            isResolving = true
-            trailerUrl = runCatching {
-                ProviderRepository.Default.getDetails(item.id, item.type).trailerUrl
-            }.getOrNull()
-            isResolving = false
-        }
+        trailerUrl = runCatching {
+            ProviderRepository.Default.getDetails(item.id, item.type).trailerUrl
+        }.getOrNull()
+        isResolving = false
     }
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
