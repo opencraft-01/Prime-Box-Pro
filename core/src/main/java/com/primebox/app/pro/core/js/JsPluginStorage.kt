@@ -226,7 +226,10 @@ class JsPluginStorage(private val context: Context) {
                     hasSettings = scraperMeta.hasSettings,
                     logo = scraperMeta.logo,
                     formats = scraperMeta.formats,
-                    code = code
+                    code = code,
+                    contentLanguage = com.primebox.app.pro.core.model.LanguageTags.languagesOf(
+                        scraperMeta.id, scraperMeta.name, scraperMeta.description.orEmpty(), scraperMeta.contentLanguage
+                    )
                 )
 
                 if (existingIndex >= 0) {
@@ -320,7 +323,8 @@ class JsPluginStorage(private val context: Context) {
                 enabled = preservedEnabled,
                 hasSettings = false,
                 logo = logo,
-                code = code
+                code = code,
+                contentLanguage = com.primebox.app.pro.core.model.LanguageTags.languagesOf(id, name, description, null)
             )
 
             val updated = (_scrapersFlow.value.filterNot {
@@ -354,7 +358,8 @@ class JsPluginStorage(private val context: Context) {
                 enabled = true,
                 hasSettings = false,
                 logo = null,
-                code = code
+                code = code,
+                contentLanguage = com.primebox.app.pro.core.model.LanguageTags.languagesOf(id, name, "Local provider script", null)
             )
 
             val updated = (_scrapersFlow.value.filterNot {
@@ -419,10 +424,19 @@ class JsPluginStorage(private val context: Context) {
         return _scrapersFlow.value.filter { it.enabled && it.code.isNotBlank() }
     }
 
-    fun getEnabledScrapersForType(type: String): List<PluginScraper> {
+    fun getEnabledScrapersForType(type: String): List<PluginScraper> =
+        getEnabledScrapersForType(type, ignoreLanguage = false)
+
+    /**
+     * Enabled scrapers for a media type. When [ignoreLanguage] is false the list is narrowed
+     * to the active LanguageProfile (selected languages + multi/unknown sources).
+     */
+    fun getEnabledScrapersForType(type: String, ignoreLanguage: Boolean): List<PluginScraper> {
         val normType = normalizePluginType(type)
+        val profile = com.primebox.app.pro.core.model.LanguageProfileStore.current()
         return getEnabledScrapers().filter { scraper ->
-            scraper.supportsType(normType)
+            scraper.supportsType(normType) &&
+                (ignoreLanguage || com.primebox.app.pro.core.model.LanguageTags.matchesScraper(scraper.contentLanguage, profile))
         }
     }
 
@@ -523,7 +537,10 @@ class JsPluginStorage(private val context: Context) {
                         hasSettings = meta.hasSettings,
                         logo = meta.logo,
                         formats = meta.formats,
-                        code = code
+                        code = code,
+                        contentLanguage = com.primebox.app.pro.core.model.LanguageTags.languagesOf(
+                            meta.id, meta.name, meta.description.orEmpty(), meta.contentLanguage
+                        )
                     )
 
                     if (existingIndex >= 0) {

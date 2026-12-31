@@ -111,6 +111,9 @@ object StreamsRepository {
         activeJob = scope.launch {
             try {
                 runStreamTasks(prepared, requestToken)
+                // Language-first fallback: when the selected languages returned nothing, retry
+                // with every enabled source (tier 3) and mark the tier so the UI can say so.
+                runLanguageFallback(prepared, requestToken)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
@@ -166,6 +169,32 @@ object StreamsRepository {
                     )
                 }
             }
+    }
+
+    /**
+     * Tier 3: the language-filtered fetch produced no stream at all -> fetch again from every
+     * enabled source for this type and flag [StreamsUiState.fallbackTier] = 3.
+     */
+    private suspend fun runLanguageFallback(prepared: PreparedStreamQuery, requestToken: String) {
+        if (requestToken != activeRequestKey) return
+        val profile = com.primebox.app.pro.core.model.LanguageProfileStore.current()
+        if (profile.selected.isEmpty() || !profile.fallback) return
+        if (_uiState.value.allStreams.isNotEmpty()) return
+        if (prepared.isLiveTv || prepared.isCustomId) return
+        val storage = JsPluginStorage.getInstanceOrNull() ?: return
+        val allScrapers = storage.getEnabledScrapersForType(prepared.normType, ignoreLanguage = true)
+        if (allScrapers.size <= prepared.scrapers.size) return
+        val tier3 = prepared.copy(scrapers = allScrapers)
+        _uiState.update { current ->
+            current.copy(
+                groups = buildInitialGroups(tier3),
+                isAnyLoading = true,
+                emptyStateReason = null,
+                autoPlayStream = null,
+                fallbackTier = 3
+            )
+        }
+        runStreamTasks(tier3, requestToken)
     }
 
     /**

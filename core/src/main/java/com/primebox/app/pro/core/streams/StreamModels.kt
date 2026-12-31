@@ -181,7 +181,9 @@ data class StreamsUiState(
     val groups: List<AddonStreamGroup> = emptyList(),
     val isAnyLoading: Boolean = false,
     val emptyStateReason: StreamsEmptyStateReason? = null,
-    val autoPlayStream: StreamItem? = null
+    val autoPlayStream: StreamItem? = null,
+    /** 1 = language-filtered sources, 2/3 = fallback to multi / all sources. */
+    val fallbackTier: Int = 1
 ) {
     val allStreams: List<StreamItem>
         get() = groups.flatMap { it.streams }

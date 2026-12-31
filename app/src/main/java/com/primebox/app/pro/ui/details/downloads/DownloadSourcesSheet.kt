@@ -457,12 +457,39 @@ fun EditorialDownloadContent(
         }
     }
 
-    // Filter streams by active tab
-    val filteredStreams = remember(allStreams.toList(), selectedTab) {
-        when (selectedTab) {
+    // Language filter (language-first source selection)
+    var selectedLanguage by remember { mutableStateOf<String?>(null) }
+    var showLanguageList by remember { mutableStateOf(false) }
+    val allStreamList = allStreams.toList()
+    val languageCounts = remember(allStreamList) {
+        val counts = LinkedHashMap<String, Int>()
+        allStreamList.forEach { st ->
+            val langs = st.audioLanguages
+                .mapNotNull { com.primebox.app.pro.core.model.LanguageTags.normalize(it) }
+                .filter { it.isNotBlank() && it != "unknown" }
+                .distinct()
+            if (langs.isEmpty()) {
+                counts["multi"] = (counts["multi"] ?: 0) + 1
+            } else {
+                langs.forEach { l -> counts[l] = (counts[l] ?: 0) + 1 }
+            }
+        }
+        counts
+    }
+
+    // Filter streams by active tab + selected language
+    val filteredStreams = remember(allStreams.toList(), selectedTab, selectedLanguage) {
+        val base = when (selectedTab) {
             DownloadTab.ALL -> allStreams.toList()
             DownloadTab.P2P -> allStreams.filter { it.isTorrentStream }
             DownloadTab.DIRECT -> allStreams.filter { !it.isTorrentStream }
+        }
+        if (selectedLanguage == null) base
+        else base.filter { st ->
+            val langs = st.audioLanguages
+                .mapNotNull { com.primebox.app.pro.core.model.LanguageTags.normalize(it) }
+                .filter { it.isNotBlank() && it != "unknown" }
+            langs.isEmpty() || langs.contains(selectedLanguage) || langs.contains("multi")
         }
     }
 
@@ -581,20 +608,74 @@ fun EditorialDownloadContent(
 
             Spacer(modifier = Modifier.height(Dimens.spacing8))
 
-            Text(
-                text = if (playMode) "Play" else "Downloads",
-                style = TextStyle(
-                    fontFamily = AppFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 30.sp,
-                    lineHeight = 32.sp,
-                    letterSpacing = (-0.04).em,
-                    color = DownloadTokens.textPrimary
-                ).tabularNumbers(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() }
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (playMode) "Play" else "Downloads",
+                    style = TextStyle(
+                        fontFamily = AppFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 30.sp,
+                        lineHeight = 32.sp,
+                        letterSpacing = (-0.04).em,
+                        color = DownloadTokens.textPrimary
+                    ).tabularNumbers(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() }
+                )
+
+                // Language filter pill
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { showLanguageList = !showLanguageList }
+                        )
+                        .padding(horizontal = Dimens.spacing8),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Text(
+                        text = (selectedLanguage?.let {
+                            com.primebox.app.pro.core.model.LanguageTags.displayName(it)
+                        } ?: "All languages") + " ▾",
+                        style = TextStyle(
+                            fontFamily = AppFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = if (selectedLanguage != null) DownloadTokens.textPrimary else DownloadTokens.textMuted
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+
+            if (showLanguageList) {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = Dimens.spacing8)) {
+                    LanguageFilterRow(
+                        label = "All languages",
+                        count = allStreamList.size,
+                        selected = selectedLanguage == null,
+                        onClick = { selectedLanguage = null; showLanguageList = false }
+                    )
+                    languageCounts.entries
+                        .sortedByDescending { it.value }
+                        .forEach { (code, count) ->
+                            LanguageFilterRow(
+                                label = com.primebox.app.pro.core.model.LanguageTags.displayName(code),
+                                count = count,
+                                selected = selectedLanguage == code,
+                                onClick = { selectedLanguage = code; showLanguageList = false }
+                            )
+                        }
+                }
+            }
         }
 
         // Pinned Tabs: animated underline & text color
@@ -696,6 +777,66 @@ fun EditorialDownloadContent(
                             verticalArrangement = Arrangement.Center,
                             modifier = Modifier.padding(horizontal = Dimens.spacing16)
                         ) {
+                            if (selectedLanguage != null) {
+                                val langName = com.primebox.app.pro.core.model.LanguageTags.displayName(selectedLanguage)
+                                Text(
+                                    text = "0 $langName sources",
+                                    style = TextStyle(
+                                        fontFamily = AppFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = DownloadTokens.textPrimary
+                                    ),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(Dimens.spacing8))
+                                val others = languageCounts.keys
+                                    .filter { it != selectedLanguage && it != "multi" }
+                                    .sorted()
+                                if (others.isNotEmpty()) {
+                                    Text(
+                                        text = "Available: " + others.joinToString(", ") {
+                                            com.primebox.app.pro.core.model.LanguageTags.displayName(it)
+                                        },
+                                        style = TextStyle(
+                                            fontFamily = AppFontFamily,
+                                            fontWeight = FontWeight.Normal,
+                                            fontSize = 12.sp,
+                                            color = DownloadTokens.textMuted
+                                        ),
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(Dimens.spacing8))
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        others.take(4).forEach { code ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+                                                    .clickable(
+                                                        interactionSource = remember { MutableInteractionSource() },
+                                                        indication = null,
+                                                        onClick = { selectedLanguage = code }
+                                                    )
+                                                    .padding(horizontal = Dimens.spacing8),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = com.primebox.app.pro.core.model.LanguageTags.displayName(code),
+                                                    style = TextStyle(
+                                                        fontFamily = AppFontFamily,
+                                                        fontWeight = FontWeight.Medium,
+                                                        fontSize = 13.sp,
+                                                        color = DownloadTokens.textPrimary
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
                             Text(
                                 text = when (selectedTab) {
                                     DownloadTab.P2P -> "No P2P torrent sources available"
@@ -710,6 +851,7 @@ fun EditorialDownloadContent(
                                 ),
                                 textAlign = TextAlign.Center
                             )
+                            }
                             if (selectedTab == DownloadTab.P2P) {
                                 Spacer(modifier = Modifier.height(Dimens.spacing8))
                                 Text(
@@ -1006,4 +1148,46 @@ fun PreviewEditorialDownloadsDownloading() {
         activeDownloadState = StreamDownloadState.STARTING,
         onDownloadClick = { _, _ -> }
     )
+}
+
+
+@Composable
+private fun LanguageFilterRow(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = Dimens.minTouchTarget)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .padding(vertical = Dimens.spacing4),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = TextStyle(
+                fontFamily = AppFontFamily,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                fontSize = 14.sp,
+                color = if (selected) DownloadTokens.textPrimary else DownloadTokens.textMuted
+            ),
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = count.toString(),
+            style = TextStyle(
+                fontFamily = AppFontFamily,
+                fontWeight = FontWeight.Normal,
+                fontSize = 12.sp,
+                color = DownloadTokens.textMuted
+            )
+        )
+    }
 }

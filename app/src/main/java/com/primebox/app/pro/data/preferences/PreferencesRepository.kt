@@ -258,6 +258,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audio_passthrough_enabled")
         val PREFERRED_AUDIO_LANGUAGE = stringPreferencesKey("preferred_audio_language")
         val SCREEN_SECURITY_ENABLED = booleanPreferencesKey("screen_security_enabled")
+        val CONTENT_LANGUAGES = stringPreferencesKey("content_languages")
 
         // 1.4 Application Update Preferences
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
@@ -1768,6 +1769,25 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] ?: ""
         }
         .distinctUntilChanged()
+
+    /** Content languages the user picked (language-first source selection); CSV of 2-letter codes. */
+    val contentLanguagesSelected: Flow<List<String>> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.CONTENT_LANGUAGES].orEmpty()
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+        }
+        .distinctUntilChanged()
+
+    suspend fun setContentLanguagesSelected(languages: List<String>) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.CONTENT_LANGUAGES] = languages.joinToString(",")
+        }
+    }
 
     /** Blocks screenshots and screen recording (FLAG_SECURE) across the whole app. */
     val screenSecurityEnabled: Flow<Boolean> = context.preferencesDataStore.data

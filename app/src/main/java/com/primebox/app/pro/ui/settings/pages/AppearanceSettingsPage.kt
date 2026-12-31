@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -220,6 +221,66 @@ fun AppearanceSettingsPage(
                 }
             }
         )
+
+        // Content language (language-first source selection)
+        val contentLangContext = androidx.compose.ui.platform.LocalContext.current
+        val contentLangPrefs = remember { com.primebox.app.pro.data.preferences.PreferencesRepository.getInstance(contentLangContext) }
+        val contentLangs by contentLangPrefs.contentLanguagesSelected.collectAsState(initial = emptyList())
+        var showContentLangDialog by remember { mutableStateOf(false) }
+        OpenSettingsRow(
+            title = "Content language",
+            subtitle = if (contentLangs.isEmpty()) "All languages"
+            else contentLangs.joinToString(", ") { com.primebox.app.pro.core.model.LanguageTags.displayName(it) },
+            onClick = { showContentLangDialog = true }
+        )
+        if (showContentLangDialog) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { showContentLangDialog = false }) {
+                Column(
+                    modifier = Modifier
+                        .background(EuthopiarColors.SurfaceElevated, ShapeL)
+                        .padding(20.dp)
+                ) {
+                    Text(
+                        text = "Content language",
+                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = SettingsTokens.TextWhite88)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    com.primebox.app.pro.core.model.LanguageTags.SELECTABLE.forEach { code ->
+                        val isOn = contentLangs.contains(code)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val updated = if (isOn) contentLangs - code else contentLangs + code
+                                    contentLangPrefs.setContentLanguagesSelected(updated)
+                                    com.primebox.app.pro.core.model.LanguageProfileStore.set(
+                                        com.primebox.app.pro.core.model.LanguageProfile(selected = updated)
+                                    )
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = com.primebox.app.pro.core.model.LanguageTags.displayName(code),
+                                style = TextStyle(fontFamily = AppFontFamily, fontSize = 14.sp,
+                                    color = if (isOn) SettingsTokens.TextWhite88 else SettingsTokens.TextWhite72),
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isOn) Text("✓", color = SettingsTokens.TextWhite88)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Done",
+                        style = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = SettingsTokens.TextWhite88),
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .clickable { showContentLangDialog = false }
+                            .padding(8.dp)
+                    )
+                }
+            }
+        }
 
         OpenSettingsRow(
             title = stringResource(R.string.settings_typography_title),

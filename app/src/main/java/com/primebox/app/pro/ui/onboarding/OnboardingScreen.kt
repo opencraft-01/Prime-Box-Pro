@@ -229,6 +229,14 @@ fun OnboardingScreen(
         initial = AppLocaleManager.readSavedTagSync(context)
     )
     var showLanguagePicker by remember { mutableStateOf(false) }
+    val initialContentLanguages by preferencesRepository.contentLanguagesSelected.collectAsState(initial = emptyList())
+    var contentLanguages by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(initialContentLanguages) {
+        if (contentLanguages.isEmpty() && initialContentLanguages.isNotEmpty()) {
+            contentLanguages = initialContentLanguages
+        }
+    }
+    var showContentLanguagePicker by remember { mutableStateOf(false) }
     val activeLanguage = AppLanguage.fromTag(selectedLanguageTag)
     val languageChipLabel = if (activeLanguage == AppLanguage.SYSTEM) {
         stringResource(R.string.language_system_short)
@@ -332,6 +340,14 @@ fun OnboardingScreen(
             preferencesRepository.setAmoledMode(isAmoledActive)
             preferencesRepository.setGlassStyle(selectedGlassStyle)
             preferencesRepository.setContentRegionPresets(selectedRegionPresets)
+            // Language-first source selection: Pan-India preset defaults to Hindi.
+            val effectiveContentLanguages = contentLanguages.ifEmpty {
+                if (selectedRegionPresets.any { it == ContentRegionPreset.INDIA_ALL }) listOf("hi") else emptyList()
+            }
+            preferencesRepository.setContentLanguagesSelected(effectiveContentLanguages)
+            com.primebox.app.pro.core.model.LanguageProfileStore.set(
+                com.primebox.app.pro.core.model.LanguageProfile(selected = effectiveContentLanguages)
+            )
             TmdbBridge.activeRegionPresets = selectedRegionPresets
             com.primebox.app.pro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
                 appLanguageTag = selectedLanguageTag,
@@ -622,6 +638,9 @@ fun OnboardingScreen(
                             isAmoled = isAmoledActive,
                             selectedGlassStyle = selectedGlassStyle,
                             languageSummary = languageSummaryLabel,
+                            contentLanguageSummary = if (contentLanguages.isEmpty()) "All languages"
+                                else contentLanguages.joinToString(", ") { com.primebox.app.pro.core.model.LanguageTags.displayName(it) },
+                            onOpenContentLanguagePicker = { showContentLanguagePicker = true },
                             selectedQuality = selectedQuality,
                             onQualityChanged = { selectedQuality = it },
                             autoPlayNext = autoPlayNext,
@@ -659,6 +678,82 @@ fun OnboardingScreen(
                     },
                     onDismiss = { showLanguagePicker = false },
                     hazeState = hazeState,
+                )
+            }
+
+            if (showContentLanguagePicker) {
+                ContentLanguagePickerDialog(
+                    selected = contentLanguages,
+                    onToggle = { code ->
+                        contentLanguages = if (contentLanguages.contains(code)) {
+                            contentLanguages - code
+                        } else {
+                            contentLanguages + code
+                        }
+                    },
+                    onDismiss = { showContentLanguagePicker = false },
+                )
+            }
+        }
+    }
+}
+
+/** Multi-select content language picker (language-first source selection). */
+@Composable
+private fun ContentLanguagePickerDialog(
+    selected: List<String>,
+    onToggle: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .background(EuthopiarColors.SurfaceElevated, ShapeL)
+                .padding(Dimens.spacing20)
+        ) {
+            Text(
+                text = "Content language",
+                style = AppTypography.titleMedium,
+                color = EuthopiarColors.TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(Dimens.spacing4))
+            Text(
+                text = "Pick the languages you watch. Leave empty for every language.",
+                style = AppTypography.bodySmall,
+                color = EuthopiarColors.TextSecondary,
+            )
+            Spacer(modifier = Modifier.height(Dimens.spacing12))
+            com.primebox.app.pro.core.model.LanguageTags.SELECTABLE.forEach { code ->
+                val isOn = selected.contains(code)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggle(code) }
+                        .padding(vertical = Dimens.spacing8),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = com.primebox.app.pro.core.model.LanguageTags.displayName(code),
+                        style = AppTypography.bodyMedium,
+                        color = if (isOn) EuthopiarColors.TextPrimary else EuthopiarColors.TextSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (isOn) "✓" else "",
+                        style = AppTypography.bodyMedium,
+                        color = EuthopiarColors.TextPrimary,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(Dimens.spacing8))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    text = "Done",
+                    style = AppTypography.labelLarge,
+                    color = EuthopiarColors.TextPrimary,
+                    modifier = Modifier
+                        .clickable { onDismiss() }
+                        .padding(Dimens.spacing8),
                 )
             }
         }
@@ -2930,6 +3025,8 @@ private fun OnboardingPage5PlaybackReady(
     isAmoled: Boolean,
     selectedGlassStyle: GlassStyle,
     languageSummary: String,
+    contentLanguageSummary: String,
+    onOpenContentLanguagePicker: () -> Unit,
     selectedQuality: String,
     onQualityChanged: (String) -> Unit,
     autoPlayNext: Boolean,
@@ -3254,6 +3351,15 @@ private fun OnboardingSetupSummaryCard(
             label = stringResource(R.string.onboarding_summary_language),
             value = languageSummary,
             onClick = onOpenLanguagePicker,
+        )
+        HorizontalDivider(
+            thickness = Dimens.HairlineWidth,
+            color = EuthopiarColors.HairlineDivider,
+        )
+        OnboardingSetupSummaryRow(
+            label = "Content language",
+            value = contentLanguageSummary,
+            onClick = onOpenContentLanguagePicker,
         )
     }
 }

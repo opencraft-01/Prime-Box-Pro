@@ -110,6 +110,19 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                 com.primebox.app.pro.data.logging.AppLog.start(this)
             }
         } catch (_: Throwable) {}
+        // Language-first source selection: keep the core language profile in sync with the pref.
+        try {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    val prefs = PreferencesRepository.getInstance(this@EuthopiarApp)
+                    prefs.contentLanguagesSelected.collect { langs ->
+                        com.primebox.app.pro.core.model.LanguageProfileStore.set(
+                            com.primebox.app.pro.core.model.LanguageProfile(selected = langs)
+                        )
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
         // After an update the new version starts here: delete the APKs the updater left behind.
         try {
             com.primebox.app.pro.data.update.AppUpdateManager.getInstance(this).cleanupOldUpdateApks()

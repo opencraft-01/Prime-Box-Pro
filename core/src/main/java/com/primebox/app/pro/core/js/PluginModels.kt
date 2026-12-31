@@ -91,7 +91,8 @@ data class PluginScraper(
     val logo: String? = null,
     val formats: List<String>? = null,
     val code: String = "",
-    val repoId: String = ""
+    val repoId: String = "",
+    val contentLanguage: List<String> = emptyList()
 ) {
     val canonicalRepoId: String
         get() = if (repoId.isNotBlank()) repoId else computeCanonicalRepoId(repositoryUrl)
@@ -172,7 +173,8 @@ fun PluginScraper.toPluginManifest(): PluginManifest {
         isEnabled = enabled,
         supportedTypes = supportedTypes,
         isAdult = isAdult,
-        isVault = false
+        isVault = false,
+        contentLanguage = com.primebox.app.pro.core.model.LanguageTags.languagesOf(id, name, description, contentLanguage)
     )
 }
 
@@ -196,7 +198,8 @@ fun JsScraperMeta.toPluginManifest(repoUrl: String): PluginManifest {
         isEnabled = enabled,
         supportedTypes = supportedTypes,
         isAdult = isAdult,
-        isVault = false
+        isVault = false,
+        contentLanguage = com.primebox.app.pro.core.model.LanguageTags.languagesOf(id, name, description.orEmpty(), contentLanguage)
     )
 }
 
