@@ -1,28 +1,34 @@
 package com.primebox.app.pro.ui.settings.search
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,6 +138,15 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         icon = Icons.Outlined.Public
     ),
     SettingsSearchEntry(
+        id = "typography_fonts",
+        title = "Typography & Fonts",
+        description = "Switch between Cinema Mix, Inter Classic, JetBrains, Serif, or import .ttf/.otf files",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("font", "typography", "typeface", "inter", "jetbrains", "oswald", "serif", "custom", "ttf", "otf", "text size", "scale", "normalize"),
+        icon = Icons.Outlined.TextFields
+    ),
+    SettingsSearchEntry(
         id = "section_header_style",
         title = "Section Header Style",
         description = "Switch catalog section ornamentation (Accent bar, Eyebrow, Rule line)",
@@ -169,6 +184,15 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         icon = Icons.Outlined.FormatListNumbered
     ),
     SettingsSearchEntry(
+        id = "media_details_layout",
+        title = "Media Details Layout",
+        description = "Choose Classic, Monograph, Poster Ledger, Screening Room, or Key Art layout",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("details", "layout", "classic", "monograph", "poster", "poster ledger", "screening", "screening room", "key art", "key-art", "hero"),
+        icon = LucideIcons.AspectRatio
+    ),
+    SettingsSearchEntry(
         id = "long_press_style",
         title = "Long-Press Sheet Style",
         description = "Select preview style: Hero peek, Glass menu, Tinted resume, Trailer card, Pill actions, Reaction list",
@@ -185,6 +209,42 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         page = SettingsPage.Appearance,
         keywords = listOf("motion", "animation", "reduce", "speed", "smooth"),
         icon = Icons.Outlined.MotionPhotosOff
+    ),
+    SettingsSearchEntry(
+        id = "haptic_feedback",
+        title = "Haptic Feedback",
+        description = "Enable or disable tactile vibration on taps, toggles, and gestures",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("haptic", "vibration", "vibrate", "feedback", "tactile", "buzz"),
+        icon = Icons.Outlined.Vibration
+    ),
+    SettingsSearchEntry(
+        id = "audio_decoder",
+        title = "Audio Decoder (Auto / System / FFmpeg)",
+        description = "Switch audio decoding engine for unsupported AC3, EAC3, DTS, or TrueHD tracks",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("audio", "codec", "ffmpeg", "dts", "ac3", "eac3", "truehd", "unsupported", "sound", "decoder"),
+        icon = Icons.Outlined.GraphicEq
+    ),
+    SettingsSearchEntry(
+        id = "preferred_audio_language",
+        title = "Default Audio Language",
+        description = "Set your preferred default audio language (English, Hindi, etc.)",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("audio language", "english", "default language", "track", "dub"),
+        icon = Icons.Outlined.RecordVoiceOver
+    ),
+    SettingsSearchEntry(
+        id = "preferred_subtitle_language",
+        title = "Default Subtitle Language",
+        description = "Set your preferred default subtitle language or keep subtitles off",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("subtitle language", "captions", "english", "default subtitles", "off"),
+        icon = Icons.Outlined.Subtitles
     ),
 
     // Integrations
@@ -217,7 +277,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     ),
     SettingsSearchEntry(
         id = "tv_companion",
-        title = "PrimeBox Pro TV Companion",
+        title = "Euthopiar TV Companion",
         description = "Pair Android TV over Wi-Fi, control playback, type with phone keyboard and push addons",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.TvCompanion,
@@ -234,33 +294,6 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         page = SettingsPage.Plugins,
         keywords = listOf("plugins", "addons", "scrapers", "repositories", "sources", "manifest"),
         icon = Icons.Outlined.Extension
-    ),
-    SettingsSearchEntry(
-            id = "media_details_layout",
-            title = "Media Details Layout",
-            description = "Pick the layout style used by the media details page",
-            category = SettingsCategory.General,
-            page = SettingsPage.Appearance,
-            keywords = listOf("details layout", "media details", "classic", "monograph", "poster ledger", "screening room", "key art"),
-            icon = Icons.Outlined.PlayArrow
-        ),
-        SettingsSearchEntry(
-            id = "episodes_layout",
-            title = "Episodes Layout",
-            description = "Switch the episode list between horizontal and vertical layouts",
-            category = SettingsCategory.General,
-            page = SettingsPage.Appearance,
-            keywords = listOf("episodes layout", "horizontal", "vertical", "episode cards", "series layout"),
-            icon = Icons.Outlined.PlayArrow
-        ),
-        SettingsSearchEntry(
-        id = "auto_best_source",
-        title = "Auto Select Best Source",
-        description = "Pick the best matching source automatically. Off = you choose the source yourself",
-        category = SettingsCategory.General,
-        page = SettingsPage.Playback,
-        keywords = listOf("auto source", "best source", "auto select", "source pick", "auto best"),
-        icon = Icons.Outlined.PlayArrow
     ),
     SettingsSearchEntry(
         id = "smart_failover",
@@ -339,12 +372,12 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         icon = Icons.Outlined.SystemUpdateAlt
     ),
     SettingsSearchEntry(
-        id = "about_euthopiar",
-        title = "About PrimeBox Pro",
+        id = "about_primebox",
+        title = "About Euthopiar",
         description = "App version, open-source licenses, GitHub repository and acknowledgments",
         category = SettingsCategory.About,
         page = SettingsPage.About,
-        keywords = listOf("about", "version", "licenses", "github", "euthopiar"),
+        keywords = listOf("about", "version", "licenses", "github", "primebox"),
         icon = Icons.Outlined.Info
     ),
     SettingsSearchEntry(
@@ -359,7 +392,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         id = "privacy",
         title = "Privacy & Security",
-        description = "Zero telemetry architecture, local cryptographic keys and no tracking guarantees",
+        description = "Zero ads or analytics, anonymous opt-out crash logs and local storage",
         category = SettingsCategory.About,
         page = SettingsPage.About,
         keywords = listOf("privacy", "security", "telemetry", "tracking", "data", "local keys", "analytics"),
@@ -368,60 +401,222 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         id = "creator_gifts",
         title = "Creator Gift Box",
-        description = "Unwrap creator gifts, redeem gift codes, supporter perks, custom avatars and pixel art scenes",
+        description = "Unwrap creator gifts, redeem gift codes, supporter perks & Premium Cosmetics",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Gifts,
-        keywords = listOf("gift", "gifts", "code", "redeem", "avatar", "pixel", "supporter", "coffee", "bmac", "razorpay", "upi"),
+        keywords = listOf("gift", "gifts", "code", "redeem", "cosmetics", "supporter", "patreon", "kofi", "github"),
         icon = Icons.Outlined.CardGiftcard
     ),
     SettingsSearchEntry(
         id = "bmac_supporters_wall",
         title = "Supporters Wall",
-        description = "View Buy Me a Coffee and Razorpay members and donators supporting PrimeBox Pro",
+        description = "View Members and supporters helping keep Euthopiar free and ad-free",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Supporters,
-        keywords = listOf("members", "donators", "supporters", "wall", "bmac", "buy me a coffee", "razorpay", "upi"),
+        keywords = listOf("members", "donators", "supporters", "wall", "patreon", "kofi", "github"),
         icon = Icons.Outlined.Coffee
     ),
     SettingsSearchEntry(
-        id = "support_euthopiar",
-        title = "Support PrimeBox Pro",
-        description = "Support via Buy Me a Coffee or Razorpay and help keep the application free",
+        id = "support_primebox",
+        title = "Support Euthopiar",
+        description = "Support via Ko-fi, Patreon, or GitHub Sponsors to keep Euthopiar free",
         category = SettingsCategory.About,
         page = SettingsPage.About,
-        keywords = listOf("donate", "coffee", "support", "sponsor", "contribution", "tip", "razorpay", "upi"),
+        keywords = listOf("donate", "patreon", "support", "sponsor", "contribution", "tip", "kofi", "github"),
         icon = Icons.Outlined.Coffee
+    ),
+    SettingsSearchEntry(
+        id = "help_bug_report",
+        title = "Report a Bug",
+        description = "Send a bug report with auto-attached device, OS, version & plugin diagnostics",
+        category = SettingsCategory.About,
+        page = SettingsPage.HelpFeedback,
+        keywords = listOf("bug", "issue", "crash", "broken", "error", "report", "problem", "fix"),
+        icon = Icons.Outlined.BugReport
+    ),
+    SettingsSearchEntry(
+        id = "help_feature_request",
+        title = "Request a Feature",
+        description = "Submit a feature idea directly to Discord #feature-requests with community voting",
+        category = SettingsCategory.About,
+        page = SettingsPage.HelpFeedback,
+        keywords = listOf("feature", "idea", "suggestion", "request", "roadmap", "upvote"),
+        icon = Icons.Outlined.Lightbulb
+    ),
+    SettingsSearchEntry(
+        id = "help_support_ticket",
+        title = "Private Support Tickets",
+        description = "Open a private 1-on-1 support ticket and track replies directly inside the app",
+        category = SettingsCategory.About,
+        page = SettingsPage.HelpFeedback,
+        keywords = listOf("ticket", "support", "help", "contact", "reply", "receipt", "billing", "discord"),
+        icon = Icons.Outlined.SupportAgent
+    ),
+    SettingsSearchEntry(
+        id = "help_crash_reporting",
+        title = "Automatic Crash Reporting",
+        description = "Toggle anonymous crash stack trace reporting with zero PII",
+        category = SettingsCategory.About,
+        page = SettingsPage.HelpFeedback,
+        keywords = listOf("crash", "telemetry", "diagnostics", "stack", "logs", "privacy", "automatic"),
+        icon = Icons.Outlined.Shield
     )
 )
+
+/**
+ * Pure relevance scorer for Settings search so short queries (e.g. "sub") match
+ * "Subtitles" instead of incidental words like "submit" inside descriptions.
+ */
+fun scoreSettingsSearchEntry(
+    entry: SettingsSearchEntry,
+    rawQuery: String,
+    pageTitle: String = entry.page.name,
+    categoryTitle: String = entry.category.name,
+): Int {
+    val q = rawQuery.trim().lowercase()
+    if (q.isEmpty()) return 0
+
+    val titleLower = entry.title.lowercase()
+    val descLower = entry.description.lowercase()
+    val pageLower = pageTitle.lowercase()
+    val categoryLower = categoryTitle.lowercase()
+    val keywordsLower = entry.keywords.map { it.lowercase() }
+    val titleTokens = titleLower.split(SEARCH_TOKEN_REGEX).filter { it.isNotEmpty() }
+    val queryWords = q.split(SEARCH_WORD_REGEX).filter { it.isNotEmpty() }
+
+    return when {
+        titleLower.startsWith(q) -> 60
+        titleTokens.any { it.startsWith(q) } -> 50
+        keywordsLower.any { it == q || it.startsWith(q) || it.split(' ').any { w -> w.startsWith(q) } } -> 40
+        pageLower.startsWith(q) -> 30
+        categoryLower.startsWith(q) -> 24
+        queryWords.isNotEmpty() && queryWords.all { word ->
+            titleLower.contains(word) ||
+                pageLower.contains(word) ||
+                keywordsLower.any { it.contains(word) }
+        } -> 20
+        q.length >= 4 && descLower.contains(q) -> 10
+        else -> 0
+    }
+}
+
+/**
+ * Scores, filters (caller applies profile visibility), and groups search matches by parent [SettingsPage].
+ */
+fun rankAndGroupSettingsSearchEntries(
+    entries: List<SettingsSearchEntry>,
+    rawQuery: String,
+    pageTitleProvider: (SettingsPage) -> String = { it.name },
+    categoryTitleProvider: (SettingsCategory) -> String = { it.name },
+    maxResults: Int = 16,
+): List<Pair<SettingsPage, List<SettingsSearchEntry>>> {
+    val q = rawQuery.trim()
+    if (q.isEmpty()) return emptyList()
+
+    val ranked = entries
+        .mapNotNull { entry ->
+            val score = scoreSettingsSearchEntry(
+                entry = entry,
+                rawQuery = q,
+                pageTitle = pageTitleProvider(entry.page),
+                categoryTitle = categoryTitleProvider(entry.category),
+            )
+            if (score > 0) entry to score else null
+        }
+        .sortedWith(compareByDescending<Pair<SettingsSearchEntry, Int>> { it.second }.thenBy { it.first.title.lowercase() })
+        .take(maxResults)
+        .map { it.first }
+
+    val grouped = LinkedHashMap<SettingsPage, MutableList<SettingsSearchEntry>>()
+    for (entry in ranked) {
+        grouped.getOrPut(entry.page) { mutableListOf() }.add(entry)
+    }
+    return grouped.entries.map { it.key to it.value }
+}
+
+/**
+ * Tight inline match highlighting without shifting character spacing.
+ */
+fun buildHighlightedSearchText(
+    text: String,
+    rawQuery: String,
+    highlightBackground: Color = Color.White.copy(alpha = 0.16f),
+    highlightForeground: Color = Color.White,
+): AnnotatedString {
+    val q = rawQuery.trim()
+    if (q.isEmpty()) return AnnotatedString(text)
+
+    val textLower = text.lowercase()
+    val queryLower = q.lowercase()
+    val firstIdx = textLower.indexOf(queryLower)
+    if (firstIdx < 0) return AnnotatedString(text)
+
+    return buildAnnotatedString {
+        append(text)
+        var start = firstIdx
+        while (start >= 0 && start < text.length) {
+            val end = (start + queryLower.length).coerceAtMost(text.length)
+            addStyle(
+                style = SpanStyle(
+                    color = highlightForeground,
+                    background = highlightBackground,
+                ),
+                start = start,
+                end = end,
+            )
+            start = textLower.indexOf(queryLower, startIndex = end)
+        }
+    }
+}
+
+private val SEARCH_TOKEN_REGEX = Regex("[\\s&/(),.-]+")
+private val SEARCH_WORD_REGEX = Regex("\\s+")
 
 @Composable
 fun SettingsSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    onFocusChange: ((Boolean) -> Unit)? = null,
+    onSearchAction: (() -> Unit)? = null,
+    placeholderText: String? = null,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val isAmoled = LocalAmoledMode.current
     var isFocused by remember { mutableStateOf(false) }
-    val borderColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (isFocused) EuthopiarColors.HairlineBorderActive else EuthopiarColors.HairlineBorder,
+    val activeBorderColor = Color(0xFFEDEDF0).copy(alpha = 0.24f)
+    val idleBorderColor = Color(0xFFEDEDF0).copy(alpha = 0.08f)
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) activeBorderColor else idleBorderColor,
         animationSpec = if (reduceMotion) {
-            androidx.compose.animation.core.snap()
+            snap()
         } else {
-            androidx.compose.animation.core.tween(durationMillis = Motion.DurationPopoverExit, easing = Motion.EaseOutQuint)
+            tween(durationMillis = 160, easing = Motion.EaseOutQuint)
         },
         label = "searchFieldBorder"
     )
-    val fillColor = if (isAmoled) EuthopiarColors.SurfaceSubtle else Color.White.copy(alpha = 0.07f)
+    val idleFill = if (isAmoled) Color(0xFF111114) else Color(0xFF141419)
+    val focusedFill = if (isAmoled) Color(0xFF19191E) else Color(0xFF1D1D24)
+    val fillColor by animateColorAsState(
+        targetValue = if (isFocused) focusedFill else idleFill,
+        animationSpec = if (reduceMotion) {
+            snap()
+        } else {
+            tween(durationMillis = 160, easing = Motion.EaseOutQuint)
+        },
+        label = "searchFieldFill"
+    )
+    val searchShape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(Dimens.spacing48)
-            .clip(ShapeM)
+            .height(44.dp)
+            .clip(searchShape)
             .background(fillColor)
-            .border(Dimens.HairlineWidth, borderColor, ShapeM)
-            .padding(start = Dimens.spacing16, end = Dimens.spacing4),
+            .border(1.dp, borderColor, searchShape)
+            .padding(start = Dimens.spacing12 + 2.dp, end = Dimens.spacing4),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
@@ -431,11 +626,11 @@ fun SettingsSearchBar(
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = null,
-                tint = EuthopiarColors.TextWhite54,
-                modifier = Modifier.size(Dimens.iconM)
+                tint = Color(0xFF8E8E98),
+                modifier = Modifier.size(16.dp)
             )
 
-            Spacer(modifier = Modifier.width(Dimens.spacing12))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Box(
                 modifier = Modifier.weight(1f),
@@ -443,21 +638,34 @@ fun SettingsSearchBar(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.settings_search_placeholder),
-                        style = AppTypography.bodyMedium.copy(color = EuthopiarColors.TextWhite54),
+                        text = placeholderText ?: stringResource(R.string.settings_search_short_placeholder),
+                        style = AppTypography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            color = Color(0xFF6F6F7B)
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                val fieldModifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .onFocusChanged { state ->
+                        isFocused = state.isFocused
+                        onFocusChange?.invoke(state.isFocused)
+                    }
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
-                    textStyle = AppTypography.bodyMedium.copy(color = EuthopiarColors.TextWhite96),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { isFocused = it.isFocused }
+                    textStyle = AppTypography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        color = Color(0xFFEDEDF0)
+                    ),
+                    cursorBrush = SolidColor(Color(0xFFEDEDF0)),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearchAction?.invoke() }),
+                    modifier = fieldModifier
                 )
             }
 
@@ -473,15 +681,23 @@ fun SettingsSearchBar(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = clearSearchDesc,
-                        tint = EuthopiarColors.TextWhite72,
-                        modifier = Modifier.size(Dimens.iconS)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = clearSearchDesc,
+                            tint = Color(0xFFEDEDF0),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                 }
             } else {
-                Spacer(modifier = Modifier.width(Dimens.spacing12))
+                Spacer(modifier = Modifier.width(Dimens.spacing8))
             }
         }
     }

@@ -133,6 +133,20 @@ enum class GlassStyle(
 /**
  * Thread-safe preferences repository backed by Jetpack DataStore Preferences.
  */
+enum class SettingsAmbienceSource(
+    val id: String,
+    val label: String,
+    val description: String
+) {
+    BANNER("banner", "Banner", "Ambient glow follows your active pixel banner"),
+    PROFILE("profile", "Profile", "Ambient glow follows your active profile avatar");
+
+    companion object {
+        fun fromId(id: String?): SettingsAmbienceSource =
+            entries.firstOrNull { it.id == id } ?: BANNER
+    }
+}
+
 enum class MediaDetailsLayoutStyle(
     val id: String,
     val label: String,
@@ -258,6 +272,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val AUTO_BEST_SOURCE = booleanPreferencesKey("auto_best_source")
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audio_passthrough_enabled")
         val PREFERRED_AUDIO_LANGUAGE = stringPreferencesKey("preferred_audio_language")
+        val SETTINGS_AMBIENCE_SOURCE = stringPreferencesKey("settings_ambience_source")
         val PREFERRED_SUBTITLE_LANGUAGE = stringPreferencesKey("preferred_subtitle_language")
         val SCREEN_SECURITY_ENABLED = booleanPreferencesKey("screen_security_enabled")
         val CONTENT_LANGUAGES = stringPreferencesKey("content_languages")
@@ -392,6 +407,21 @@ class PreferencesRepository private constructor(private val context: Context) {
     suspend fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
         cachedEpisodeLayoutStyle = style
         context.preferencesDataStore.edit { it[PreferencesKeys.EPISODE_LAYOUT_STYLE] = style.id }
+    }
+
+    val settingsAmbienceSource: Flow<SettingsAmbienceSource> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            SettingsAmbienceSource.fromId(preferences[PreferencesKeys.SETTINGS_AMBIENCE_SOURCE])
+        }
+        .distinctUntilChanged()
+
+    suspend fun setSettingsAmbienceSource(source: SettingsAmbienceSource) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SETTINGS_AMBIENCE_SOURCE] = source.id
+        }
     }
 
     val streamBadgesEnabled: Flow<Boolean> = context.preferencesDataStore.data
