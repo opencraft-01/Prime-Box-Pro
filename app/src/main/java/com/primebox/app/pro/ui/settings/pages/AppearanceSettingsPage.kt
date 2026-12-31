@@ -26,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -227,6 +228,7 @@ fun AppearanceSettingsPage(
         val contentLangPrefs = remember { com.primebox.app.pro.data.preferences.PreferencesRepository.getInstance(contentLangContext) }
         val contentLangs by contentLangPrefs.contentLanguagesSelected.collectAsState(initial = emptyList())
         var showContentLangDialog by remember { mutableStateOf(false) }
+        val contentLangScope = rememberCoroutineScope()
         OpenSettingsRow(
             title = "Content language",
             subtitle = if (contentLangs.isEmpty()) "All languages"
@@ -252,7 +254,9 @@ fun AppearanceSettingsPage(
                                 .fillMaxWidth()
                                 .clickable {
                                     val updated = if (isOn) contentLangs - code else contentLangs + code
-                                    contentLangPrefs.setContentLanguagesSelected(updated)
+                                    contentLangScope.launch {
+                                        contentLangPrefs.setContentLanguagesSelected(updated)
+                                    }
                                     com.primebox.app.pro.core.model.LanguageProfileStore.set(
                                         com.primebox.app.pro.core.model.LanguageProfile(selected = updated)
                                     )

@@ -714,13 +714,13 @@ private fun ContentLanguagePickerDialog(
             Text(
                 text = "Content language",
                 style = AppTypography.titleMedium,
-                color = EuthopiarColors.TextPrimary,
+                color = EuthopiarColors.TextWhite96,
             )
             Spacer(modifier = Modifier.height(Dimens.spacing4))
             Text(
                 text = "Pick the languages you watch. Leave empty for every language.",
                 style = AppTypography.bodySmall,
-                color = EuthopiarColors.TextSecondary,
+                color = EuthopiarColors.TextWhite72,
             )
             Spacer(modifier = Modifier.height(Dimens.spacing12))
             com.primebox.app.pro.core.model.LanguageTags.SELECTABLE.forEach { code ->
@@ -735,13 +735,13 @@ private fun ContentLanguagePickerDialog(
                     Text(
                         text = com.primebox.app.pro.core.model.LanguageTags.displayName(code),
                         style = AppTypography.bodyMedium,
-                        color = if (isOn) EuthopiarColors.TextPrimary else EuthopiarColors.TextSecondary,
+                        color = if (isOn) EuthopiarColors.TextWhite96 else EuthopiarColors.TextWhite72,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = if (isOn) "✓" else "",
                         style = AppTypography.bodyMedium,
-                        color = EuthopiarColors.TextPrimary,
+                        color = EuthopiarColors.TextWhite96,
                     )
                 }
             }
@@ -750,7 +750,7 @@ private fun ContentLanguagePickerDialog(
                 Text(
                     text = "Done",
                     style = AppTypography.labelLarge,
-                    color = EuthopiarColors.TextPrimary,
+                    color = EuthopiarColors.TextWhite96,
                     modifier = Modifier
                         .clickable { onDismiss() }
                         .padding(Dimens.spacing8),
@@ -3138,8 +3138,10 @@ private fun OnboardingPage5PlaybackReady(
             lookSummary = lookSummary,
             qualitySummary = qualitySummary,
             languageSummary = languageSummary,
+            contentLanguageSummary = contentLanguageSummary,
             onEditStep = onEditStep,
             onOpenLanguagePicker = onOpenLanguagePicker,
+            onOpenContentLanguagePicker = onOpenContentLanguagePicker,
         )
     }
 
@@ -3294,8 +3296,10 @@ private fun OnboardingSetupSummaryCard(
     lookSummary: String,
     qualitySummary: String,
     languageSummary: String,
+    contentLanguageSummary: String,
     onEditStep: (Int) -> Unit,
     onOpenLanguagePicker: () -> Unit,
+    onOpenContentLanguagePicker: () -> Unit,
 ) {
     Column(
         modifier = Modifier
