@@ -1,6 +1,7 @@
 package com.lagradost.api
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -104,6 +105,7 @@ object RepoPipeline {
                 if (listCache.exists()) runCatching { listCache.readText(Charsets.UTF_8) }.getOrNull() else null
             }
             if (listText == null) {
+                Log.w("PB/CS3", "plugin list unreachable: $listUrl")
                 failed += "list unreachable: $listUrl"
                 continue
             }
@@ -112,6 +114,7 @@ object RepoPipeline {
             for (plugin in RepoParser.parsePlugins(listText)) {
                 found++
                 if (plugin.status == 0) {
+                    Log.w("PB/CS3", "plugin marked down: ${plugin.internalName}")
                     failed += "${plugin.internalName}: down"
                     continue
                 }
@@ -164,6 +167,10 @@ object RepoPipeline {
                     failed += "${plugin.internalName}: ${loadResult.error}"
                 }
             }
+        }
+        Log.i("PB/CS3", "install summary repo=${repo.name} found=$found installed=$installed unverified=$unverified failed=${failed.size}")
+        if (failed.isNotEmpty()) {
+            Log.w("PB/CS3", "install failures repo=${repo.name}: ${failed.take(15).joinToString(" | ")}")
         }
         return Report(repo.name, found, installed, unverified, failed)
     }

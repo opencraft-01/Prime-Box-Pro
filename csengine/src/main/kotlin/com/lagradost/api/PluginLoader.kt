@@ -193,8 +193,15 @@ object PluginLoader {
 
     private fun findPluginClass(context: Context, loader: PathClassLoader, file: File, manifestClassName: String?): Class<*>? {
         if (!manifestClassName.isNullOrBlank()) {
-            val direct = runCatching { Class.forName(manifestClassName, false, loader) }.getOrNull()
-            if (direct != null) return direct
+            try {
+                return Class.forName(manifestClassName, false, loader)
+            } catch (e: LinkageError) {
+                // Propagate so load() classifies the exact missing upstream CloudStream symbol
+                // instead of falling back to deprecated DexFile scanning.
+                throw e
+            } catch (_: ClassNotFoundException) {
+                // Fall back to scanning dex entries when manifest class name is stale or missing.
+            }
         }
 
         val names = classNamesIn(context, file)

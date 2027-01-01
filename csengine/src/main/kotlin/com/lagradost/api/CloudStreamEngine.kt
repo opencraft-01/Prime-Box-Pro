@@ -1,6 +1,7 @@
 package com.lagradost.api
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -112,6 +113,7 @@ object CloudStreamEngine {
             val file = File(diagnosticsDir(context), "events.log")
             val ts = System.currentTimeMillis()
             val cleanMsg = message.replace('\n', ' ').replace('\r', ' ').take(400)
+            Log.w("PB/CS3", "[$category] $extensionId: $cleanMsg")
             file.appendText("$ts [$category] $extensionId: $cleanMsg\n", Charsets.UTF_8)
             if (file.length() > 256 * 1024L) {
                 val tail = file.readLines(Charsets.UTF_8).takeLast(400)
