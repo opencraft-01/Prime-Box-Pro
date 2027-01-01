@@ -22,6 +22,10 @@ object CloudStreamEngine {
         data class Failed(val reason: String) : State()
     }
 
+    /** Optional host logging sink (bypasses R8 stripping of android.util.Log in release builds). */
+    @Volatile
+    var logSink: ((level: String, category: String, extensionId: String, message: String) -> Unit)? = null
+
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
 
@@ -114,12 +118,19 @@ object CloudStreamEngine {
             val ts = System.currentTimeMillis()
             val cleanMsg = message.replace('\n', ' ').replace('\r', ' ').take(400)
             Log.w("PB/CS3", "[$category] $extensionId: $cleanMsg")
+            runCatching { logSink?.invoke("W", category, extensionId, cleanMsg) }
             file.appendText("$ts [$category] $extensionId: $cleanMsg\n", Charsets.UTF_8)
             if (file.length() > 256 * 1024L) {
                 val tail = file.readLines(Charsets.UTF_8).takeLast(400)
                 file.writeText(tail.joinToString("\n") + "\n", Charsets.UTF_8)
             }
         }
+    }
+
+    /** Emits a structured CS3 diagnostic event to the host sink (survives R8 Log stripping). */
+    fun logEvent(level: String, category: String, extensionId: String, message: String) {
+        val cleanMsg = message.replace('\n', ' ').replace('\r', ' ').take(400)
+        runCatching { logSink?.invoke(level, category, extensionId, cleanMsg) }
     }
 
     fun updateState(newState: State) {

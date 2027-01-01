@@ -551,6 +551,12 @@ class PluginManagerViewModel(
                     }
                     loadPlugins()
                     SupabaseSyncManager.getInstance(app).scheduleSync()
+                    com.primebox.app.pro.core.logging.DiagLog.event(
+                        com.primebox.app.pro.core.logging.LogArea.PLUGIN,
+                        if (report.failed.isEmpty()) com.primebox.app.pro.core.logging.LogLevel.I else com.primebox.app.pro.core.logging.LogLevel.W,
+                        "cs3 addRepository repo=${report.repoName} found=${report.found} installed=${report.installed} unverified=${report.unverified} failed=${report.failed.size}",
+                        report.failed.take(15).joinToString(" | ").ifBlank { null }
+                    )
                     val summary = buildString {
                         append("[CS3] ${report.repoName}: ${report.installed}/${report.found} loaded")
                         if (report.unverified > 0) append(" (${report.unverified} unverified)")
@@ -682,7 +688,14 @@ class PluginManagerViewModel(
                                 if (com.lagradost.api.CloudStreamSettings.isCloudStreamRepoSaved(app, repoUrl) ||
                                     com.lagradost.api.RepoParser.isCloudStreamRepoUrl(repoUrl)
                                 ) {
-                                    com.lagradost.api.RepoPipeline.installAll(app, repoUrl).installed
+                                    val rep = com.lagradost.api.RepoPipeline.installAll(app, repoUrl)
+                                    com.primebox.app.pro.core.logging.DiagLog.event(
+                                        com.primebox.app.pro.core.logging.LogArea.PLUGIN,
+                                        if (rep.failed.isEmpty()) com.primebox.app.pro.core.logging.LogLevel.I else com.primebox.app.pro.core.logging.LogLevel.W,
+                                        "cs3 refresh repo=${rep.repoName} found=${rep.found} installed=${rep.installed} failed=${rep.failed.size}",
+                                        rep.failed.take(15).joinToString(" | ").ifBlank { null }
+                                    )
+                                    rep.installed
                                 } else {
                                     pluginService.installAllFromRepo(repoUrl)
                                 }

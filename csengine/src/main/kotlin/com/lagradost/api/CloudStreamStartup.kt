@@ -36,7 +36,11 @@ object CloudStreamStartup {
 
     /** True when at least one .cs3 is on disk. */
     fun hasInstalled(context: Context): Boolean {
-        val root: File = CloudStreamEngine.root(context)
-        return root.listFiles()?.any { dir -> dir.listFiles()?.any { it.name.endsWith(".cs3") } == true } == true
+        val roots = listOf(CloudStreamEngine.installedRoot(context), CloudStreamEngine.root(context))
+        return roots.any { r ->
+            r.listFiles()?.any { dir ->
+                dir.isDirectory && dir.listFiles()?.any { it.name.endsWith(".cs3") } == true
+            } == true
+        }
     }
 }

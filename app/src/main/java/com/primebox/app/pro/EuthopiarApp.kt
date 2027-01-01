@@ -111,6 +111,18 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             if (isAdmin) {
                 com.primebox.app.pro.data.logging.AppLog.start(this)
             }
+            com.lagradost.api.CloudStreamEngine.logSink = { level, category, extensionId, message ->
+                val diagLevel = when (level) {
+                    "E" -> com.primebox.app.pro.core.logging.LogLevel.E
+                    "W" -> com.primebox.app.pro.core.logging.LogLevel.W
+                    else -> com.primebox.app.pro.core.logging.LogLevel.I
+                }
+                com.primebox.app.pro.core.logging.DiagLog.event(
+                    com.primebox.app.pro.core.logging.LogArea.PLUGIN,
+                    diagLevel,
+                    "cs3 [$category] $extensionId: $message"
+                )
+            }
             val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
             } else {

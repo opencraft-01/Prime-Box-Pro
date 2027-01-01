@@ -23,6 +23,7 @@ object CloudStreamManager {
         var removed = false
         for (dir in allRepoDirs(context)) {
             dir.listFiles()?.filter { it.name.startsWith(safe) && it.name.endsWith(".cs3") }?.forEach { file ->
+                runCatching { file.setWritable(true, true) }
                 if (file.delete()) removed = true
             }
         }
@@ -35,6 +36,7 @@ object CloudStreamManager {
         val dir = CloudStreamEngine.repoDir(context, repoUrl)
         dir.listFiles()?.forEach { file ->
             if (file.name.endsWith(".cs3")) PluginLoader.unload(file.nameWithoutExtension)
+            runCatching { file.setWritable(true, true) }
             file.delete()
         }
         val gone = dir.delete()

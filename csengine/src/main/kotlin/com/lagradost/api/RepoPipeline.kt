@@ -105,7 +105,7 @@ object RepoPipeline {
                 if (listCache.exists()) runCatching { listCache.readText(Charsets.UTF_8) }.getOrNull() else null
             }
             if (listText == null) {
-                Log.w("PB/CS3", "plugin list unreachable: $listUrl")
+                CloudStreamEngine.logEvent("W", "LIST_UNREACHABLE", repo.name, "plugin list unreachable: $listUrl")
                 failed += "list unreachable: $listUrl"
                 continue
             }
@@ -114,7 +114,7 @@ object RepoPipeline {
             for (plugin in RepoParser.parsePlugins(listText)) {
                 found++
                 if (plugin.status == 0) {
-                    Log.w("PB/CS3", "plugin marked down: ${plugin.internalName}")
+                    CloudStreamEngine.logEvent("W", "PLUGIN_DOWN", plugin.internalName, "plugin marked down in repo=${repo.name}")
                     failed += "${plugin.internalName}: down"
                     continue
                 }
@@ -133,7 +133,11 @@ object RepoPipeline {
 
                 // Backup previous version before replacing.
                 val hadBackup = if (targetFile.exists()) {
-                    runCatching { targetFile.copyTo(backupFile, overwrite = true); true }.getOrDefault(false)
+                    runCatching {
+                        if (backupFile.exists()) backupFile.setWritable(true, true)
+                        targetFile.copyTo(backupFile, overwrite = true)
+                        true
+                    }.getOrDefault(false)
                 } else false
 
                 PluginLoader.unload(plugin.internalName)
@@ -143,7 +147,7 @@ object RepoPipeline {
                 }
                 if (!stagingFile.renameTo(targetFile)) {
                     stagingFile.delete()
-                    if (hadBackup && backupFile.exists()) backupFile.copyTo(targetFile, overwrite = true)
+                    if (hadBackup && backupFile.exists()) { runCatching { targetFile.setWritable(true, true); backupFile.copyTo(targetFile, overwrite = true) } }
                     failed += "${plugin.internalName}: atomic move failed"
                     continue
                 }
@@ -159,7 +163,9 @@ object RepoPipeline {
                     // Rollback to previous working binary if available.
                     if (hadBackup && backupFile.exists()) {
                         runCatching {
+                            targetFile.setWritable(true, true)
                             targetFile.delete()
+                            backupFile.setWritable(true, true)
                             backupFile.copyTo(targetFile, overwrite = true)
                             backupFile.delete()
                         }
@@ -168,9 +174,9 @@ object RepoPipeline {
                 }
             }
         }
-        Log.i("PB/CS3", "install summary repo=${repo.name} found=$found installed=$installed unverified=$unverified failed=${failed.size}")
+        CloudStreamEngine.logEvent("I", "INSTALL_SUMMARY", repo.name, "found=$found installed=$installed unverified=$unverified failed=${failed.size}")
         if (failed.isNotEmpty()) {
-            Log.w("PB/CS3", "install failures repo=${repo.name}: ${failed.take(15).joinToString(" | ")}")
+            CloudStreamEngine.logEvent("W", "INSTALL_FAILURES", repo.name, failed.take(15).joinToString(" | "))
         }
         return Report(repo.name, found, installed, unverified, failed)
     }
