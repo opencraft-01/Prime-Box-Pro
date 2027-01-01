@@ -68,3 +68,4 @@
 -dontwarn javax.script.**
 -dontwarn org.mozilla.javascript.engine.**
 -dontwarn org.mozilla.javascript.tools.**
+-dontwarn java.beans.**
