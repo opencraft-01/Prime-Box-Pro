@@ -245,6 +245,7 @@ fun SettingsRootScreen(
     val activeProfile by profileManager.activeProfile.collectAsState()
 
     val isAmoled = LocalAmoledMode.current
+    val isAdminUser = com.primebox.app.pro.data.AdminGate.isAdmin(context)
     val reduceMotion = LocalReduceMotion.current
 
     var showProfileSheet by remember { mutableStateOf(false) }
@@ -1000,6 +1001,14 @@ fun SettingsRootScreen(
                                 icon = SettingsPage.Storage.icon,
                                 onClick = { onNavigateToPage(SettingsPage.Storage.route) }
                             )
+                            if (isAdminUser) {
+                                SettingsSlabDivider(color = ambientDivider)
+                                SettingsChevronRow(
+                                    title = stringResource(SettingsPage.AppLog.titleRes),
+                                    icon = SettingsPage.AppLog.icon,
+                                    onClick = { onNavigateToPage(SettingsPage.AppLog.route) }
+                                )
+                            }
                             if (SettingsPage.HelpAndFeedback.isVisibleFor(activeProfile)) {
                                 SettingsSlabDivider(color = ambientDivider)
                                 SettingsChevronRow(
