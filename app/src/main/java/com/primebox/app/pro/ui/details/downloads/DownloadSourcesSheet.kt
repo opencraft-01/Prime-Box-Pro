@@ -98,6 +98,43 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** One or two lines explaining an empty result, from what each provider last did. */
+private fun describeEmptySearch(
+    state: com.primebox.app.pro.core.streams.StreamsUiState,
+    showErrorDetail: Boolean
+): String? {
+    if (state.emptyStateReason == StreamsEmptyStateReason.NoCompatibleAddons) {
+        return "No source provider is enabled for this title. Check Settings > Plugins."
+    }
+    if (state.groups.isEmpty()) return null
+    val log = com.primebox.app.pro.core.js.ProviderLogBuffer.snapshot()
+    var timedOut = 0
+    var failed = 0
+    var firstError: String? = null
+    state.groups.forEach { group ->
+        // log line: time | id | STATUS | 123ms | n req | n streams | detail
+        val id = group.addonId.removePrefix("plugin:")
+        val lines = log.filter { it.split(" | ").getOrNull(1) == id }.takeLast(2)
+        val last = lines.lastOrNull()?.split(" | ")
+        // a crashed script logs ERROR and then an empty result right after it
+        val error = lines.lastOrNull { it.split(" | ").getOrNull(2) == "ERROR" }
+            ?.takeIf { last?.getOrNull(2) == "ERROR" || last?.getOrNull(2) == "EMPTY" }
+        when {
+            last?.getOrNull(2) == "TIMEOUT" -> timedOut++
+            error != null || group.error != null -> {
+                failed++
+                if (firstError == null) {
+                    firstError = error?.split(" | ")?.getOrNull(6) ?: group.error
+                }
+            }
+        }
+    }
+    val total = state.groups.size
+    val empty = (total - timedOut - failed).coerceAtLeast(0)
+    val summary = "Asked $total providers: $timedOut timed out, $failed failed, $empty found nothing."
+    return if (showErrorDetail && firstError != null) "$summary\n$firstError" else summary
+}
+
 /**
  * Editorial Download Sources Sheet:
  * - Restyles the download sources list into the editorial typography and motion design.
@@ -373,7 +410,13 @@ fun DownloadSourcesSheet(
                 showP2pTab = p2pEnabled || hasActiveDebrid,
                 onDownloadClick = handleStreamDownload,
                 onRetry = onRetry,
-                playMode = playMode
+                playMode = playMode,
+                emptyReport = if (availableStreams.isEmpty() && !streamsUiState.isAnyLoading) {
+                    describeEmptySearch(
+                        state = streamsUiState,
+                        showErrorDetail = com.primebox.app.pro.data.AdminGate.isAdmin(dlContext)
+                    )
+                } else null
             )
         }
     }
@@ -439,7 +482,8 @@ fun EditorialDownloadContent(
     showP2pTab: Boolean = true,
     onLongClick: ((StreamItem) -> Unit)? = null,
     onRetry: () -> Unit = {},
-    playMode: Boolean = false
+    playMode: Boolean = false,
+    emptyReport: String? = null
 ) {
     val reduceMotion = isReduceMotion()
     val configuration = LocalConfiguration.current
@@ -864,6 +908,41 @@ fun EditorialDownloadContent(
                                     ),
                                     textAlign = TextAlign.Center
                                 )
+                            }
+                            // Nothing at all came back: say what happened and offer another try.
+                            if (allStreams.isEmpty() && emptyReport != null) {
+                                Spacer(modifier = Modifier.height(Dimens.spacing8))
+                                Text(
+                                    text = emptyReport,
+                                    style = TextStyle(
+                                        fontFamily = AppFontFamily,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = 12.sp,
+                                        color = DownloadTokens.textMuted
+                                    ),
+                                    textAlign = TextAlign.Center
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = onRetry
+                                        )
+                                        .padding(horizontal = Dimens.spacing12),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Retry",
+                                        style = TextStyle(
+                                            fontFamily = AppFontFamily,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 14.sp,
+                                            color = DownloadTokens.textPrimary
+                                        )
+                                    )
+                                }
                             }
                             if (selectedTab != DownloadTab.ALL && allStreams.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(Dimens.spacing8))

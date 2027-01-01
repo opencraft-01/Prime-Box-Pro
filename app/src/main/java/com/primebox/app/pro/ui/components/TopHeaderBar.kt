@@ -1,5 +1,15 @@
 package com.primebox.app.pro.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.spring
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -421,7 +431,6 @@ fun TopHeaderBar(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
                 modifier = if (isIgnitionActive && !reduceMotion) {
                     Modifier.graphicsLayer {
                         val hp = headerRevealAnim.value
@@ -437,10 +446,31 @@ fun TopHeaderBar(
                 }
             ) {
                 providerSwitcher?.invoke()
-                if (hasUpdateAvailable && onUpdateBadgeClick != null) {
+                // Room opens gradually, so the button to the left glides over instead of jumping.
+                AnimatedVisibility(
+                    visible = hasUpdateAvailable && onUpdateBadgeClick != null,
+                    enter = if (reduceMotion) EnterTransition.None else {
+                        expandHorizontally(
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 220f),
+                            expandFrom = Alignment.Start,
+                            clip = false
+                        ) + fadeIn(tween(260, delayMillis = 60)) +
+                            scaleIn(spring(dampingRatio = 0.6f, stiffness = 260f), initialScale = 0.3f)
+                    },
+                    exit = if (reduceMotion) ExitTransition.None else {
+                        fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.3f) +
+                            shrinkHorizontally(
+                                animationSpec = spring(dampingRatio = 1f, stiffness = 260f),
+                                shrinkTowards = Alignment.Start,
+                                clip = false
+                            )
+                    }
+                ) {
                     HeaderGlassActionButton(
                         onClickLabel = "Update available",
-                        onClick = onUpdateBadgeClick,
+                        onClick = { onUpdateBadgeClick?.invoke() },
+                        // the gap belongs to the button, so it opens smoothly with it
+                        modifier = Modifier.padding(start = Dimens.spacing8),
                         floatingOverArtwork = isButtonsFloatingOverArtwork,
                         hazeState = hazeState,
                         isAmoled = isAmoled,

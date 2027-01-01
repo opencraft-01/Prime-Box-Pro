@@ -298,11 +298,22 @@ object PluginRuntime {
         }
     }
 
+    /**
+     * Bundled providers wrap their search in an 8 second deadline meant for another host. Slow
+     * sites need several requests, so that deadline threw their results away. The app already
+     * limits every provider (see [effectiveTimeoutMs]), so the inner one is removed here, which
+     * also covers copies that are already installed on the phone.
+     */
+    internal fun withoutInnerDeadline(code: String): String = code.replace(
+        "await __withDeadline(__baseGetStreams(tmdbId, type, sNum, eNum, info), __DEADLINE_MS)",
+        "await __baseGetStreams(tmdbId, type, sNum, eNum, info)"
+    )
+
     private fun wrapPluginModule(code: String): String = """
         var module = { exports: {} };
         var exports = module.exports;
         (function() {
-            $code
+            ${withoutInnerDeadline(code)}
         })();
     """.trimIndent()
 

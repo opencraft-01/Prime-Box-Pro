@@ -30,6 +30,7 @@ import kotlin.math.abs
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -97,7 +98,7 @@ fun HomeUpdateBanner(
             (!bannerDismissed && availableRelease.versionName != skippedVersion)
         )
 
-    // 0 = a bead of glass in the middle of the pill's own place, 1 = the full pill.
+    // 0 = a round drop in the middle of the pill's own place, 1 = the full pill.
     var emerged by rememberSaveable { mutableStateOf(false) }
     val drop = remember { Animatable(if (emerged && isVisible) 1f else 0f) }
     var shown by remember { mutableStateOf(emerged && isVisible) }
@@ -113,7 +114,7 @@ fun HomeUpdateBanner(
                 drop.snapTo(1f)
             } else {
                 withFrameNanos { }
-                drop.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 170f, visibilityThreshold = 0.001f))
+                drop.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 240f, visibilityThreshold = 0.001f))
             }
         } else if (shown) {
             emerged = false
@@ -134,13 +135,6 @@ fun HomeUpdateBanner(
         // Pill gone (dismissed / skipped / left the screen): forget its position.
         DisposableEffect(Unit) {
             onDispose { latestBounds(androidx.compose.ui.geometry.Rect.Zero) }
-        }
-        val pillFrame: () -> LiquidFrame? = {
-            if (restBounds.isEmpty) null else {
-                val full = androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, restBounds.size)
-                val bead = androidx.compose.ui.geometry.Rect(full.center, full.height * 0.3f)
-                liquidFrame(drop.value, bead, full, full.height / 2f)
-            }
         }
         Box(
             modifier = modifier
@@ -200,31 +194,23 @@ fun HomeUpdateBanner(
                             restBounds = coords.boundsInWindow()
                             if (isVisible) latestBounds(restBounds)
                         }
-                        // the liquid drop that swells into the pill, right where the pill lives
-                        .drawBehind {
-                            val p = drop.value
-                            val frame = pillFrame()
-                            if (!hidden && frame != null && p < 0.995f) {
-                                val body = smoothStep(p / 0.2f) * (1f - smoothStep((p - 0.55f) / 0.45f))
-                                val shine = smoothStep(p / 0.2f) * (1f - smoothStep((p - 0.8f) / 0.195f))
-                                drawLiquidGlass(
-                                    frame,
-                                    morphGlass.pill.copy(alpha = morphGlass.pill.alpha * body),
-                                    shine * morphGlass.shine
-                                )
-                            }
-                        }
-                        // the pill's glass and words travel with the drop
+                        // One glass surface from the first frame to the last: it is only clipped
+                        // to a growing capsule, so colours never swap and the words never stretch.
                         .graphicsLayer {
                             val p = drop.value
-                            val frame = pillFrame()
-                            if (frame != null && size.width > 0f && size.height > 0f) {
-                                scaleX = frame.rect.width / size.width
-                                scaleY = frame.rect.height / size.height
-                                translationX = frame.rect.center.x - size.width / 2f
-                                translationY = frame.rect.center.y - size.height / 2f
-                            }
-                            alpha = if (hidden) 0f else smoothStep((p - 0.55f) / 0.4f)
+                            val q = p.coerceIn(0f, 1f)
+                            val swell = 1f + (p - 1f).coerceAtLeast(0f) * 0.6f
+                            scaleX = swell
+                            scaleY = swell
+                            translationY = (1f - q) * -10.dp.toPx()
+                            alpha = if (hidden) 0f else smoothStep(q / 0.25f)
+                            clip = q < 0.999f
+                            if (clip) shape = LiquidFrameShape(pillFrame(size, q))
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val p = drop.value
+                            if (p < 0.999f) drawLiquidEdge(pillFrame(size, p), p, morphGlass.shine)
                         }
                         .widthIn(max = 460.dp)
                         .clip(ShapeFull)
@@ -345,7 +331,9 @@ fun HomeUpdateBanner(
                         )
                     }
                     Row(
-                        modifier = Modifier.padding(
+                        modifier = Modifier
+                            .graphicsLayer { alpha = smoothStep((drop.value - 0.35f) / 0.5f) }
+                            .padding(
                             start = Dimens.spacing16,
                             end = Dimens.spacing4,
                             top = Dimens.spacing4,
@@ -395,4 +383,11 @@ fun HomeUpdateBanner(
             }
         }
     }
+}
+
+/** A capsule in the middle of the pill: a circle at p = 0, the whole pill at p = 1. */
+private fun pillFrame(size: androidx.compose.ui.geometry.Size, p: Float): LiquidFrame {
+    val full = androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size)
+    val drop = androidx.compose.ui.geometry.Rect(full.center, full.height / 2f)
+    return liquidFrame(p, drop, full, full.height / 2f)
 }
