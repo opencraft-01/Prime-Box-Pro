@@ -75,6 +75,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
@@ -2323,9 +2325,10 @@ private fun PortraitYouTubePanel(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        if (!ep.duration.isNullOrBlank()) {
+                        val epDuration = ep.duration
+                        if (!epDuration.isNullOrBlank()) {
                             Text(
-                                text = ep.duration,
+                                text = epDuration,
                                 style = PlayerTokens.RowMeta.copy(fontSize = 10.5.sp),
                                 color = Color.White,
                                 modifier = Modifier
