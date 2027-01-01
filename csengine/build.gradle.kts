@@ -12,6 +12,12 @@ android {
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
+        // Replaces upstream buildkonfig (package com.lagradost.api, object BuildConfig).
+        buildConfigField("String", "MDL_API_KEY", "\"\"")
+        buildConfigField("String", "TRAKT_CLIENT_ID", "\"\"")
+    }
+    buildFeatures {
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
