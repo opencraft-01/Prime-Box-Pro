@@ -15,6 +15,12 @@ data class AppLogEntry(
 /**
  * Live developer log: streams `logcat` in real time into a ring buffer the App log screen
  * follows tail-style. Admin / developer only (the screen checks AdminGate).
+ *
+ * Two formats are accepted, because the line shape depends on the logcat flags:
+ *  - threadtime: `01-01 10:43:42.257  1234  1250 I TagName : message`   (what we ask for)
+ *  - time:       `01-01 10:43:42.257 I/TagName: message`                (fallback)
+ * The old parser only matched a `TagName( 1234):` form that `-v time` never prints, so
+ * every line was dropped and the App log screen stayed empty.
  */
 object AppLog {
 
@@ -29,8 +35,17 @@ object AppLog {
     private val pending = ArrayList<AppLogEntry>()
     private val buffer = ArrayDeque<AppLogEntry>()
     private val lock = Any()
+    private var dirty = false
 
-    private val lineRegex = Regex("""^(\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2}\.\d{3})\s+([VDIWEF])/([^(]*?)\(\s*\d+\):\s?(.*)$""")
+    /** `01-01 10:43:42.257  1234  1250 I TagName : message` */
+    private val threadTimeRegex = Regex(
+        """^(\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\d+)\s+([VDIWEF])\s+(.*?)\s*:\s?(.*)$"""
+    )
+
+    /** `01-01 10:43:42.257 I/TagName: message` and the old `I/TagName( 1234): message` */
+    private val timeRegex = Regex(
+        """^(\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2}\.\d{3})\s+([VDIWEF])/([^(]*?)(?:\(\s*\d+\))?:\s?(.*)$"""
+    )
 
     fun start(context: Context) {
         if (started) return
@@ -42,14 +57,21 @@ object AppLog {
     private fun startReader() {
         try {
             Thread({
-                try {
-                    val process = ProcessBuilder("logcat", "-T", "300", "-v", "time")
-                        .redirectErrorStream(true)
-                        .start()
-                    process.inputStream.bufferedReader().useLines { lines ->
-                        lines.forEach { line -> parseLine(line) }
+                // logcat can exit (buffer cleared, process killed): restart it so the log never stops.
+                while (true) {
+                    try {
+                        val process = ProcessBuilder("logcat", "-T", "200", "-v", "threadtime")
+                            .redirectErrorStream(true)
+                            .start()
+                        process.inputStream.bufferedReader().useLines { lines ->
+                            lines.forEach { line -> parseLine(line) }
+                        }
+                    } catch (_: Throwable) {
                     }
-                } catch (_: Throwable) {
+                    try {
+                        Thread.sleep(1000L)
+                    } catch (_: Throwable) {
+                    }
                 }
             }, "applog-reader").apply { isDaemon = true }.start()
         } catch (_: Throwable) {
@@ -57,23 +79,46 @@ object AppLog {
     }
 
     private fun parseLine(line: String) {
-        val m = lineRegex.matchEntire(line.trimEnd())
-        if (m != null) {
-            val entry = AppLogEntry(
-                time = m.groupValues[2],
-                level = m.groupValues[3],
-                tag = m.groupValues[4].trim(),
-                message = m.groupValues[5]
-            )
-            synchronized(lock) { pending.add(entry) }
-        } else if (line.isNotBlank()) {
-            // Stack trace / continuation line: glue it to the previous entry.
+        val trimmed = line.trimEnd()
+        if (trimmed.isBlank()) return
+
+        threadTimeRegex.matchEntire(trimmed)?.let { m ->
             synchronized(lock) {
-                val last = pending.lastOrNull() ?: buffer.lastOrNull() ?: return
-                val merged = last.copy(message = last.message + "\n" + line)
-                if (pending.isNotEmpty()) pending[pending.size - 1] = merged
-                else if (buffer.isNotEmpty()) buffer[buffer.size - 1] = merged
+                pending.add(
+                    AppLogEntry(
+                        time = m.groupValues[2],
+                        level = m.groupValues[5],
+                        tag = m.groupValues[6].trim(),
+                        message = m.groupValues[7]
+                    )
+                )
+                dirty = true
             }
+            return
+        }
+
+        timeRegex.matchEntire(trimmed)?.let { m ->
+            synchronized(lock) {
+                pending.add(
+                    AppLogEntry(
+                        time = m.groupValues[2],
+                        level = m.groupValues[3],
+                        tag = m.groupValues[4].trim(),
+                        message = m.groupValues[5]
+                    )
+                )
+                dirty = true
+            }
+            return
+        }
+
+        // Stack trace / continuation line: glue it to the previous entry.
+        synchronized(lock) {
+            val last = pending.lastOrNull() ?: buffer.lastOrNull() ?: return
+            val merged = last.copy(message = last.message + "\n" + trimmed)
+            if (pending.isNotEmpty()) pending[pending.size - 1] = merged
+            else if (buffer.isNotEmpty()) buffer[buffer.size - 1] = merged
+            dirty = true
         }
     }
 
@@ -85,9 +130,10 @@ object AppLog {
                         Thread.sleep(250L)
                         val snapshot: List<AppLogEntry>
                         synchronized(lock) {
-                            if (pending.isEmpty()) continue
+                            if (pending.isEmpty() && !dirty) continue
                             buffer.addAll(pending)
                             pending.clear()
+                            dirty = false
                             while (buffer.size > MAX_ENTRIES) buffer.removeFirst()
                             snapshot = buffer.toList()
                         }
@@ -105,6 +151,7 @@ object AppLog {
         synchronized(lock) {
             buffer.clear()
             pending.clear()
+            dirty = false
         }
         _entries.value = emptyList()
     }
