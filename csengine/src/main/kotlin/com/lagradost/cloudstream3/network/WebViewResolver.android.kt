@@ -6,6 +6,7 @@ import android.net.http.SslError
 import android.webkit.*
 import com.lagradost.api.Log
 import com.lagradost.api.getContext
+import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mvvm.debugException
 import com.lagradost.cloudstream3.mvvm.logError
@@ -35,12 +36,12 @@ import okhttp3.Response
  * */
 class WebViewResolver constructor(
     val interceptUrl: Regex,
-    val additionalUrls: List<Regex>,
-    val userAgent: String?,
-    val useOkhttp: Boolean,
-    val script: String?,
-    val scriptCallback: ((String) -> Unit)?,
-    val timeout: Long
+    val additionalUrls: List<Regex> = emptyList(),
+    val userAgent: String? = USER_AGENT,
+    val useOkhttp: Boolean = true,
+    val script: String? = null,
+    val scriptCallback: ((String) -> Unit)? = null,
+    val timeout: Long = DEFAULT_TIMEOUT
 ) :
     Interceptor {
 
@@ -73,18 +74,18 @@ class WebViewResolver constructor(
 
     suspend fun resolveUsingWebView(
         url: String,
-        referer: String?,
-        method: String,
-        requestCallBack: (Request) -> Boolean,
+        referer: String? = null,
+        method: String = "GET",
+        requestCallBack: (Request) -> Boolean = { false },
     ): Pair<Request?, List<Request>> =
         resolveUsingWebView(url, referer, emptyMap(), method, requestCallBack)
 
     suspend fun resolveUsingWebView(
         url: String,
-        referer: String?,
-        headers: Map<String, String>,
-        method: String,
-        requestCallBack: (Request) -> Boolean,
+        referer: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        method: String = "GET",
+        requestCallBack: (Request) -> Boolean = { false },
     ): Pair<Request?, List<Request>> {
         return try {
             resolveUsingWebView(
@@ -100,7 +101,7 @@ class WebViewResolver constructor(
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun resolveUsingWebView(
         request: Request,
-        requestCallBack: (Request) -> Boolean
+        requestCallBack: (Request) -> Boolean = { false }
     ): Pair<Request?, List<Request>> {
         val url = request.url.toString()
         val headers = request.headers
