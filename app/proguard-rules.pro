@@ -62,3 +62,9 @@
     native <methods>;
 }
 -keep class com.primebox.app.pro.security.** { *; }
+
+# Rhino (org.mozilla:rhino, used by :csengine) references the JSR-223 javax.script API,
+# which does not exist on Android. R8 fails on the missing class without these rules.
+-dontwarn javax.script.**
+-dontwarn org.mozilla.javascript.engine.**
+-dontwarn org.mozilla.javascript.tools.**
