@@ -6,12 +6,6 @@ import com.lagradost.cloudstream3.mvvm.launchSafe
 import com.lagradost.cloudstream3.mvvm.logError
 import kotlinx.coroutines.*
 
-@AnyThread
-expect fun runOnMainThreadNative(@MainThread work: (() -> Unit))
-
-expect val workerDispatcher: CoroutineDispatcher
-internal expect annotation class WorkerThread()
-
 object Coroutines {
     @AnyThread
     fun <T> T.main(@MainThread work: suspend ((T) -> Unit)): Job {

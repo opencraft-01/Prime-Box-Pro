@@ -162,7 +162,6 @@ fun CoroutineScope.launchSafe(
     return this.launch(context, start, obj)
 }
 
-expect fun <T> platformThrowAbleToResource(throwable: Throwable): Resource<T>
 
 fun <T> throwAbleToResource(
     throwable: Throwable

@@ -6,7 +6,7 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 import kotlin.reflect.full.NoSuchPropertyException
 
-actual fun <T> platformThrowAbleToResource(throwable: Throwable): Resource<T> {
+fun <T> platformThrowAbleToResource(throwable: Throwable): Resource<T> {
     return when (throwable) {
         is NoSuchMethodException, is NoSuchFieldException, is NoSuchMethodError, is NoSuchFieldError, is NoSuchPropertyException -> {
             Resource.Failure(

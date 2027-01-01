@@ -8,7 +8,7 @@ import androidx.annotation.MainThread
 
 @SuppressLint("ThreadConstraint") // mainLooper.isCurrentThread does not switch the context
 @AnyThread
-actual fun runOnMainThreadNative(@MainThread work: () -> Unit) {
+fun runOnMainThreadNative(@MainThread work: () -> Unit) {
     val mainLooper = Looper.getMainLooper()
     if (mainLooper.isCurrentThread) {
         // Do the work directly if we already are on the main thread, no need to enqueue it
