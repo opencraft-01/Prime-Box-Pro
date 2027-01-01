@@ -1,6 +1,10 @@
 package com.primebox.app.pro.core.network
 
+import com.primebox.app.pro.core.logging.DiagLog
+import com.primebox.app.pro.core.logging.LogArea
+import com.primebox.app.pro.core.logging.LogLevel
 import okhttp3.ConnectionPool
+import java.io.IOException
 import okhttp3.CookieJar
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -105,6 +109,13 @@ object PlayerPlaybackNetworking {
     }
 
     val playbackDns: Dns = SplitHorizonDns()
+
+    /**
+     * Request tag instructing [baseClient] interceptors NOT to strip explicit Referer/Origin/
+     * Authorization/Cookie headers or rewrite User-Agent to libmpv. Used by DownloadEngine
+     * on forceFullHeaders retries so CDNs that require plugin headers actually receive them.
+     */
+    object BypassHeaderStripTag
 
     data class OriginRequestMetadata(
         val originalHost: String,
@@ -243,6 +254,43 @@ object PlayerPlaybackNetworking {
                     originalRequest
                 }
 
+                val bypassHeaderStrip = originalRequest.tag(BypassHeaderStripTag::class.java) != null
+                val startNs = System.nanoTime()
+                val reqHost = DiagLog.safeHost(baseRequest.url.toString())
+                val throttleHost = if (isLoopback) "" else baseRequest.url.host
+                RequestThrottler.acquire(throttleHost)
+                try {
+                if (bypassHeaderStrip) {
+                    val bypassedResp = try {
+                        requestChain.proceed(baseRequest)
+                    } catch (e: IOException) {
+                        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                        DiagLog.event(
+                            LogArea.NETWORK,
+                            LogLevel.E,
+                            "FAIL ${baseRequest.method} $reqHost in ${elapsedMs}ms (bypassStrip=true)",
+                            "${e::class.simpleName}: ${e.message ?: "no message"}"
+                        )
+                        throw e
+                    }
+                    if (bypassedResp.code >= 400) {
+                        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                        val level = if (bypassedResp.code >= 500) LogLevel.E else LogLevel.W
+                        DiagLog.event(
+                            LogArea.NETWORK,
+                            level,
+                            "${baseRequest.method} $reqHost -> HTTP ${bypassedResp.code} in ${elapsedMs}ms",
+                            "headers=${DiagLog.headerNames(baseRequest.headers.names().associateWith { "" })} bypassStrip=true"
+                        )
+                    }
+                    if (bypassedResp.code == 429 || bypassedResp.code == 503) {
+                        RequestThrottler.onRateLimited(bypassedResp)
+                    } else if (bypassedResp.code < 400) {
+                        RequestThrottler.onSuccess(throttleHost)
+                    }
+                    return@addInterceptor bypassedResp
+                }
+
                 // Pre-request normalization: if the target host is known to require native player UA, apply upfront
                 val targetHost = baseRequest.url.host.lowercase()
                 var currentRequest = if (requiresNativePlayerUserAgent(targetHost)) {
@@ -260,15 +308,51 @@ object PlayerPlaybackNetworking {
                     baseRequest
                 }
 
-                var resp = requestChain.proceed(currentRequest)
+                var resp = try {
+                    requestChain.proceed(currentRequest)
+                } catch (e: IOException) {
+                    val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                    DiagLog.event(
+                        LogArea.NETWORK,
+                        LogLevel.E,
+                        "FAIL ${currentRequest.method} $reqHost in ${elapsedMs}ms",
+                        "${e::class.simpleName}: ${e.message ?: "no message"}"
+                    )
+                    throw e
+                }
                 var attempts = 0
                 val maxAttempts = 2
 
                 while (attempts < maxAttempts && !requestChain.call().isCanceled()) {
+                    val origCode = resp.code
                     val nextRequest = nextFallbackRequest(currentRequest, resp) ?: break
+                    val retryReason = if (
+                        nextRequest.header("User-Agent") == NATIVE_PLAYER_USER_AGENT &&
+                        currentRequest.header("User-Agent") != NATIVE_PLAYER_USER_AGENT
+                    ) {
+                        "ua-libmpv"
+                    } else {
+                        "strip-presigned"
+                    }
+                    DiagLog.event(
+                        LogArea.NETWORK,
+                        LogLevel.W,
+                        "retry $reqHost: reason=$retryReason origCode=$origCode"
+                    )
                     resp.close()
                     currentRequest = nextRequest
-                    resp = requestChain.proceed(currentRequest)
+                    resp = try {
+                        requestChain.proceed(currentRequest)
+                    } catch (e: IOException) {
+                        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                        DiagLog.event(
+                            LogArea.NETWORK,
+                            LogLevel.E,
+                            "FAIL ${currentRequest.method} $reqHost in ${elapsedMs}ms (retry=$retryReason)",
+                            "${e::class.simpleName}: ${e.message ?: "no message"}"
+                        )
+                        throw e
+                    }
                     attempts++
 
                     // Commit host to verified cache ONLY after verified success
@@ -281,10 +365,33 @@ object PlayerPlaybackNetworking {
                     }
                 }
 
+                if (resp.code == 429 || resp.code == 503) {
+                    RequestThrottler.onRateLimited(resp)
+                } else if (resp.code < 400) {
+                    RequestThrottler.onSuccess(throttleHost)
+                }
+
+                if (resp.code >= 400) {
+                    val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                    val level = if (resp.code >= 500) LogLevel.E else LogLevel.W
+                    DiagLog.event(
+                        LogArea.NETWORK,
+                        level,
+                        "${currentRequest.method} $reqHost -> HTTP ${resp.code} in ${elapsedMs}ms",
+                        "headers=${DiagLog.headerNames(currentRequest.headers.names().associateWith { "" })} attempts=$attempts"
+                    )
+                }
+
                 resp
+                } finally {
+                    RequestThrottler.release(throttleHost)
+                }
             }
             .addNetworkInterceptor { chain ->
                 val request = chain.request()
+                if (request.tag(BypassHeaderStripTag::class.java) != null) {
+                    return@addNetworkInterceptor chain.proceed(request)
+                }
                 val meta = request.tag(OriginRequestMetadata::class.java)
                 val isPreSigned = isPreSignedStorageUrl(request.url)
                 val isSameHost = meta != null && request.url.host.equals(meta.originalHost, ignoreCase = true)

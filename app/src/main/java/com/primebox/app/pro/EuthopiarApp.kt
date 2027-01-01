@@ -90,9 +90,10 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                 // 4) CloudStream extensions: refresh the saved repo when there is one.
                 runCatching { com.lagradost.api.CloudStreamStartup.refresh(this@EuthopiarApp) }
 
-                android.util.Log.i(
-                    "EuthopiarApp",
-                    "Auto-update on open: ${syncResult.updated} plugin(s) updated, ${syncResult.failed} failed"
+                com.primebox.app.pro.core.logging.DiagLog.event(
+                    com.primebox.app.pro.core.logging.LogArea.UPDATE,
+                    if (syncResult.failed > 0) com.primebox.app.pro.core.logging.LogLevel.W else com.primebox.app.pro.core.logging.LogLevel.I,
+                    "auto-update result: updated=${syncResult.updated} failed=${syncResult.failed} addons=${addonRepo.uiState.value.addons.size}"
                 )
             }
         }
@@ -106,9 +107,23 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
         } catch (_: Throwable) {}
         // Live developer log: only the admin/developer keeps the logcat reader running.
         try {
-            if (com.primebox.app.pro.data.AdminGate.isAdmin(this)) {
+            val isAdmin = com.primebox.app.pro.data.AdminGate.isAdmin(this)
+            if (isAdmin) {
                 com.primebox.app.pro.data.logging.AppLog.start(this)
             }
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            val verName = pkgInfo.versionName ?: "unknown"
+            val verCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
+            com.primebox.app.pro.core.logging.DiagLog.event(
+                com.primebox.app.pro.core.logging.LogArea.APP,
+                com.primebox.app.pro.core.logging.LogLevel.I,
+                "app start: version=$verName versionCode=$verCode role=${if (isAdmin) "admin" else "normal"}"
+            )
         } catch (_: Throwable) {}
         // Language-first source selection: keep the core language profile in sync with the pref.
         try {
@@ -167,7 +182,12 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             }
             Thread {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                runCatching { com.lagradost.api.CloudStreamStartup.warmUp(this) }
+                runCatching {
+                            com.lagradost.api.CloudStreamStartup.warmUp(this)
+                            com.primebox.app.pro.data.CloudStreamCatalog.registerLoaded(
+                                com.primebox.app.pro.core.registry.PluginRegistry.Default
+                            )
+                        }
                 runCatching { com.lagradost.api.CloudStreamStartup.refresh(this) }
             }.start()
         }
@@ -299,6 +319,17 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
                     }
                 }
             } catch (_: Exception) {}
+
+            try {
+                val installedProviders = com.primebox.app.pro.core.js.JsPluginStorage.getInstance(this@EuthopiarApp).scrapersFlow.value.size
+                val installedAddons = com.primebox.app.pro.core.addons.AddonRepository.getInstance(this@EuthopiarApp).uiState.value.addons.size
+                val selectedProvider = PreferencesRepository.getInstance(this@EuthopiarApp).activeProvider.first().ifBlank { "none" }
+                com.primebox.app.pro.core.logging.DiagLog.event(
+                    com.primebox.app.pro.core.logging.LogArea.APP,
+                    com.primebox.app.pro.core.logging.LogLevel.I,
+                    "providers ready: scrapers=$installedProviders addons=$installedAddons selected=$selectedProvider"
+                )
+            } catch (_: Throwable) {}
 
             // Auto-update everything as soon as the app opens: repositories, plugins, addons.
             runAutoUpdateOnOpen()

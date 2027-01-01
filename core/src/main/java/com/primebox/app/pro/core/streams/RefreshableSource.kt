@@ -57,7 +57,7 @@ class RefreshableSource(
                 val storage = JsPluginStorage.getInstanceOrNull() ?: return@withContext null
                 val normType = normalizePluginType(mediaType)
                 val cleanScraperId = scraperId.removePrefix("plugin:").trim()
-                val scraper = storage.getEnabledScrapersForType(normType).firstOrNull {
+                val scraper = storage.getEnabledScrapersForType(normType, ignoreLanguage = true).firstOrNull {
                     it.id.equals(cleanScraperId, ignoreCase = true) ||
                     it.id.substringAfter(":").equals(cleanScraperId.substringAfter(":"), ignoreCase = true) ||
                     it.id.endsWith(":$cleanScraperId", ignoreCase = true) ||
@@ -109,7 +109,11 @@ class RefreshableSource(
                     null
                 }
             } catch (e: Exception) {
-                android.util.Log.w("RefreshableSource", "Token auto-refresh failed: ${e.message}")
+                com.primebox.app.pro.core.logging.DiagLog.event(
+                    com.primebox.app.pro.core.logging.LogArea.DOWNLOAD,
+                    com.primebox.app.pro.core.logging.LogLevel.W,
+                    "token refresh exception: scraper=$scraperId msg=${e.message ?: e.javaClass.simpleName}"
+                )
                 null
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -73,6 +74,7 @@ import com.primebox.app.pro.ui.theme.ShapeL
 import com.primebox.app.pro.ui.theme.adaptiveHorizontalSafePadding
 import com.primebox.app.pro.ui.theme.rememberCenteredContentPadding
 import com.primebox.app.pro.ui.theme.tabularNumbers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import java.net.URLEncoder
@@ -111,6 +113,7 @@ fun PluginsSettingsPage(
     val installedPlugins by viewModel.installedPlugins.collectAsState()
     val providerRepos by viewModel.providerRepos.collectAsState()
     val repositoryUrls by viewModel.repositoryUrls.collectAsState()
+    val disabledRepoUrls by viewModel.disabledRepoUrls.collectAsState()
     val addonsUiState by viewModel.addonsUiState.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val testingIds by viewModel.testingPluginIds.collectAsState()
@@ -119,6 +122,41 @@ fun PluginsSettingsPage(
     val hasActiveDebrid by viewModel.hasActiveDebrid.collectAsState()
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { PluginsTab.entries.size })
+    val reposListState = rememberLazyListState()
+    var highlightedRepoUrl by remember { mutableStateOf<String?>(null) }
+    var highlightTriggerId by remember { mutableIntStateOf(0) }
+    val highlightFlashAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(highlightTriggerId) {
+        val targetUrl = highlightedRepoUrl?.trim()?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (pagerState.currentPage != 0) {
+            pagerState.animateScrollToPage(0)
+        }
+        // Wait briefly for newly added repository item to compose in the list
+        delay(120)
+        val distinctRepos = repositoryUrls.toList().distinct()
+        val repoIdx = distinctRepos.indexOfFirst { it.trim().equals(targetUrl, ignoreCase = true) }
+        if (repoIdx >= 0) {
+            // Offset 3 accounts for: ADD REPOSITORY card, P2P preference card, Installed header
+            try {
+                reposListState.animateScrollToItem(3 + repoIdx)
+            } catch (_: Exception) {}
+        }
+        highlightFlashAlpha.snapTo(0f)
+        repeat(2) {
+            highlightFlashAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            )
+            delay(110)
+            highlightFlashAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+            )
+            delay(90)
+        }
+        highlightedRepoUrl = null
+    }
 
     var repoUrlInput by rememberSaveable { mutableStateOf("") }
     var addonUrlInput by rememberSaveable { mutableStateOf("") }
@@ -445,6 +483,7 @@ fun PluginsSettingsPage(
                     0 -> {
                         // TAB 1: REPOSITORIES
                         LazyColumn(
+                            state = reposListState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = rememberCenteredContentPadding(
                                 maxContentWidth = Dimens.maxWideContentWidth,
@@ -488,7 +527,7 @@ fun PluginsSettingsPage(
                                         )
                                     )
                                     Text(
-                                        text = "Supports PrimeBox Pro Official Plugins & Nuvio-compatible JS repositories. Tap Sync below for official curated sources.",
+                                        text = "Supports CloudStream (repo.json / .cs3) & Nuvio-compatible JS repositories. Paste a link to install.",
                                         style = TextStyle(
                                             color = PluginsGlassTokens.TextSecondary,
                                             fontSize = 12.sp
@@ -527,21 +566,29 @@ fun PluginsSettingsPage(
                                                     try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
                                                     statusDialogState = StatusDialogState.Installing
                                                     viewModel.addRepository(url) { success, msg ->
-                                                        statusDialogState = if (success) {
+                                                        if (success) {
                                                             repoUrlInput = ""
-                                                            com.primebox.app.pro.ui.walkthrough.WalkthroughCoordinator.instance.complete(context)
-                                                            StatusDialogState.Success(msg ?: url)
+                                                            if (com.primebox.app.pro.ui.walkthrough.WalkthroughCoordinator.instance.isActive) {
+                                                                com.primebox.app.pro.ui.walkthrough.WalkthroughCoordinator.instance.complete(context)
+                                                            }
+                                                            statusDialogState = null
+                                                            toastMessage = msg ?: "Repository installed"
+                                                            highlightedRepoUrl = url
+                                                            highlightTriggerId++
                                                         } else {
-                                                            StatusDialogState.Error(
+                                                            statusDialogState = StatusDialogState.Error(
                                                                 message = msg ?: "Failed to add repository",
                                                                 onRetry = {
                                                                     statusDialogState = StatusDialogState.Installing
                                                                     viewModel.addRepository(url) { s, m ->
-                                                                        statusDialogState = if (s) {
+                                                                        if (s) {
                                                                             repoUrlInput = ""
-                                                                            StatusDialogState.Success(m ?: url)
+                                                                            statusDialogState = null
+                                                                            toastMessage = m ?: "Repository installed"
+                                                                            highlightedRepoUrl = url
+                                                                            highlightTriggerId++
                                                                         } else {
-                                                                            StatusDialogState.Error(m ?: "Failed to add repository")
+                                                                            statusDialogState = StatusDialogState.Error(m ?: "Failed to add repository")
                                                                         }
                                                                     }
                                                                 }
@@ -553,66 +600,6 @@ fun PluginsSettingsPage(
                                         }
                                     )
 
-                                    // Sync official repositories glass button
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(44.dp)
-                                            .clip(RoundedCornerShape(PluginsGlassTokens.RadiusPill))
-                                            .background(PluginsGlassTokens.GlassFill)
-                                            .border(
-                                                PluginsGlassTokens.HairlineWidth,
-                                                PluginsGlassTokens.HairlineBorder,
-                                                RoundedCornerShape(PluginsGlassTokens.RadiusPill)
-                                            )
-                                            .pluginsPressable(enabled = !isSyncingOfficial, scaleDown = 0.98f) {
-                                                try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
-                                                isSyncingOfficial = true
-                                                statusDialogState = StatusDialogState.Installing
-                                                viewModel.syncCommunityRepository { success, msg ->
-                                                    isSyncingOfficial = false
-                                                    statusDialogState = if (success) {
-                                                        com.primebox.app.pro.ui.walkthrough.WalkthroughCoordinator.instance.complete(context)
-                                                        StatusDialogState.Success(msg ?: "Official repositories installed")
-                                                    } else {
-                                                        StatusDialogState.Error(msg ?: "Failed to sync repositories")
-                                                    }
-                                                }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            if (isSyncingOfficial) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(16.dp),
-                                                    strokeWidth = 2.dp,
-                                                    color = Color.White
-                                                )
-                                                Text(
-                                                    text = "Syncing...",
-                                                    color = Color.White,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            } else {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Refresh,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Text(
-                                                    text = "Sync official repositories",
-                                                    color = Color.White,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
 
@@ -738,18 +725,29 @@ fun PluginsSettingsPage(
                                 items(repoList.distinct(), key = { it }) { url ->
                                     val repoInfo = providerRepos.find { it.url == url }
                                     val repoName = repoInfo?.name ?: url.substringAfterLast("/").substringBefore(".json").ifBlank { url }
+                                    val isRepoEnabled = url.trim() !in disabledRepoUrls
                                     val host = remember(url) {
                                         url.removePrefix(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ=")).removePrefix(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")).substringBefore("/")
                                     }
 
+                                    val isHighlighted = highlightedRepoUrl?.trim()?.equals(url.trim(), ignoreCase = true) == true
+                                    val rowFlash = if (isHighlighted) highlightFlashAlpha.value else 0f
+
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color.White.copy(alpha = rowFlash * 0.20f))
+                                            .border(
+                                                width = if (rowFlash > 0.01f) 1.dp else 0.dp,
+                                                color = Color.White.copy(alpha = rowFlash * 0.55f),
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
                                             .pluginsPressable(scaleDown = 0.98f) {
                                                 val encoded = URLEncoder.encode(url, "UTF-8")
                                                 onNavigateToRepo?.invoke("settings/plugins/repo/$encoded")
                                             }
-                                            .padding(vertical = Dimens.spacing8),
+                                            .padding(horizontal = if (rowFlash > 0.01f) 8.dp else 0.dp, vertical = Dimens.spacing8),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                                     ) {
@@ -764,17 +762,41 @@ fun PluginsSettingsPage(
                                             modifier = Modifier.weight(1f),
                                             verticalArrangement = Arrangement.spacedBy(Dimens.spacing2)
                                         ) {
+                                            val isCs3Repo = remember(url) {
+                                                com.lagradost.api.CloudStreamSettings.isCloudStreamRepoSaved(context, url) ||
+                                                    com.lagradost.api.RepoParser.isCloudStreamRepoUrl(url)
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = repoName,
+                                                    style = AppTypography.bodyLarge.copy(
+                                                        color = EuthopiarColors.TextWhite96,
+                                                        fontWeight = FontWeight.Medium
+                                                    ),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (isCs3Repo) {
+                                                    Text(
+                                                        text = "CS3",
+                                                        color = Color.White,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        modifier = Modifier
+                                                            .background(
+                                                                Color.White.copy(alpha = 0.14f),
+                                                                RoundedCornerShape(4.dp)
+                                                            )
+                                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
                                             Text(
-                                                text = repoName,
-                                                style = AppTypography.bodyLarge.copy(
-                                                    color = EuthopiarColors.TextWhite96,
-                                                    fontWeight = FontWeight.Medium
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${repoInfo?.plugins?.size ?: 0} scrapers — $host",
+                                                text = "${repoInfo?.plugins?.size ?: 0} scrapers — $host${if (!isRepoEnabled) " · Off" else ""}",
                                                 style = AppTypography.bodySmall.copy(
                                                     color = EuthopiarColors.TextWhite54
                                                 ).tabularNumbers(),
@@ -782,6 +804,26 @@ fun PluginsSettingsPage(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
+
+                                        // On/off switch for this repository
+                                        Switch(
+                                            checked = isRepoEnabled,
+                                            onCheckedChange = { checked ->
+                                                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                                                viewModel.setRepositoryEnabled(url, checked)
+                                            },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color.Black,
+                                                checkedTrackColor = Color.White,
+                                                uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
+                                                uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+                                                uncheckedBorderColor = Color.White.copy(alpha = 0.25f)
+                                            ),
+                                            modifier = Modifier.graphicsLayer {
+                                                scaleX = 0.82f
+                                                scaleY = 0.82f
+                                            }
+                                        )
 
                                         // Outline update / sync (48dp touch target)
                                         Box(
@@ -792,7 +834,14 @@ fun PluginsSettingsPage(
                                                     try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
                                                     statusDialogState = StatusDialogState.Installing
                                                     viewModel.updateRepositoryAndPlugins(url) { success, msg ->
-                                                        statusDialogState = if (success) StatusDialogState.Success(msg) else StatusDialogState.Error(msg)
+                                                        if (success) {
+                                                            statusDialogState = null
+                                                            toastMessage = msg
+                                                            highlightedRepoUrl = url
+                                                            highlightTriggerId++
+                                                        } else {
+                                                            statusDialogState = StatusDialogState.Error(msg)
+                                                        }
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center

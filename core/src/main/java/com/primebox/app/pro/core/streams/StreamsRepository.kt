@@ -5,6 +5,9 @@ import com.primebox.app.pro.core.js.JsPluginStorage
 import com.primebox.app.pro.core.js.PluginRuntime
 import com.primebox.app.pro.core.js.normalizePluginType
 import com.primebox.app.pro.core.js.pluginContentId
+import com.primebox.app.pro.core.logging.DiagLog
+import com.primebox.app.pro.core.logging.LogArea
+import com.primebox.app.pro.core.logging.LogLevel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -91,11 +94,22 @@ object StreamsRepository {
             imdbId = imdbId
         )
 
+        DiagLog.event(
+            LogArea.SOURCES,
+            LogLevel.I,
+            "load start: type=${prepared.normType} id=$videoId s=${season ?: "-"} e=${episode ?: "-"} title=${title.orEmpty()} year=${year ?: "-"} providers=${prepared.scrapers.size + prepared.addons.size}"
+        )
+
         if (prepared.scrapers.isEmpty() && prepared.addons.isEmpty()) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 isAnyLoading = false,
                 emptyStateReason = StreamsEmptyStateReason.NoCompatibleAddons
+            )
+            DiagLog.event(
+                LogArea.SOURCES,
+                LogLevel.W,
+                "load done: 0 streams from 0 providers, emptyStateReason=NoCompatibleAddons"
             )
             return
         }
@@ -115,9 +129,24 @@ object StreamsRepository {
                 // Language-first fallback: when the selected languages returned nothing, retry
                 // with every enabled source (tier 3) and mark the tier so the UI can say so.
                 runLanguageFallback(prepared, requestToken)
+                if (activeRequestKey == requestToken) {
+                    val finalState = _uiState.value
+                    val reason = finalState.emptyStateReason?.name ?: "none"
+                    DiagLog.event(
+                        LogArea.SOURCES,
+                        if (finalState.allStreams.isEmpty()) LogLevel.W else LogLevel.I,
+                        "load done: ${finalState.allStreams.size} streams from ${finalState.groups.size} providers, emptyStateReason=$reason"
+                    )
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
+                DiagLog.event(
+                    LogArea.SOURCES,
+                    LogLevel.E,
+                    "load done: 0 streams, emptyStateReason=StreamFetchFailed",
+                    t.localizedMessage ?: t.javaClass.simpleName
+                )
                 // The task group died (e.g. a plugin coroutine was cancelled): clear the
                 // loading flags so the sheet can never sit on a spinner forever.
                 if (activeRequestKey == requestToken) {
@@ -189,6 +218,7 @@ object StreamsRepository {
         }
         if (multiOnly.isNotEmpty() && multiOnly.size < prepared.scrapers.size) {
             val tier2 = prepared.copy(scrapers = multiOnly)
+            DiagLog.event(LogArea.SOURCES, LogLevel.I, "language fallback tier 2 started (${multiOnly.size} providers)")
             _uiState.update { current ->
                 current.copy(
                     groups = buildInitialGroups(tier2),
@@ -200,11 +230,14 @@ object StreamsRepository {
             }
             runStreamTasks(tier2, requestToken)
             if (requestToken != activeRequestKey) return
-            if (_uiState.value.allStreams.isNotEmpty()) return
+            val tier2Count = _uiState.value.allStreams.size
+            DiagLog.event(LogArea.SOURCES, LogLevel.I, "language fallback tier 2 returned $tier2Count streams")
+            if (tier2Count > 0) return
         }
         val allScrapers = storage.getEnabledScrapersForType(prepared.normType, ignoreLanguage = true)
         if (allScrapers.size <= prepared.scrapers.size) return
         val tier3 = prepared.copy(scrapers = allScrapers)
+        DiagLog.event(LogArea.SOURCES, LogLevel.I, "language fallback tier 3 started (${allScrapers.size} providers)")
         _uiState.update { current ->
             current.copy(
                 groups = buildInitialGroups(tier3),
@@ -215,6 +248,9 @@ object StreamsRepository {
             )
         }
         runStreamTasks(tier3, requestToken)
+        if (requestToken == activeRequestKey) {
+            DiagLog.event(LogArea.SOURCES, LogLevel.I, "language fallback tier 3 returned ${_uiState.value.allStreams.size} streams")
+        }
     }
 
     /**
@@ -330,7 +366,11 @@ object StreamsRepository {
                 isLoading = true
             )
         }
-        return scraperGroups + addonGroups
+        val (cs3Groups, jsGroups) = scraperGroups.partition {
+            it.addonId.startsWith("plugin:cs:", ignoreCase = true) ||
+                it.addonName.contains("CS3", ignoreCase = true)
+        }
+        return addonGroups + cs3Groups + jsGroups
     }
 
     private suspend fun executeStreamTasks(
@@ -500,13 +540,14 @@ object StreamsRepository {
                     else -> normType.lowercase()
                 }
                 launch(Dispatchers.IO) {
+                    val providerStartMs = System.currentTimeMillis()
                     try {
                         if (tier == 1 && hasOfficial) {
                             delay(150L)
                         } else if (tier == 2 && hasTier0Or1) {
                             delay(400L)
                         }
-                        val results = withTimeoutOrNull(120_000L) {
+                        val timedOutResults = withTimeoutOrNull(120_000L) {
                             PluginRuntime.executePlugin(
                                 code = scraper.code,
                                 tmdbId = canonicalTmdbId,
@@ -531,7 +572,9 @@ object StreamsRepository {
                                 seasonSpecificTitle = season?.let { cachedEnriched?.seasonSpecificTitles?.get(it)?.firstOrNull() },
                                 isOfficial = scraper.isOfficialEuthopiar
                             )
-                        } ?: emptyList()
+                        }
+                        val timedOut = timedOutResults == null
+                        val results = timedOutResults ?: emptyList()
 
                         val streamItems = results.map { res ->
                             res.toStreamItem(
@@ -550,6 +593,22 @@ object StreamsRepository {
                                 )
                             }
 
+                        val elapsed = System.currentTimeMillis() - providerStartMs
+                        val status = when {
+                            timedOut -> "TIMEOUT"
+                            verifiedStreams.isEmpty() -> "EMPTY"
+                            else -> "OK"
+                        }
+                        val detail = when {
+                            timedOut -> "timed out"
+                            streamItems.size != verifiedStreams.size -> "raw=${streamItems.size}"
+                            else -> ""
+                        }
+                        DiagLog.event(
+                            LogArea.SOURCES,
+                            if (timedOut) LogLevel.W else LogLevel.I,
+                            "provider ${scraper.id} $status in $elapsed ms, req=1, streams=${verifiedStreams.size}${if (detail.isNotEmpty()) ", $detail" else ""}"
+                        )
                         completions.trySend(
                             StreamLoadCompletion.PluginScraper(
                                 addonId = addonId,
@@ -559,6 +618,14 @@ object StreamsRepository {
                             )
                         )
                     } catch (t: Throwable) {
+                        val elapsed = System.currentTimeMillis() - providerStartMs
+                        if (t !is kotlinx.coroutines.CancellationException) {
+                            DiagLog.event(
+                                LogArea.SOURCES,
+                                LogLevel.E,
+                                "provider ${scraper.id} ERROR in $elapsed ms, req=1, streams=0, ${t.localizedMessage ?: t.javaClass.simpleName}"
+                            )
+                        }
                         completions.trySend(
                             StreamLoadCompletion.PluginScraper(
                                 addonId = addonId,
@@ -647,6 +714,7 @@ object StreamsRepository {
                 }
 
                 launch(Dispatchers.IO) {
+                    val addonStartMs = System.currentTimeMillis()
                     try {
                         val url = com.primebox.app.pro.core.addons.buildAddonResourceUrl(
                             manifestUrl = addon.manifestUrl,
@@ -657,6 +725,13 @@ object StreamsRepository {
                         )
                         val response = withTimeoutOrNull(20_000L) {
                             com.primebox.app.pro.core.js.network.httpRequestRaw("GET", url, emptyMap(), "", followRedirects = true)
+                        }
+                        if (response != null && response.status !in 200..299) {
+                            DiagLog.event(
+                                LogArea.NETWORK,
+                                LogLevel.W,
+                                "addon request failed: host=${DiagLog.safeHost(url)} http=${response.status}"
+                            )
                         }
                         val streamItems = if (response != null && response.status in 200..299 && response.body.isNotBlank()) {
                             StreamParser.parse(
@@ -693,6 +768,28 @@ object StreamsRepository {
                             )
                         }
 
+                        val elapsed = System.currentTimeMillis() - addonStartMs
+                        val status = when {
+                            response == null -> "TIMEOUT"
+                            response.status !in 200..299 -> "ERROR"
+                            verifiedStreams.isEmpty() -> "EMPTY"
+                            else -> "OK"
+                        }
+                        val detail = when {
+                            response == null -> "timed out"
+                            response.status !in 200..299 -> "http=${response.status}"
+                            streamItems.size != verifiedStreams.size -> "raw=${streamItems.size}"
+                            else -> ""
+                        }
+                        DiagLog.event(
+                            LogArea.SOURCES,
+                            when (status) {
+                                "ERROR" -> LogLevel.E
+                                "TIMEOUT" -> LogLevel.W
+                                else -> LogLevel.I
+                            },
+                            "provider $addonId $status in $elapsed ms, req=1, streams=${verifiedStreams.size}${if (detail.isNotEmpty()) ", $detail" else ""}"
+                        )
                         completions.trySend(
                             StreamLoadCompletion.PluginScraper(
                                 addonId = addonId,
@@ -702,6 +799,14 @@ object StreamsRepository {
                             )
                         )
                     } catch (t: Throwable) {
+                        val elapsed = System.currentTimeMillis() - addonStartMs
+                        if (t !is kotlinx.coroutines.CancellationException) {
+                            DiagLog.event(
+                                LogArea.SOURCES,
+                                LogLevel.E,
+                                "provider $addonId ERROR in $elapsed ms, req=1, streams=0, ${t.localizedMessage ?: t.javaClass.simpleName}"
+                            )
+                        }
                         completions.trySend(
                             StreamLoadCompletion.PluginScraper(
                                 addonId = addonId,

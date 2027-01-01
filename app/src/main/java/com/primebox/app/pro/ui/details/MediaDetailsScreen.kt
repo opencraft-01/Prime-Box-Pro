@@ -312,6 +312,7 @@ fun MediaDetailsScreen(
     onNavigateToMedia: ((MediaItem) -> Unit)? = null,
     onNavigateToSearch: ((String) -> Unit)? = null,
     onNavigateToPluginManager: (() -> Unit)? = null,
+    onNavigateToDownloads: (() -> Unit)? = null,
     onOpenRecommender: (() -> Unit)? = null,
     viewModel: MediaDetailsViewModel = viewModel(),
     modifier: Modifier = Modifier
@@ -1790,7 +1791,14 @@ fun MediaDetailsScreen(
                     showDownloadSheet = false
                     episodeToDownload = null
                 },
-                onDownloadStarted = { msg -> snackbarController.show(msg) }
+                onDownloadStarted = { msg ->
+                    snackbarController.show(
+                        message = msg,
+                        actionLabel = if (onNavigateToDownloads != null) "View" else null,
+                        durationMillis = 4500L,
+                        onAction = onNavigateToDownloads
+                    )
+                }
             )
         }
 
@@ -1838,7 +1846,14 @@ fun MediaDetailsScreen(
                     showPlaySheet = false
                     playSheetEpisode = null
                 },
-                onDownloadStarted = { msg -> snackbarController.show(msg) }
+                onDownloadStarted = { msg ->
+                    snackbarController.show(
+                        message = msg,
+                        actionLabel = if (onNavigateToDownloads != null) "View" else null,
+                        durationMillis = 4500L,
+                        onAction = onNavigateToDownloads
+                    )
+                }
             )
         }
 

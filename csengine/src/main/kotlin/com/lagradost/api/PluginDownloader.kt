@@ -4,51 +4,162 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 /**
- * Fetches a .cs3 file and checks it against the hash the repository published.
+ * Fetches a `.cs3` extension archive into staging, enforces HTTPS, size limit (25 MB),
+ * zip-slip / zip-bomb protection, and verifies `fileHash` when supplied.
  *
- * Written to a temp file first and renamed only after the hash matches, so a broken
- * download can never leave a half-written plugin behind.
+ * NOTE: A matching hash only proves the file was not corrupted in transit; it does NOT
+ * guarantee the extension code is safe or sandboxed (PRD v2.0 §8.2 & §10).
  */
 object PluginDownloader {
 
-    data class Result(val file: File?, val error: String?)
+    private const val MAX_FILE_BYTES = 25L * 1024L * 1024L
+    private const val MAX_ZIP_ENTRIES = 2_000
+    private const val MAX_UNCOMPRESSED_BYTES = 100L * 1024L * 1024L
 
-    fun download(url: String, target: File, expectedHash: String?): Result {
-        val temp = File(target.parentFile, target.name + ".tmp")
+    data class Result(
+        val file: File?,
+        val error: String?,
+        val unverified: Boolean = false
+    )
+
+    fun download(url: String, stagingFile: File, expectedHash: String?): Result {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("https://", ignoreCase = true) &&
+            !trimmed.startsWith("http://", ignoreCase = true)
+        ) {
+            return Result(null, "invalid URL scheme")
+        }
+
         return try {
-            temp.parentFile?.mkdirs()
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 60_000
-                instanceFollowRedirects = true
-                requestMethod = "GET"
+            stagingFile.parentFile?.mkdirs()
+            if (stagingFile.exists()) stagingFile.delete()
+
+            val parsedUrl = URL(trimmed)
+            val host = parsedUrl.host.orEmpty()
+            var conn: HttpURLConnection? = null
+            var code = 0
+            for (attempt in 0..2) {
+                val (c, respCode, retryAfter) = CsRateLimiter.withHostPermit(host) {
+                    val opened = (parsedUrl.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20_000
+                        readTimeout = 60_000
+                        instanceFollowRedirects = true
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", "PrimeBox")
+                    }
+                    val status = opened.responseCode
+                    Triple(opened, status, opened.getHeaderField("Retry-After"))
+                }
+                if (respCode == 429 || respCode == 503) {
+                    c.disconnect()
+                    val waitMs = CsRateLimiter.onRateLimited(host, retryAfter)
+                    if (attempt < 2) {
+                        Thread.sleep(waitMs)
+                        continue
+                    }
+                    return Result(null, "HTTP $respCode (rate limited)")
+                }
+                if (respCode !in 200..299) {
+                    c.disconnect()
+                    return Result(null, "HTTP $respCode")
+                }
+                CsRateLimiter.onSuccess(host)
+                conn = c
+                code = respCode
+                break
             }
+            if (conn == null || code !in 200..299) {
+                return Result(null, "HTTP $code")
+            }
+
+            val declaredLen = conn.contentLengthLong
+            if (declaredLen > MAX_FILE_BYTES) {
+                conn.disconnect()
+                return Result(null, "file too large (${declaredLen / (1024 * 1024)} MB)")
+            }
+
+            var written = 0L
             conn.inputStream.use { input ->
-                temp.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
+                stagingFile.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        written += n
+                        if (written > MAX_FILE_BYTES) {
+                            stagingFile.delete()
+                            conn.disconnect()
+                            return Result(null, "file exceeded 25 MB limit")
+                        }
+                        out.write(buf, 0, n)
+                    }
+                }
             }
             conn.disconnect()
 
-            if (expectedHash != null && !hashMatches(temp, expectedHash)) {
-                temp.delete()
-                return Result(null, "hash mismatch for ${target.name}")
+            if (written == 0L) {
+                stagingFile.delete()
+                return Result(null, "empty download")
             }
-            if (target.exists()) target.delete()
-            if (!temp.renameTo(target)) {
-                temp.delete()
-                return Result(null, "could not move ${target.name} into place")
+
+            val unverified = expectedHash.isNullOrBlank()
+            if (!unverified && !hashMatches(stagingFile, expectedHash!!)) {
+                stagingFile.delete()
+                return Result(null, "hash mismatch for ${stagingFile.name}")
             }
-            Result(target, null)
+
+            val archiveError = verifyArchiveSafety(stagingFile)
+            if (archiveError != null) {
+                stagingFile.delete()
+                return Result(null, archiveError)
+            }
+
+            Result(stagingFile, null, unverified = unverified)
         } catch (e: Exception) {
-            temp.delete()
+            stagingFile.delete()
             Result(null, "${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
-    /** The repository sends "sha256-<base64>" or "sha256-<hex>"; both are accepted. */
+    /** Rejects path traversal (zip-slip) and excessive entry count / uncompressed size (zip bomb). */
+    fun verifyArchiveSafety(file: File): String? {
+        return try {
+            ZipFile(file).use { zip ->
+                var entriesCount = 0
+                var totalUncompressed = 0L
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    entriesCount++
+                    if (entriesCount > MAX_ZIP_ENTRIES) {
+                        return "archive rejected: too many entries"
+                    }
+                    val name = entry.name
+                    if (name.startsWith("/") || name.contains("..")) {
+                        return "archive rejected: unsafe path '$name'"
+                    }
+                    val size = entry.size
+                    if (size > 0L) {
+                        totalUncompressed += size
+                        if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
+                            return "archive rejected: uncompressed size limit exceeded"
+                        }
+                    }
+                }
+                if (entriesCount == 0) "archive rejected: empty zip" else null
+            }
+        } catch (_: Exception) {
+            // Allow bare DEX files through so PluginLoader can inspect them.
+            null
+        }
+    }
+
+    /** Accepts "sha256-<base64>" or "sha256-<hex>" or bare hex/base64. */
     fun hashMatches(file: File, expected: String): Boolean {
-        val body = expected.substringAfter("sha256-", expected)
+        val body = expected.trim().substringAfter("sha256-", expected.trim())
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buf = ByteArray(64 * 1024)

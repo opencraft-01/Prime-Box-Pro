@@ -40,13 +40,9 @@ fun computeCanonicalRepoId(repoUrl: String): String {
     return "repo_" + digest.take(16).joinToString("") { "%02x".format(it) }
 }
 
-val OFFICIAL_EUTHOPIAR_REPO_URL =
-    com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQuPClxBwgvNCg8KhMEKT8yMCsFDy9yPjEyTzUzORwMHBIEOj8pMS0nNAJzDTIqBwg1L3IzPgkPdDE8MDYGBCgoczQsDw8=")
+const val OFFICIAL_EUTHOPIAR_REPO_URL = ""
 
-fun isOfficialEuthopiarRepo(repoUrl: String): Boolean {
-    val norm = repoUrl.trim().lowercase()
-    return norm.contains("thearcreactorguy/plugins")
-}
+fun isOfficialEuthopiarRepo(repoUrl: String): Boolean = false
 
 /**
  * Pre-installed plugin repositories: none. The plugin page starts empty and the user

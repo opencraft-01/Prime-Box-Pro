@@ -4,19 +4,25 @@ import android.content.Context
 import java.io.File
 
 /**
- * Installing, removing and updating extensions.
- *
- * Removing a plugin deletes its .cs3 and drops its class loader, so the next launch does
- * not load it again. Updating re-runs the repository and replaces anything whose version
- * changed — the repository's own `version` field is the source of truth.
+ * Managing installed CloudStream (`.cs3`) extensions and multi-repository cleanup.
  */
 object CloudStreamManager {
 
-    /** Removes one plugin from disk and from the running app. */
+    private fun allRepoDirs(context: Context): List<File> {
+        val dirs = ArrayList<File>()
+        CloudStreamEngine.installedRoot(context).listFiles()?.filter { it.isDirectory }?.let(dirs::addAll)
+        CloudStreamEngine.root(context).listFiles()?.filter {
+            it.isDirectory && it.name !in setOf("repository_cache", "extensions", "diagnostics", "logs")
+        }?.let(dirs::addAll)
+        return dirs
+    }
+
+    /** Removes one extension from disk and calls `beforeUnload()`. */
     fun uninstall(context: Context, internalName: String): Boolean {
+        val safe = CloudStreamEngine.sanitize(internalName)
         var removed = false
-        CloudStreamEngine.root(context).listFiles()?.forEach { dir ->
-            dir.listFiles()?.filter { it.name.startsWith(CloudStreamEngine.sanitize(internalName)) }?.forEach { file ->
+        for (dir in allRepoDirs(context)) {
+            dir.listFiles()?.filter { it.name.startsWith(safe) && it.name.endsWith(".cs3") }?.forEach { file ->
                 if (file.delete()) removed = true
             }
         }
@@ -24,25 +30,32 @@ object CloudStreamManager {
         return removed
     }
 
-    /** Removes every plugin of one repository. */
+    /** Removes every extension of one repository and deletes its saved entry + cache. */
     fun removeRepository(context: Context, repoUrl: String): Boolean {
         val dir = CloudStreamEngine.repoDir(context, repoUrl)
-        dir.listFiles()?.forEach { it.delete() }
+        dir.listFiles()?.forEach { file ->
+            if (file.name.endsWith(".cs3")) PluginLoader.unload(file.nameWithoutExtension)
+            file.delete()
+        }
         val gone = dir.delete()
-        CloudStreamStartup.setRepo(context, null)
+        CloudStreamEngine.legacyRepoDir(context, repoUrl).takeIf { it.exists() }?.deleteRecursively()
+        val cache = File(CloudStreamEngine.repoCacheDir(context), CloudStreamEngine.sanitize(repoUrl) + ".json")
+        if (cache.exists()) cache.delete()
+        CloudStreamSettings.removeRepo(context, repoUrl)
         return gone
     }
 
-    /** Re-fetches the saved repository; anything whose version changed is downloaded again. */
-    fun updateAll(context: Context): RepoPipeline.Report? {
-        val url = CloudStreamStartup.savedRepo(context) ?: return null
-        return runCatching { RepoPipeline.installAll(context, url) }.getOrNull()
+    /** Re-fetches all saved CloudStream repositories. */
+    fun updateAll(context: Context): List<RepoPipeline.Report> {
+        return CloudStreamSettings.savedRepos(context).mapNotNull { url ->
+            runCatching { RepoPipeline.installAll(context, url) }.getOrNull()
+        }
     }
 
-    /** The .cs3 files currently on disk, by internal name. */
+    /** All installed `.cs3` extension names on disk. */
     fun installed(context: Context): List<String> {
-        val out = ArrayList<String>()
-        CloudStreamEngine.root(context).listFiles()?.forEach { dir ->
+        val out = LinkedHashSet<String>()
+        for (dir in allRepoDirs(context)) {
             dir.listFiles()?.filter { it.name.endsWith(".cs3") }?.forEach { out += it.nameWithoutExtension }
         }
         return out.sorted()
@@ -50,7 +63,7 @@ object CloudStreamManager {
 
     fun sizeOnDisk(context: Context): Long {
         var total = 0L
-        CloudStreamEngine.root(context).listFiles()?.forEach { dir ->
+        for (dir in allRepoDirs(context)) {
             dir.listFiles()?.forEach { total += it.length() }
         }
         return total

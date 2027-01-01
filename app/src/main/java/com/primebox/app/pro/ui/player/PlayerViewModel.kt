@@ -1019,7 +1019,11 @@ class PlayerViewModel(
                         }
                     }
                 }
-                android.util.Log.d("PlayerViewModel", "onTimelineChanged: isSeekable=${window.isSeekable}, durationMs=${window.durationMs}, dynamic=${window.isDynamic}, playerDuration=${player.duration}, isLive=$isLive")
+                com.primebox.app.pro.core.logging.DiagLog.event(
+                    com.primebox.app.pro.core.logging.LogArea.PLAYER,
+                    com.primebox.app.pro.core.logging.LogLevel.D,
+                    "timeline changed: seekable=${window.isSeekable} durationMs=${window.durationMs} dynamic=${window.isDynamic} isLive=$isLive"
+                )
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -1095,7 +1099,12 @@ class PlayerViewModel(
             }
 
             override fun onRenderedFirstFrame() {
-                android.util.Log.d("PlayerViewModel", "onRenderedFirstFrame: First video frame rendered successfully")
+                val _selQ = _uiState.value.selectedQuality.label
+                com.primebox.app.pro.core.logging.DiagLog.event(
+                    com.primebox.app.pro.core.logging.LogArea.PLAYER,
+                    com.primebox.app.pro.core.logging.LogLevel.I,
+                    "first frame rendered: provider=${currentProvider ?: "unknown"} quality=$_selQ"
+                )
                 videoFrameRendered = true
                 transientIoRetryCount = 0
                 _uiState.update { it.copy(userError = null, errorMessage = null) }
@@ -1138,6 +1147,17 @@ class PlayerViewModel(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val _errStream = _uiState.value.selectedServer?.resolutionLabel
+                    ?.takeIf { it.isNotBlank() } ?: _uiState.value.selectedQuality.label
+                val _errProvider = _uiState.value.selectedServer?.streamSource?.addonName
+                    ?.takeIf { it.isNotBlank() }
+                    ?: _uiState.value.selectedServer?.addonNames?.firstOrNull { it.isNotBlank() }
+                    ?: currentProvider ?: "unknown"
+                com.primebox.app.pro.core.logging.DiagLog.event(
+                    com.primebox.app.pro.core.logging.LogArea.PLAYER,
+                    com.primebox.app.pro.core.logging.LogLevel.E,
+                    "play error: code=${error.errorCodeName} stream=$_errStream provider=$_errProvider msg=${error.message ?: error.cause?.message ?: "unknown"}"
+                )
                 android.util.Log.e("PlayerViewModel", "ExoPlayer onPlayerError: ${error.errorCodeName} (${error.errorCode}) - ${error.message}", error)
 
                 // -1. Unrecognized Input Format / Progressive fallback to HLS
@@ -3389,6 +3409,16 @@ class PlayerViewModel(
             activeRefreshableSource = null
         }
 
+        val _playQuality = source.resolutionLabel.ifBlank { source.quality }.ifBlank { "Auto" }
+        val _playProvider = source.addonName?.takeIf { it.isNotBlank() } ?: currentProvider ?: "unknown"
+        val _playHost = com.primebox.app.pro.core.logging.DiagLog.safeHost(source.url)
+        val _playHeaders = com.primebox.app.pro.core.logging.DiagLog.headerNames(source.headers)
+        com.primebox.app.pro.core.logging.DiagLog.event(
+            com.primebox.app.pro.core.logging.LogArea.PLAYER,
+            com.primebox.app.pro.core.logging.LogLevel.I,
+            "play start: title=${_uiState.value.mediaTitle} provider=$_playProvider quality=$_playQuality url=$_playHost headers=$_playHeaders"
+        )
+
         val effectiveSubtitles = (subtitles + source.subtitles).distinctBy { it.url }
         val mediaSource = buildMediaSource(source, effectiveSubtitles, isOffline)
 
@@ -4722,6 +4752,11 @@ class PlayerViewModel(
     }
 
     private fun applyQuality(option: VideoQualityOption) {
+        com.primebox.app.pro.core.logging.DiagLog.event(
+            com.primebox.app.pro.core.logging.LogArea.PLAYER,
+            com.primebox.app.pro.core.logging.LogLevel.I,
+            "quality pick: label=${option.label} height=${option.height ?: "auto"} serverSwitch=${option.isServerSwitch}"
+        )
         _uiState.update { it.copy(selectedQuality = option) }
 
         if (option.isServerSwitch && option.linkedServerId != null) {
@@ -4781,7 +4816,11 @@ class PlayerViewModel(
             h > 0 && h < curHeight
         }
         if (nextOption != null) {
-            android.util.Log.w("PlayerViewModel", "Sub-bitrate starvation detected: stepping down from ${curOpt.label} to ${nextOption.label}")
+            com.primebox.app.pro.core.logging.DiagLog.event(
+                com.primebox.app.pro.core.logging.LogArea.PLAYER,
+                com.primebox.app.pro.core.logging.LogLevel.W,
+                "quality step-down retry: from=${curOpt.label} to=${nextOption.label}"
+            )
             showQualityIndicator(nextOption, isAutoStepDown = true)
             applyQuality(nextOption)
         }
@@ -4863,6 +4902,11 @@ class PlayerViewModel(
     }
 
     fun selectAudioTrack(option: AudioTrackOption) {
+        com.primebox.app.pro.core.logging.DiagLog.event(
+            com.primebox.app.pro.core.logging.LogArea.PLAYER,
+            com.primebox.app.pro.core.logging.LogLevel.I,
+            "audio track pick: label=${option.label} lang=${option.language ?: option.isoCode}"
+        )
         val prefLang = option.language?.takeIf { it.isNotBlank() && it != "und" }
             ?: option.isoCode.takeIf { it.isNotBlank() && it != "und" && it != "auto" }
         if (prefLang != null) {

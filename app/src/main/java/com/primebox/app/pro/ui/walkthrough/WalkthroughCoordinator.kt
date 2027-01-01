@@ -129,11 +129,14 @@ class WalkthroughCoordinator private constructor() {
     }
 
     fun complete(context: Context) {
+        val wasActive = isActive
         _currentStep.value = WalkthroughStep.NONE
         _targetHighlight.value = null
         _targetBounds.value = null
         persistCompletion(context)
-        navigationHandler?.invoke("home")
+        if (wasActive) {
+            navigationHandler?.invoke("home")
+        }
     }
 
     fun skip(context: Context) {

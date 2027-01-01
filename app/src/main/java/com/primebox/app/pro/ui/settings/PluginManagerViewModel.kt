@@ -304,12 +304,13 @@ class PluginManagerViewModel(
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                val officialUrl = PluginRepositoryService.OFFICIAL_REPO_URL
-                val existingUrls = preferencesRepository.repositoryUrls.first().filter { it.isNotBlank() }
-                if (existingUrls.none { com.primebox.app.pro.core.js.isOfficialEuthopiarRepo(it) }) {
-                    preferencesRepository.addRepositoryUrl(officialUrl)
+                val urls = preferencesRepository.repositoryUrls.first().filter { it.isNotBlank() }.distinct()
+                if (urls.isEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        onResult(false, "No repositories added yet")
+                    }
+                    return@launch
                 }
-                val urls = (listOf(officialUrl) + existingUrls).distinct()
                 var total = 0
                 for (url in urls) {
                     val count = pluginService.installAllFromRepo(url)
@@ -453,6 +454,70 @@ class PluginManagerViewModel(
         }
     }
 
+    private val repoTogglePrefs by lazy {
+        getApplication<android.app.Application>().getSharedPreferences("repo_toggles", android.content.Context.MODE_PRIVATE)
+    }
+
+    private val _disabledRepoUrls = MutableStateFlow<Set<String>>(
+        runCatching {
+            repoTogglePrefs.getStringSet("disabled_repos", emptySet())?.toSet() ?: emptySet()
+        }.getOrDefault(emptySet())
+    )
+    val disabledRepoUrls: StateFlow<Set<String>> = _disabledRepoUrls
+
+    fun isRepositoryEnabled(url: String): Boolean = url.trim() !in _disabledRepoUrls.value
+
+    fun setRepositoryEnabled(url: String, enabled: Boolean) {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) return
+        val next = _disabledRepoUrls.value.toMutableSet()
+        if (enabled) next.remove(trimmed) else next.add(trimmed)
+        _disabledRepoUrls.value = next
+        repoTogglePrefs.edit().putStringSet("disabled_repos", next).apply()
+
+        viewModelScope.launch {
+            val app = getApplication<android.app.Application>()
+            val isCs = com.lagradost.api.CloudStreamSettings.isCloudStreamRepoSaved(app, trimmed) ||
+                com.lagradost.api.RepoParser.isCloudStreamRepoUrl(trimmed)
+            if (isCs) {
+                withContext(Dispatchers.IO) {
+                    val repoDir = com.lagradost.api.CloudStreamEngine.repoDir(app, trimmed)
+                    val csFiles = repoDir.listFiles()?.filter { it.name.endsWith(".cs3") }.orEmpty()
+                    for (file in csFiles) {
+                        val name = file.nameWithoutExtension
+                        com.lagradost.api.CloudStreamSettings.setPluginEnabled(app, name, enabled)
+                        if (enabled) {
+                            com.lagradost.api.PluginLoader.load(app, name, file)
+                        } else {
+                            com.lagradost.api.PluginLoader.unload(name)
+                        }
+                    }
+                    if (enabled) {
+                        runCatching {
+                            com.primebox.app.pro.data.CloudStreamCatalog.registerLoaded(
+                                com.primebox.app.pro.core.registry.PluginRegistry.Default
+                            )
+                        }
+                    }
+                }
+            } else {
+                val matching = installedPlugins.value.filter {
+                    it.siteUrl.equals(trimmed, ignoreCase = true) ||
+                        it.siteUrl.startsWith(trimmed.substringBeforeLast("/"), ignoreCase = true)
+                }
+                for (plugin in matching) {
+                    pluginService.setPluginEnabled(plugin, enabled)
+                }
+            }
+            com.primebox.app.pro.core.logging.DiagLog.event(
+                com.primebox.app.pro.core.logging.LogArea.PLUGIN,
+                com.primebox.app.pro.core.logging.LogLevel.I,
+                "repo ${if (enabled) "enabled" else "disabled"}: ${com.primebox.app.pro.core.logging.DiagLog.safeHost(trimmed)}"
+            )
+            loadPlugins()
+        }
+    }
+
     fun addRepository(url: String, onResult: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
             val trimmed = url.trim()
@@ -464,12 +529,45 @@ class PluginManagerViewModel(
             }
 
             try {
+                val app = getApplication<android.app.Application>()
+                val isCsRepo = withContext(Dispatchers.IO) {
+                    com.lagradost.api.RepoParser.isCloudStreamRepoUrl(trimmed) ||
+                        com.lagradost.api.RepoPipeline.fetchRepositoryManifest(trimmed) != null
+                }
+                if (isCsRepo) {
+                    val report = withContext(Dispatchers.IO) {
+                        com.lagradost.api.CloudStreamSettings.setEnabled(app, true)
+                        com.lagradost.api.CloudStreamSettings.addRepo(app, trimmed)
+                        com.lagradost.api.RepoPipeline.installAll(app, trimmed)
+                    }
+                    preferencesRepository.addRepositoryUrl(trimmed)
+                    preferencesRepository.removePendingDeletedAddonUrl(trimmed)
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            com.primebox.app.pro.data.CloudStreamCatalog.registerLoaded(
+                                com.primebox.app.pro.core.registry.PluginRegistry.Default
+                            )
+                        }
+                    }
+                    loadPlugins()
+                    SupabaseSyncManager.getInstance(app).scheduleSync()
+                    val summary = buildString {
+                        append("[CS3] ${report.repoName}: ${report.installed}/${report.found} loaded")
+                        if (report.unverified > 0) append(" (${report.unverified} unverified)")
+                        if (report.failed.isNotEmpty()) append(" · ${report.failed.size} failed")
+                    }
+                    withContext(Dispatchers.Main) {
+                        onResult(true, summary)
+                    }
+                    return@launch
+                }
+
                 val count = pluginService.installAllFromRepo(trimmed)
                 if (count >= 0) {
                     preferencesRepository.addRepositoryUrl(trimmed)
                     preferencesRepository.removePendingDeletedAddonUrl(trimmed)
                     loadPlugins()
-                    SupabaseSyncManager.getInstance(getApplication()).scheduleSync()
+                    SupabaseSyncManager.getInstance(app).scheduleSync()
                     withContext(Dispatchers.Main) {
                         onResult(true, "Installed $count plugins from repository")
                     }
@@ -509,10 +607,20 @@ class PluginManagerViewModel(
 
     fun removeRepository(url: String) {
         viewModelScope.launch {
-            pluginService.removeRepository(url)
-            preferencesRepository.addPendingDeletedAddonUrl(url, "js_repo")
+            val app = getApplication<android.app.Application>()
+            if (com.lagradost.api.CloudStreamSettings.isCloudStreamRepoSaved(app, url) ||
+                com.lagradost.api.RepoParser.isCloudStreamRepoUrl(url)
+            ) {
+                withContext(Dispatchers.IO) {
+                    com.lagradost.api.CloudStreamManager.removeRepository(app, url)
+                }
+                preferencesRepository.removeRepositoryUrl(url)
+            } else {
+                pluginService.removeRepository(url)
+                preferencesRepository.addPendingDeletedAddonUrl(url, "js_repo")
+            }
             loadPlugins()
-            SupabaseSyncManager.getInstance(getApplication()).scheduleSync()
+            SupabaseSyncManager.getInstance(app).scheduleSync()
         }
     }
 
@@ -566,11 +674,18 @@ class PluginManagerViewModel(
                     .distinct()
                     .filter { it.isNotBlank() }
 
+                val app = getApplication<android.app.Application>()
                 val repoCounts = coroutineScope {
                     allRepoUrls.map { repoUrl ->
                         async(Dispatchers.IO) {
                             try {
-                                pluginService.installAllFromRepo(repoUrl)
+                                if (com.lagradost.api.CloudStreamSettings.isCloudStreamRepoSaved(app, repoUrl) ||
+                                    com.lagradost.api.RepoParser.isCloudStreamRepoUrl(repoUrl)
+                                ) {
+                                    com.lagradost.api.RepoPipeline.installAll(app, repoUrl).installed
+                                } else {
+                                    pluginService.installAllFromRepo(repoUrl)
+                                }
                             } catch (e: Exception) {
                                 android.util.Log.w("PluginManagerViewModel", "Failed to update repository: $repoUrl", e)
                                 -1

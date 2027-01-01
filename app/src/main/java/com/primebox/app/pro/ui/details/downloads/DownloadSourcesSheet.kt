@@ -227,7 +227,7 @@ fun DownloadSourcesSheet(
     }
 
     val streamsUiState by StreamsRepository.uiState.collectAsState()
-    val availableStreams = remember(streamsUiState.groups, p2pEnabled, hasActiveDebrid) {
+    val availableStreams = remember(streamsUiState.groups, p2pEnabled, hasActiveDebrid, playMode) {
         val valid = streamsUiState.allStreams.filter { stream ->
             val allowedByPolicy = com.primebox.app.pro.core.p2p.P2pStreamPolicy.shouldIncludeStream(
                 isTorrentStream = stream.isTorrentStream,
@@ -333,6 +333,12 @@ fun DownloadSourcesSheet(
 
     val handleStreamDownload: (StreamItem, String) -> Unit = { stream, streamKey ->
         if (playMode && onPlayStream != null) {
+            val lang = stream.audioLanguages.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "unknown"
+            com.primebox.app.pro.core.logging.DiagLog.event(
+                com.primebox.app.pro.core.logging.LogArea.PLAYER,
+                com.primebox.app.pro.core.logging.LogLevel.I,
+                "stream chosen from sources sheet: id=$streamKey quality=${stream.quality ?: "Auto"} lang=$lang provider=${stream.addonName}"
+            )
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             onPlayStream(stream, streamKey)
         } else if (!firstDownloadAlertDismissed) {
@@ -366,11 +372,7 @@ fun DownloadSourcesSheet(
     val glassStyle = LocalGlassStyle.current
     val isLiquidGlass = glassStyle == GlassStyle.LIQUID
     val effectiveBlur = uiBlurEnabled && !dlContext.isLowEndHardware()
-    val sheetContainerColor = EuthopiarGlassTokens.resolveSheetContainerColor(
-        isLiquidGlass = isLiquidGlass,
-        isAmoled = isAmoled,
-        blurEnabled = effectiveBlur
-    )
+    val sheetContainerColor = EuthopiarGlassTokens.fallbackFill(isAmoled)
     val sheetScrimColor = EuthopiarSlideUpTokens.scrimTint(glassStyle)
         .copy(alpha = EuthopiarSlideUpTokens.scrimAlpha(glassStyle, blurEnabled = effectiveBlur))
 
@@ -885,7 +887,7 @@ fun EditorialDownloadContent(
                                 text = when (selectedTab) {
                                     DownloadTab.P2P -> "No P2P torrent sources available"
                                     DownloadTab.DIRECT -> "No direct sources available"
-                                    DownloadTab.ALL -> "No sources for this filter"
+                                    DownloadTab.ALL -> "No sources found"
                                 },
                                 style = TextStyle(
                                     fontFamily = AppFontFamily,

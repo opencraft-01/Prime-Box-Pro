@@ -10,6 +10,7 @@ android {
 
     defaultConfig {
         minSdk = 26
+        consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -18,8 +19,8 @@ android {
 }
 
 dependencies {
-    // The engine needs no extension library at compile time: every call into a .cs3 goes
-    // through reflection, and org.json / HttpURLConnection ship with Android.
-    // Only coroutines is real, and its version matches the app's Kotlin.
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Aligned with root gradle/libs.versions.toml (coroutines = 1.11.0).
+    // Pinned upstream recloudstream/cloudstream library/ source has not been compiled in yet;
+    // see SYMBOL_MATRIX.md for exact additional Gradle deps required when importing library/.
+    implementation(libs.kotlinx.coroutines.android)
 }

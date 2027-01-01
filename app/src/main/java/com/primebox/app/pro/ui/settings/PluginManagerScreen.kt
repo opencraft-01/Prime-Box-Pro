@@ -454,43 +454,6 @@ fun PluginManagerScreen(
                         )
                     )
 
-                    // Quick chip for community repository
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pluginsRowGlass(shape = RoundedCornerShape(PluginsGlassTokens.RadiusInput))
-                            .pluginsPressable(scaleDown = 0.98f) {
-                                repoUrlInput = PluginRepositoryService.TEST_EUPS_REPO_URL
-                            }
-                            .padding(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "Use All-in-One community catalog",
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "Official catalog for tested sources",
-                                    color = PluginsGlassTokens.TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Normal
-                                )
-                            }
-                        }
-                    }
-
                     // Quick chip for secondary repository
                     Box(
                         modifier = Modifier

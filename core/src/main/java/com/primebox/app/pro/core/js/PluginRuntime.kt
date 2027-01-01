@@ -7,6 +7,9 @@ import com.primebox.app.pro.core.js.host.HostFunctions
 import com.primebox.app.pro.core.js.network.FetchBridge
 import com.primebox.app.pro.core.js.network.UrlBridge
 import com.primebox.app.pro.core.js.wasm.WasmBridge
+import com.primebox.app.pro.core.logging.DiagLog
+import com.primebox.app.pro.core.logging.LogArea
+import com.primebox.app.pro.core.logging.LogLevel
 import com.primebox.app.pro.core.model.DrmConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -642,11 +645,13 @@ object PluginRuntime {
                     )
                 } catch (e: Exception) {
                     android.util.Log.w("PluginRuntime", "Skipping malformed stream item from $scraperId: ${e.message}")
+                    DiagLog.event(LogArea.PLUGIN, LogLevel.W, "malformed stream item: $scraperId", e.message ?: e::class.simpleName)
                     null
                 }
             }
         }.getOrElse { e ->
             android.util.Log.w("PluginRuntime", "Failed to parse JSON results from $scraperId: ${e.message}")
+            DiagLog.event(LogArea.PLUGIN, LogLevel.E, "plugin JSON parse failed: $scraperId", e.message ?: e::class.simpleName)
             emptyList()
         }
     }

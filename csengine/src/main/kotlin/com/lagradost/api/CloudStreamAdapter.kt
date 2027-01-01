@@ -1,29 +1,39 @@
 package com.lagradost.api
 
-import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
- * Calls a loaded extension the way CloudStream does, and hands back plain data the app can
- * use: rows of titles for home, results for search, episodes for details, links for sources.
- *
- * Everything is reflection, so no extension class is needed at compile time. Every call is
- * bounded by a timeout and every failure returns an empty result instead of throwing — one
- * broken extension must never stall a screen.
+ * Calls loaded CloudStream extensions with bounded concurrency (6), per-provider timeout (20s),
+ * error isolation, and `loadLinks()` support matching PRD v2.0 §9.
  */
 object CloudStreamAdapter {
 
     data class Item(val title: String, val url: String, val poster: String?, val provider: String)
     data class Row(val name: String, val items: List<Item>)
-    data class Link(val url: String, val quality: String?, val provider: String)
+    data class Subtitle(val lang: String, val url: String)
+    data class Link(
+        val url: String,
+        val quality: String?,
+        val provider: String,
+        val referer: String? = null,
+        val headers: Map<String, String> = emptyMap(),
+        val subtitles: List<Subtitle> = emptyList()
+    )
 
-    private const val CALL_TIMEOUT_MS = 15_000L
+    private const val CALL_TIMEOUT_MS = 20_000L
+    private const val MAX_SEARCH_CONCURRENCY = 6
 
     private suspend fun <T> guarded(block: suspend () -> T, fallback: T): T =
         withContext(Dispatchers.IO) {
             runCatching {
-                kotlinx.coroutines.withTimeout(CALL_TIMEOUT_MS) { block() }
+                withTimeout(CALL_TIMEOUT_MS) { block() }
             }.getOrDefault(fallback)
         }
 
@@ -39,8 +49,6 @@ object CloudStreamAdapter {
 
     /** Home rows for one provider. */
     suspend fun home(provider: CloudStreamProviders.Provider): List<Row> = guarded({
-        // Verified against CloudStream's source: getMainPage(page: Int, request: MainPageRequest)
-        // needs both arguments, so the extension's own request list is used.
         val requests = field(provider.api, "mainPage") as? List<*> ?: emptyList<Any?>()
         val first = requests.firstOrNull() ?: return@guarded emptyList()
         val response = invoke(provider.api, "getMainPage", 1, first) ?: return@guarded emptyList()
@@ -56,15 +64,72 @@ object CloudStreamAdapter {
     /** Search results for one provider. */
     suspend fun search(provider: CloudStreamProviders.Provider, query: String): List<Item> = guarded({
         val response = invoke(provider.api, "search", query) ?: return@guarded emptyList()
-        val items = field(response, "items") as? List<*> ?: return@guarded emptyList()
+        val items = when (response) {
+            is List<*> -> response
+            else -> field(response, "items") as? List<*> ?: emptyList<Any?>()
+        }
         items.mapNotNull { it?.let { c -> toItem(c, provider.name) } }
     }, emptyList())
 
-    /** Play sources for one title url. */
+    /**
+     * Play sources for one title URL. Calls upstream `loadLinks(data, isCasting, subtitleCb, linkCb)`
+     * when present and falls back to `dataUrl` from `load(url)`.
+     */
     suspend fun sources(provider: CloudStreamProviders.Provider, url: String): List<Link> = guarded({
-        val response = invoke(provider.api, "load", url) ?: return@guarded emptyList()
-        val links = field(response, "dataUrl") ?: return@guarded emptyList()
-        listOf(Link(links.toString(), null, provider.name))
+        val loaded = invoke(provider.api, "load", url) ?: return@guarded emptyList()
+        val dataUrl = field(loaded, "dataUrl")?.toString()?.takeIf { it.isNotBlank() }
+            ?: return@guarded emptyList()
+
+        val foundLinks = ArrayList<Link>()
+        val foundSubs = ArrayList<Subtitle>()
+
+        val loadLinksMethod = provider.api.javaClass.methods.firstOrNull { m ->
+            m.name == "loadLinks" && m.parameterTypes.size >= 4
+        }
+        if (loadLinksMethod != null) {
+            val subCb: (Any?) -> Unit = { sub ->
+                if (sub != null) {
+                    val lang = field(sub, "lang")?.toString().orEmpty()
+                    val subUrl = field(sub, "url")?.toString().orEmpty()
+                    if (subUrl.isNotBlank()) synchronized(foundSubs) { foundSubs.add(Subtitle(lang, subUrl)) }
+                }
+            }
+            val linkCb: (Any?) -> Unit = { ext ->
+                if (ext != null) {
+                    val linkUrl = field(ext, "url")?.toString().orEmpty()
+                    if (linkUrl.isNotBlank()) {
+                        val quality = field(ext, "quality")?.toString()
+                        val referer = field(ext, "referer")?.toString()
+                        @Suppress("UNCHECKED_CAST")
+                        val headers = (field(ext, "headers") as? Map<*, *>)
+                            ?.entries
+                            ?.mapNotNull { (k, v) -> if (k != null && v != null) k.toString() to v.toString() else null }
+                            ?.toMap()
+                            .orEmpty()
+                        synchronized(foundLinks) {
+                            foundLinks.add(
+                                Link(
+                                    url = linkUrl,
+                                    quality = quality,
+                                    provider = provider.name,
+                                    referer = referer,
+                                    headers = headers,
+                                    subtitles = synchronized(foundSubs) { foundSubs.toList() }
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            runCatching {
+                when (loadLinksMethod.parameterTypes.size) {
+                    4 -> loadLinksMethod.invoke(provider.api, dataUrl, false, subCb, linkCb)
+                    else -> null
+                }
+            }
+        }
+
+        if (foundLinks.isNotEmpty()) foundLinks else listOf(Link(dataUrl, null, provider.name))
     }, emptyList())
 
     private fun toItem(card: Any, provider: String): Item? = runCatching {
@@ -74,11 +139,19 @@ object CloudStreamAdapter {
         Item(title, url, poster, provider)
     }.getOrNull()
 
-    /** Every loaded provider's home rows, provider by provider. */
-    suspend fun homeAll(): List<Row> =
-        CloudStreamProviders.all().flatMap { home(it) }
+    /** Every loaded provider's home rows, bounded concurrency. */
+    suspend fun homeAll(): List<Row> = coroutineScope {
+        val sem = Semaphore(MAX_SEARCH_CONCURRENCY)
+        CloudStreamProviders.all().map { p ->
+            async(Dispatchers.IO) { sem.withPermit { home(p) } }
+        }.awaitAll().flatten()
+    }
 
-    /** Search every loaded provider and merge, provider name kept on each item. */
-    suspend fun searchAll(query: String): List<Item> =
-        CloudStreamProviders.all().flatMap { search(it, query) }
+    /** Search every loaded provider concurrently (limit 6, 20s timeout per provider). */
+    suspend fun searchAll(query: String): List<Item> = coroutineScope {
+        val sem = Semaphore(MAX_SEARCH_CONCURRENCY)
+        CloudStreamProviders.all().map { p ->
+            async(Dispatchers.IO) { sem.withPermit { search(p, query) } }
+        }.awaitAll().flatten()
+    }
 }

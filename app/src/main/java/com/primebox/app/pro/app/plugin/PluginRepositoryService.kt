@@ -229,10 +229,10 @@ class PluginRepositoryService(
     }
 
     companion object {
-        val OFFICIAL_REPO_URL: String = com.primebox.app.pro.core.js.OFFICIAL_EUTHOPIAR_REPO_URL
-        val DEFAULT_REPO_URL: String = OFFICIAL_REPO_URL
+        const val OFFICIAL_REPO_URL: String = ""
+        const val DEFAULT_REPO_URL: String = ""
         const val SECONDARY_REPO_URL: String = ""
-        val TEST_EUPS_REPO_URL: String = DEFAULT_REPO_URL
+        const val TEST_EUPS_REPO_URL: String = ""
         val DEFAULT_REPOS: Set<String> = emptySet()
 
         @Volatile

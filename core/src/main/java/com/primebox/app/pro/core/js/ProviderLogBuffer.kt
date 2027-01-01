@@ -1,5 +1,8 @@
 package com.primebox.app.pro.core.js
 
+import com.primebox.app.pro.core.logging.DiagLog
+import com.primebox.app.pro.core.logging.LogArea
+import com.primebox.app.pro.core.logging.LogLevel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,6 +26,7 @@ object ProviderLogBuffer {
         streams: Int = 0,
         detail: String? = null
     ) {
+        val safeDetail = detail?.takeIf { it.isNotBlank() }?.let { redact(it) }
         val line = buildString {
             append(stamp.format(Date()))
             append(" | ").append(providerId)
@@ -30,10 +34,22 @@ object ProviderLogBuffer {
             append(" | ").append(elapsedMs).append("ms")
             append(" | ").append(requests).append(" req")
             append(" | ").append(streams).append(" streams")
-            if (!detail.isNullOrBlank()) append(" | ").append(redact(detail))
+            if (safeDetail != null) append(" | ").append(safeDetail)
         }
         lines.addLast(line)
         while (lines.size > MAX_LINES) lines.removeFirst()
+
+        val level = when (status) {
+            ProviderStatus.ERROR, ProviderStatus.DEAD -> LogLevel.E
+            ProviderStatus.TIMEOUT -> LogLevel.W
+            ProviderStatus.EMPTY, ProviderStatus.OK -> LogLevel.I
+        }
+        DiagLog.event(
+            area = LogArea.PLUGIN,
+            level = level,
+            message = "provider $providerId ${status.name} in ${elapsedMs}ms, req=$requests, streams=$streams",
+            detail = safeDetail
+        )
     }
 
     /** Removes query strings and anything that looks like a credential. */

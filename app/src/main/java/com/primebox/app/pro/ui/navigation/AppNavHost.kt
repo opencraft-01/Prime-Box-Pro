@@ -1114,6 +1114,9 @@ fun AppNavHost(
                     onNavigateToPluginManager = {
                         navController.navigateSafely("settings/plugins")
                     },
+                    onNavigateToDownloads = {
+                        navController.navigateSafely("${NavTab.LIBRARY.route}?filter=downloads")
+                    },
                     onOpenRecommender = {
                         navController.navigateSafely("recommender")
                     },

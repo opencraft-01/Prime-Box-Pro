@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="update_cache" path="updates/" />
     <external-cache-path name="external_update_cache" path="updates/" />
+    <cache-path name="logs_cache" path="logs/" />
 </paths>

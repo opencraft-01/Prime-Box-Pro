@@ -1,74 +1,179 @@
 package com.lagradost.api
 
 import android.content.Context
-import dalvik.system.DexClassLoader
+import android.content.res.AssetManager
+import android.content.res.Resources
+import dalvik.system.PathClassLoader
+import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
 import java.io.File
+import java.util.zip.ZipFile
 
 /**
- * Loads a .cs3 file into the running app.
+ * Loads a `.cs3` extension archive into the running process using [PathClassLoader],
+ * matching PRD v2.0 §5.2 requirements (R-1..R-12).
  *
- * A .cs3 is a dex archive holding one `BasePlugin` subclass. We give the archive its own
- * class loader, ask it for its entry class, call `load()` so it registers itself with
- * CloudStream's APIHolder, and keep the loader alive afterwards — dropping it would
- * unload the classes the plugin just registered.
+ * IMPORTANT: Until the pinned upstream `recloudstream/cloudstream` `library/` sources
+ * are bundled into this module, real `.cs3` files that link against
+ * `com.lagradost.cloudstream3.*` will fail gracefully with a classified
+ * `INCOMPATIBLE` (`NoClassDefFoundError` / `NoSuchMethodError`) diagnostic instead of
+ * crashing the host app.
  */
 object PluginLoader {
 
-    /** internalName -> the loader that owns it, kept alive for the life of the process. */
-    private val loaders = HashMap<String, DexClassLoader>()
-    private val loaded = HashMap<String, Any>()   // internalName -> MainAPI instance(s) holder
+    data class Manifest(
+        val pluginClassName: String?,
+        val name: String?,
+        val version: Int,
+        val requiresResources: Boolean
+    )
 
-    data class Result(val ok: Boolean, val error: String? = null, val apiCount: Int = 0)
+    enum class ErrorCategory {
+        NONE,
+        MISSING_FILE,
+        NO_PLUGIN_CLASS,
+        LINKAGE_NO_CLASS,
+        LINKAGE_NO_METHOD,
+        LINKAGE_ABSTRACT_METHOD,
+        CLASS_CAST,
+        EXCEPTION
+    }
+
+    data class Result(
+        val ok: Boolean,
+        val error: String? = null,
+        val category: ErrorCategory = ErrorCategory.NONE,
+        val apiCount: Int = 0,
+        val manifest: Manifest? = null
+    )
+
+    private val loaders = HashMap<String, PathClassLoader>()
+    private val instances = HashMap<String, Any>()
 
     fun loadedNames(): List<String> = synchronized(loaders) { loaders.keys.toList() }
 
+    /** Reads `manifest.json` from inside a `.cs3` zip archive when present (R-2). */
+    fun readManifest(file: File): Manifest? = runCatching {
+        ZipFile(file).use { zip ->
+            val entry = zip.getEntry("manifest.json") ?: return null
+            val raw = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val o = JSONObject(raw)
+            Manifest(
+                pluginClassName = o.optString("pluginClassName").trim().takeIf { it.isNotBlank() },
+                name = o.optString("name").trim().takeIf { it.isNotBlank() },
+                version = o.optInt("version", 1),
+                requiresResources = o.optBoolean("requiresResources", false)
+            )
+        }
+    }.getOrNull()
+
     /**
-     * Loads [file] and returns how many providers it registered.
-     * Every failure is caught: a broken plugin must never take the app down.
+     * Loads [file] with crash-loop marker protection, Android 14+ read-only enforcement,
+     * and classified `LinkageError` / `Exception` diagnostics.
      */
     fun load(context: Context, internalName: String, file: File): Result {
-        if (!file.exists() || file.length() == 0L) return Result(false, "missing or empty file")
-        synchronized(loaders) {
-            if (loaders.containsKey(internalName)) return Result(true, null, 0)
+        if (!file.exists() || file.length() == 0L) {
+            return Result(false, "missing or empty file", ErrorCategory.MISSING_FILE)
         }
+        synchronized(loaders) {
+            if (loaders.containsKey(internalName)) {
+                return Result(true, null, ErrorCategory.NONE, 0, readManifest(file))
+            }
+        }
+
+        val manifest = readManifest(file)
+        CloudStreamEngine.markLoading(context, internalName)
         return try {
-            // Android 14+ refuses to load a dex file that is writable. The plugin is
-            // therefore made read-only before it is handed to the class loader.
+            // Android 14+ (targetSdk 34+) refuses dynamic code loading of writable files (R-3).
             runCatching { file.setReadOnly() }
             runCatching { file.setWritable(false, false) }
 
-            val out = File(context.codeCacheDir, "cs_plugins").apply { mkdirs() }
-            val loader = DexClassLoader(
-                file.absolutePath,
-                out.absolutePath,
-                null,
-                javaClass.classLoader
-            )
+            val loader = PathClassLoader(file.absolutePath, context.classLoader)
             val before = providerCount()
 
-            val entry = findPluginClass(loader, file)
-                ?: return Result(false, "no plugin class inside ${file.name}")
+            val entry = findPluginClass(loader, file, manifest?.pluginClassName)
+                ?: return Result(
+                    false,
+                    "no plugin entry class found in ${file.name}",
+                    ErrorCategory.NO_PLUGIN_CLASS,
+                    manifest = manifest
+                ).also {
+                    CloudStreamEngine.recordDiagnostic(context, internalName, it.category.name, it.error.orEmpty())
+                }
 
-            // BasePlugin.load() is what registers the provider in APIHolder
             val instance = entry.getDeclaredConstructor().newInstance()
+            // Match upstream PluginManager.kt: set filename BEFORE load() so registerMainAPI/registerExtractorAPI tag sourcePlugin.
+            runCatching {
+                entry.getMethod("setFilename", String::class.java).invoke(instance, file.absolutePath)
+            }.onFailure {
+                runCatching {
+                    val f = findField(entry, "filename")
+                    f?.isAccessible = true
+                    f?.set(instance, file.absolutePath)
+                }
+            }
+            if (manifest?.requiresResources == true) {
+                runCatching {
+                    val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
+                    AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+                        .invoke(assets, file.absolutePath)
+                    @Suppress("DEPRECATION")
+                    val res = Resources(assets, context.resources.displayMetrics, context.resources.configuration)
+                    entry.getMethod("setResources", Resources::class.java).invoke(instance, res)
+                }
+            }
             injectContext(instance, context)
-            entry.getMethod("load").invoke(instance)
+            // Match upstream PluginManager.kt: Android plugins override load(context: Context).
+            val loadCtxMethod = runCatching { entry.getMethod("load", Context::class.java) }.getOrNull()
+            if (loadCtxMethod != null) {
+                loadCtxMethod.invoke(instance, context)
+            } else {
+                entry.getMethod("load").invoke(instance)
+            }
 
-            synchronized(loaders) { loaders[internalName] = loader }
-            val added = providerCount() - before
-            Result(true, null, added.coerceAtLeast(0))
+            synchronized(loaders) {
+                loaders[internalName] = loader
+                instances[internalName] = instance
+            }
+            val added = (providerCount() - before).coerceAtLeast(0)
+            Result(true, null, ErrorCategory.NONE, added, manifest)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: NoClassDefFoundError) {
+            Result(false, "Missing class (upstream CloudStream library required): ${e.message}", ErrorCategory.LINKAGE_NO_CLASS, manifest = manifest)
+                .also { CloudStreamEngine.recordDiagnostic(context, internalName, it.category.name, it.error.orEmpty()) }
+        } catch (e: NoSuchMethodError) {
+            Result(false, "API mismatch (NoSuchMethodError): ${e.message}", ErrorCategory.LINKAGE_NO_METHOD, manifest = manifest)
+                .also { CloudStreamEngine.recordDiagnostic(context, internalName, it.category.name, it.error.orEmpty()) }
+        } catch (e: AbstractMethodError) {
+            Result(false, "API mismatch (AbstractMethodError): ${e.message}", ErrorCategory.LINKAGE_ABSTRACT_METHOD, manifest = manifest)
+                .also { CloudStreamEngine.recordDiagnostic(context, internalName, it.category.name, it.error.orEmpty()) }
+        } catch (e: ClassCastException) {
+            Result(false, "Type mismatch (ClassCastException): ${e.message}", ErrorCategory.CLASS_CAST, manifest = manifest)
+                .also { CloudStreamEngine.recordDiagnostic(context, internalName, it.category.name, it.error.orEmpty()) }
+        } catch (e: LinkageError) {
+            Result(false, "${e.javaClass.simpleName}: ${e.message}", ErrorCategory.LINKAGE_NO_CLASS, manifest = manifest)
+                .also { CloudStreamEngine.recordDiagnostic(context, internalName, it.category.name, it.error.orEmpty()) }
         } catch (e: Throwable) {
-            Result(false, "${e.javaClass.simpleName}: ${e.message}")
+            Result(false, "${e.javaClass.simpleName}: ${e.message}", ErrorCategory.EXCEPTION, manifest = manifest)
+                .also { CloudStreamEngine.recordDiagnostic(context, internalName, it.category.name, it.error.orEmpty()) }
+        } finally {
+            CloudStreamEngine.clearLoading(context)
         }
     }
 
-    /**
-     * CloudStream gives every plugin the application context before load(); without it most
-     * extensions fail on their first call. The field is not public API, so it is set
-     * reflectively and a miss is not fatal.
-     */
-    private fun injectContext(plugin: Any, context: android.content.Context) {
-        val app = context.applicationContext
+
+    private fun findField(cls: Class<*>, name: String): java.lang.reflect.Field? {
+        var cur: Class<*>? = cls
+        while (cur != null) {
+            runCatching { return cur.getDeclaredField(name) }
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun injectContext(plugin: Any, context: Context) {
+        val app = context.applicationContext ?: context
         var cls: Class<*>? = plugin.javaClass
         while (cls != null) {
             for (name in listOf("appContext", "context", "app", "mContext")) {
@@ -85,15 +190,13 @@ object PluginLoader {
         }
     }
 
-    /**
-     * Finds the BasePlugin subclass inside the archive.
-     *
-     * A .cs3 is a zip holding one or more classes.dex files, not a bare dex, so the classes
-     * have to be read out of the archive first. Both layouts are handled: a plain dex, and
-     * a zip with dex entries inside.
-     */
-    private fun findPluginClass(loader: DexClassLoader, file: File): Class<*>? {
-        val names = classNamesIn(file, loader)
+    private fun findPluginClass(loader: PathClassLoader, file: File, manifestClassName: String?): Class<*>? {
+        if (!manifestClassName.isNullOrBlank()) {
+            val direct = runCatching { Class.forName(manifestClassName, false, loader) }.getOrNull()
+            if (direct != null) return direct
+        }
+
+        val names = classNamesIn(file)
         val base = "com.lagradost.cloudstream3.plugins.BasePlugin"
         for (name in names) {
             val cls = runCatching { Class.forName(name, false, loader) }.getOrNull() ?: continue
@@ -103,63 +206,46 @@ object PluginLoader {
                 c = c.superclass
             }
         }
-        // last resort: ask the loader for the well-known plugin name patterns
-        for (suffix in listOf("Plugin", "Provider")) {
-            runCatching {
-                val guess = Class.forName(file.nameWithoutExtension + suffix, false, loader)
-                var c: Class<*>? = guess
-                while (c != null) {
-                    if (c.name == base) return guess
-                    c = c.superclass
-                }
-            }
-        }
         return null
     }
 
-    /** Every class name the archive defines, whether it is a dex or a zip of dex files. */
-    private fun classNamesIn(file: File, loader: DexClassLoader): List<String> {
+    private fun classNamesIn(file: File): List<String> {
         val out = ArrayList<String>()
-
-        // 1) a bare dex file
         runCatching {
-            val dex = dalvik.system.DexFile(file.absolutePath)
-            val it = dex.entries()
-            while (it.hasMoreElements()) out.add(it.nextElement())
-            dex.close()
-        }
-        if (out.isNotEmpty()) return out
-
-        // 2) a zip holding classes.dex
-        runCatching {
-            java.util.zip.ZipFile(file).use { zip ->
+            ZipFile(file).use { zip ->
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     if (!entry.name.endsWith(".dex")) continue
                     val tmp = File.createTempFile("cs_plugin_", ".dex")
-                    zip.getInputStream(entry).use { input ->
-                        tmp.outputStream().use { input.copyTo(it) }
-                    }
-                    runCatching {
+                    try {
+                        zip.getInputStream(entry).use { input ->
+                            tmp.outputStream().use { input.copyTo(it) }
+                        }
+                        @Suppress("DEPRECATION")
                         val dex = dalvik.system.DexFile(tmp.absolutePath)
                         val it = dex.entries()
                         while (it.hasMoreElements()) out.add(it.nextElement())
                         dex.close()
+                    } finally {
+                        tmp.delete()
                     }
-                    tmp.delete()
                 }
             }
         }
         return out
     }
 
-    /** How many providers CloudStream's global registry currently holds. */
-    private fun providerCount(): Int = runCatching {
-        CloudStreamProviders.count()
-    }.getOrDefault(0)
+    private fun providerCount(): Int = runCatching { CloudStreamProviders.count() }.getOrDefault(0)
 
+    /** Unloads an extension: calls `beforeUnload()` reflectively if present and removes references (R-7). */
     fun unload(internalName: String) {
-        synchronized(loaders) { loaders.remove(internalName) }
+        val instance = synchronized(loaders) {
+            loaders.remove(internalName)
+            instances.remove(internalName)
+        }
+        if (instance != null) {
+            runCatching { instance.javaClass.getMethod("beforeUnload").invoke(instance) }
+        }
     }
 }

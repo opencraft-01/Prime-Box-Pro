@@ -5,6 +5,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Environment
 import android.os.StatFs
+import com.primebox.app.pro.core.logging.DiagLog
+import com.primebox.app.pro.core.logging.LogArea
+import com.primebox.app.pro.core.logging.LogLevel
 import com.primebox.app.pro.core.network.DohDns
 import com.primebox.app.pro.data.preferences.PreferencesRepository
 import kotlinx.coroutines.*
@@ -347,6 +350,25 @@ class DownloadEngine(private val context: Context) {
         activeJobs[item.id]?.cancel()
 
         var job: Job? = null
+        val startMs = System.currentTimeMillis()
+        val loggedCompleted: (String, Long) -> Unit = { path, totalBytes ->
+            val elapsedMs = System.currentTimeMillis() - startMs
+            DiagLog.event(
+                LogArea.DOWNLOAD,
+                LogLevel.I,
+                "download done: $totalBytes bytes in ${elapsedMs}ms (id=${item.id})"
+            )
+            onCompleted(path, totalBytes)
+        }
+        val loggedError: (String) -> Unit = { errMsg ->
+            DiagLog.event(
+                LogArea.DOWNLOAD,
+                LogLevel.E,
+                "download error: $errMsg",
+                "id=${item.id}"
+            )
+            onError(errMsg)
+        }
         job = scope.launch {
             try {
                 val (extractedUrl, extractedHeaders) = com.primebox.app.pro.core.network.PlayerPlaybackNetworking.extractUrlAndInlineHeaders(
@@ -370,16 +392,26 @@ class DownloadEngine(private val context: Context) {
                     effectiveItem.isM3u8 ||
                     isHlsStream(cleanUrl, effectiveItem.headers)
                 )
+                val dlType = when {
+                    isTorrent -> "p2p"
+                    isHls -> "hls"
+                    else -> "direct"
+                }
+                DiagLog.event(
+                    LogArea.DOWNLOAD,
+                    LogLevel.I,
+                    "download enqueue: id=${effectiveItem.id} title=${effectiveItem.title} quality=${effectiveItem.qualityLabel} type=$dlType host=${DiagLog.safeHost(cleanUrl)} headers=${DiagLog.headerNames(effectiveItem.headers)}"
+                )
 
                 when {
-                    isTorrent -> downloadTorrentViaP2p(effectiveItem, cleanUrl, onProgress, onCompleted, onError)
-                    isHls -> downloadHlsStream(effectiveItem, cleanUrl, onProgress, onCompleted, onError)
-                    else -> downloadDirectFile(effectiveItem, cleanUrl, onProgress, onCompleted, onError)
+                    isTorrent -> downloadTorrentViaP2p(effectiveItem, cleanUrl, onProgress, loggedCompleted, loggedError)
+                    isHls -> downloadHlsStream(effectiveItem, cleanUrl, onProgress, loggedCompleted, loggedError)
+                    else -> downloadDirectFile(effectiveItem, cleanUrl, onProgress, loggedCompleted, loggedError)
                 }
             } catch (e: CancellationException) {
                 // User paused or canceled
             } catch (e: Exception) {
-                onError(e.localizedMessage ?: "Download failed: connection interrupted")
+                loggedError(e.localizedMessage ?: "Download failed: connection interrupted")
             } finally {
                 // Only drop our own entry: a paused job finishing after a resume must not
                 // remove the freshly started job (that made pause/resume do nothing).
@@ -538,6 +570,24 @@ class DownloadEngine(private val context: Context) {
                 val code = resp.code
                 val isPartial = code == 206
                 val isOk = resp.isSuccessful
+                val rangeLog = if (existingBytes > 0L) "$existingBytes-" else "0-"
+                val reqHeaderNames = DiagLog.headerNames(
+                    buildMap {
+                        resp.request.headers.names().forEach { put(it, "") }
+                    }
+                )
+                DiagLog.event(
+                    LogArea.DOWNLOAD,
+                    if (isOk || isPartial) LogLevel.D else LogLevel.W,
+                    "http $code for ${DiagLog.safeHost(currentUrl)} attempt=${retryCount + 1} range=$rangeLog headers=$reqHeaderNames"
+                )
+                if (!isOk && !isPartial) {
+                    DiagLog.event(
+                        LogArea.NETWORK,
+                        LogLevel.W,
+                        "download request failed: host=${DiagLog.safeHost(currentUrl)} http=$code"
+                    )
+                }
 
                 if (code == 416 && existingBytes > 0L) {
                     val rangeTotal = parseContentRangeTotal(resp.header("Content-Range"))
@@ -563,11 +613,33 @@ class DownloadEngine(private val context: Context) {
                 }
 
                 if (!isOk && !isPartial) {
-                    val errStatusMsg = resp.message
+                    val errStatusMsg = resp.message.trim()
+                    val retryAfterMs = if (code == 429 || code == 503) {
+                        parseRetryAfterMs(resp.header("Retry-After"))
+                    } else 0L
                     resp.close()
+                    if (code == 429 || code == 503) {
+                        val waitMs = if (retryAfterMs > 0L) retryAfterMs.coerceAtMost(30_000L) else (2000L * (retryCount + 1)).coerceAtMost(12_000L)
+                        com.primebox.app.pro.download.HostCooldown.apply(currentUrl, waitMs)
+                        if (retryCount < maxRetries) {
+                            retryCount++
+                            DiagLog.event(
+                                LogArea.DOWNLOAD,
+                                LogLevel.W,
+                                "rate-limit retry: code=$code waitMs=$waitMs attempt=$retryCount host=${DiagLog.safeHost(currentUrl)}"
+                            )
+                            delay(waitMs)
+                            continue
+                        }
+                    }
                     // A stripped Referer/Authorization can make a CDN answer 401/403: retry once
                     // with every header the plugin supplied before giving up or refreshing.
                     if ((code == 401 || code == 403) && !forceFullHeaders) {
+                        DiagLog.event(
+                            LogArea.DOWNLOAD,
+                            LogLevel.W,
+                            "403/401 retry with full headers: code=$code host=${DiagLog.safeHost(currentUrl)}"
+                        )
                         forceFullHeaders = true
                         retryCount++
                         continue
@@ -576,6 +648,11 @@ class DownloadEngine(private val context: Context) {
                         retryCount++
                         val refreshedUrl = tryRefreshToken(item, currentUrl)
                         if (refreshedUrl != null) {
+                            DiagLog.event(
+                                LogArea.DOWNLOAD,
+                                LogLevel.I,
+                                "token refresh -> ${DiagLog.safeHost(refreshedUrl)}"
+                            )
                             currentUrl = refreshedUrl
                             delay(1000L * retryCount)
                             continue
@@ -591,7 +668,9 @@ class DownloadEngine(private val context: Context) {
                         401 -> "Stream unauthorized (HTTP 401)"
                         404 -> "Video stream not found (HTTP 404)"
                         410 -> "Video stream expired or gone (HTTP 410)"
-                        else -> "HTTP Error $code: $errStatusMsg"
+                        429 -> "Rate limited by server, try again shortly (HTTP 429)"
+                        503 -> "Server temporarily unavailable (HTTP 503)"
+                        else -> if (errStatusMsg.isNotEmpty()) "HTTP Error $code: $errStatusMsg" else "HTTP Error $code"
                     }
                     if (code == 404 || code == 410 || code == 402) {
                         onError(errorMsg)
@@ -780,9 +859,10 @@ class DownloadEngine(private val context: Context) {
             val targetFile = relocateOrRenamePartFile(partFile, finalFile)
 
             // Safety check: Ensure downloaded file is valid and non-empty
-            if (targetFile.length() < 100 * 1024L) {
+            val finalLen = targetFile.length()
+            if (finalLen < 100 * 1024L) {
                 targetFile.delete()
-                onError("Download failed: incomplete data received (${targetFile.length()} bytes)")
+                onError("Download failed: incomplete data received ($finalLen bytes)")
                 return@withPermit
             }
 
@@ -844,10 +924,34 @@ class DownloadEngine(private val context: Context) {
         var effectiveUrl = url
         val probeInfo = try {
             var probeCall = client.newCall(probeBuilder.build()).execute()
-            if (probeCall.code == 401 || probeCall.code == 403 || probeCall.code == 410) {
+            if (probeCall.code == 401 || probeCall.code == 403) {
+                val firstProbeCode = probeCall.code
                 probeCall.close()
+                DiagLog.event(
+                    LogArea.DOWNLOAD,
+                    LogLevel.W,
+                    "403/401 retry with full headers: code=$firstProbeCode host=${DiagLog.safeHost(url)} (probe)"
+                )
+                val fullProbeBuilder = Request.Builder().url(url)
+                applyHeaders(fullProbeBuilder, url, item.headers, forceAll = true)
+                fullProbeBuilder.header("Accept-Encoding", "identity").header("Range", "bytes=0-0")
+                probeCall = client.newCall(fullProbeBuilder.build()).execute()
+            }
+            if (probeCall.code == 401 || probeCall.code == 403 || probeCall.code == 410) {
+                val probeCode = probeCall.code
+                probeCall.close()
+                DiagLog.event(
+                    LogArea.DOWNLOAD,
+                    LogLevel.W,
+                    "http $probeCode for ${DiagLog.safeHost(url)} attempt=1 range=0-0 headers=${DiagLog.headerNames(item.headers)}"
+                )
                 val refreshed = tryRefreshToken(item, url)
                 if (refreshed != null && refreshed != url) {
+                    DiagLog.event(
+                        LogArea.DOWNLOAD,
+                        LogLevel.I,
+                        "token refresh -> ${DiagLog.safeHost(refreshed)}"
+                    )
                     effectiveUrl = refreshed
                     val retryBuilder = Request.Builder().url(refreshed)
                     applyHeaders(retryBuilder, refreshed, item.headers)
@@ -878,6 +982,11 @@ class DownloadEngine(private val context: Context) {
         val total = probeInfo.first
         val validatorName = probeInfo.second
         val validatorValue = probeInfo.third
+        DiagLog.event(
+            LogArea.DOWNLOAD,
+            LogLevel.I,
+            "probe result: total=$total validator=$validatorName host=${DiagLog.safeHost(effectiveUrl)}"
+        )
 
         if (total < 2L * 1024L * 1024L) return@withContext false
         val available = try { android.os.StatFs(dir.path).availableBytes } catch (_: Exception) { 0L }
@@ -989,6 +1098,7 @@ class DownloadEngine(private val context: Context) {
                         val tempFile = File(chunkDir, "chunk-$index.tmp")
                         var success = false
                         var lastFailure: Exception? = null
+                        var forceFullChunkHeaders = false
 
                         for (attempt in 1..3) {
                             if (!isActive || error.get() != null) break
@@ -1005,20 +1115,39 @@ class DownloadEngine(private val context: Context) {
                                 }
                                 val reqStart = start + alreadyInTemp
                                 val requestBuilder = Request.Builder().url(effectiveUrl)
-                                applyHeaders(requestBuilder, effectiveUrl, item.headers)
+                                applyHeaders(requestBuilder, effectiveUrl, item.headers, forceFullChunkHeaders)
                                 requestBuilder.header("Accept-Encoding", "identity")
                                     .header("Range", "bytes=$reqStart-$end")
                                     .header("If-Range", validatorValue)
-                                com.primebox.app.pro.download.HostCooldown.awaitIfCooling(url)
+                                com.primebox.app.pro.download.HostCooldown.awaitIfCooling(effectiveUrl)
                                 val response = com.primebox.app.pro.download.DownloadConnectionBudget
                                     .withConnection { client.newCall(requestBuilder.build()).execute() }
                                 response.use { response ->
                                     if (response.code == 429 || response.code == 503) {
-                                        // Respect the server's own back-off instruction.
+                                        // Respect the server's own back-off instruction after closing the socket.
+                                        val rateCode = response.code
                                         val waitMs = parseRetryAfterMs(response.header("Retry-After"))
-                                        com.primebox.app.pro.download.HostCooldown.apply(url, waitMs)
-                                        if (waitMs > 0L) kotlinx.coroutines.delay(waitMs.coerceAtMost(30_000L))
-                                        throw IOException("Rate limited by source (HTTP ${response.code})")
+                                            .takeIf { it > 0L }?.coerceAtMost(30_000L) ?: (2000L * attempt)
+                                        com.primebox.app.pro.download.HostCooldown.apply(effectiveUrl, waitMs)
+                                        response.close()
+                                        kotlinx.coroutines.delay(waitMs)
+                                        throw IOException("Rate limited by source (HTTP $rateCode)")
+                                    }
+                                    if (response.code == 401 || response.code == 403) {
+                                        DiagLog.event(
+                                            LogArea.DOWNLOAD,
+                                            LogLevel.W,
+                                            "http ${response.code} for ${DiagLog.safeHost(effectiveUrl)} attempt=$attempt range=$reqStart-$end headers=${DiagLog.headerNames(item.headers)}"
+                                        )
+                                        if (!forceFullChunkHeaders) {
+                                            forceFullChunkHeaders = true
+                                            DiagLog.event(
+                                                LogArea.DOWNLOAD,
+                                                LogLevel.W,
+                                                "403/401 retry with full headers: code=${response.code} host=${DiagLog.safeHost(effectiveUrl)}"
+                                            )
+                                            throw IOException("Retrying chunk with full headers (HTTP ${response.code})")
+                                        }
                                     }
                                     if (response.code != 206) throw IOException("Range request returned HTTP ${response.code}")
                                     val actualRange = response.header("Content-Range").orEmpty()
@@ -1175,9 +1304,10 @@ class DownloadEngine(private val context: Context) {
 
     private suspend fun isHlsStream(cleanUrl: String, headers: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
         val lower = cleanUrl.lowercase()
-        if (lower.contains(".m3u8") ||
-            (lower.contains("workers.dev") && lower.contains("payload=")) ||
-            lower.contains("playlist")
+        val pathOnly = lower.substringBefore('?')
+        if (pathOnly.endsWith(".m3u8") ||
+            lower.contains(".m3u8") ||
+            (lower.contains("workers.dev") && lower.contains("payload="))
         ) {
             return@withContext true
         }
@@ -1242,6 +1372,8 @@ class DownloadEngine(private val context: Context) {
                     403 -> "Stream access forbidden or signature expired (HTTP 403)"
                     404 -> "Video stream not found (HTTP 404)"
                     410 -> "Video stream expired or gone (HTTP 410)"
+                    429 -> "Rate limited by server, try again shortly (HTTP 429)"
+                    503 -> "Server temporarily unavailable (HTTP 503)"
                     else -> "HTTP Error $code fetching HLS stream"
                 }
             )
@@ -1380,6 +1512,12 @@ class DownloadEngine(private val context: Context) {
             }
         }
 
+        val playlistKind = if (playlistText.contains("#EXT-X-STREAM-INF")) "master" else "media"
+        DiagLog.event(
+            LogArea.DOWNLOAD,
+            LogLevel.I,
+            "hls playlist: $playlistKind segments=${segmentEntries.size} host=${DiagLog.safeHost(mediaPlaylistUrl)}"
+        )
         if (segmentEntries.isEmpty()) {
             onError("No video segments found in HLS stream")
             return@withContext
@@ -1457,12 +1595,13 @@ class DownloadEngine(private val context: Context) {
                         val segUrl = sanitizeUrl(rawSegUrl)
                         var attempts = 0
                         var success = false
+                        var forceFullSegHeaders = false
 
                         while (attempts < 3 && !success && isActive && errorSignal.get() == null) {
                             attempts++
                             try {
                                 val segReq = Request.Builder().url(segUrl)
-                                applyHeaders(segReq, segUrl, item.headers)
+                                applyHeaders(segReq, segUrl, item.headers, forceFullSegHeaders)
 
                                 client.newCall(segReq.build()).execute().use { segResp ->
                                     if (segResp.isSuccessful) {
@@ -1482,7 +1621,22 @@ class DownloadEngine(private val context: Context) {
                                             throw java.io.IOException("Empty segment file")
                                         }
                                     } else {
-                                        throw java.io.IOException("HTTP ${segResp.code} fetching segment $idx from $segUrl")
+                                        val segCode = segResp.code
+                                        if ((segCode == 401 || segCode == 403) && !forceFullSegHeaders) {
+                                            forceFullSegHeaders = true
+                                            DiagLog.event(
+                                                LogArea.DOWNLOAD,
+                                                LogLevel.W,
+                                                "403/401 retry with full headers: code=$segCode host=${DiagLog.safeHost(segUrl)}"
+                                            )
+                                        } else if (segCode == 429 || segCode == 503) {
+                                            val waitMs = parseRetryAfterMs(segResp.header("Retry-After"))
+                                                .takeIf { it > 0L }?.coerceAtMost(30_000L) ?: (1500L * attempts)
+                                            com.primebox.app.pro.download.HostCooldown.apply(segUrl, waitMs)
+                                            segResp.close()
+                                            delay(waitMs)
+                                        }
+                                        throw java.io.IOException("HTTP $segCode fetching segment $idx from ${DiagLog.safeHost(segUrl)}")
                                     }
                                 }
                             } catch (e: Exception) {
@@ -1583,6 +1737,13 @@ class DownloadEngine(private val context: Context) {
             return
         }
 
+        if (forceAll) {
+            builder.tag(
+                com.primebox.app.pro.core.network.PlayerPlaybackNetworking.BypassHeaderStripTag::class.java,
+                com.primebox.app.pro.core.network.PlayerPlaybackNetworking.BypassHeaderStripTag
+            )
+        }
+
         // Apply all headers passed from the plugin/stream source
         itemHeaders.forEach { (k, v) -> builder.header(k, v) }
 
@@ -1618,8 +1779,10 @@ class DownloadEngine(private val context: Context) {
                 season = item.seasonNumber,
                 episode = item.episodeNumber,
                 quality = item.qualityLabel,
+                host = DiagLog.safeHost(staleUrl).takeIf { it != "none" && it != "unknown" },
                 initialUrl = staleUrl,
-                initialHeaders = item.headers
+                initialHeaders = item.headers,
+                title = item.title
             )
             val newUrl = refreshable.refreshOnExpiredToken(staleUrl)
             if (newUrl != null && newUrl != staleUrl) {
@@ -1629,7 +1792,11 @@ class DownloadEngine(private val context: Context) {
                 null
             }
         } catch (e: Exception) {
-            android.util.Log.w("DownloadEngine", "Token refresh error: ${e.message}")
+            DiagLog.event(
+                LogArea.DOWNLOAD,
+                LogLevel.W,
+                "token refresh failed: host=${DiagLog.safeHost(staleUrl)} msg=${e.message ?: e.javaClass.simpleName}"
+            )
             null
         }
     }
@@ -1819,20 +1986,47 @@ class DownloadEngine(private val context: Context) {
                         return currentUrl to body
                     }
                     val code = resp.code
-                    lastHttpError = code to resp.message
+                    lastHttpError = code to resp.message.trim()
+                    if ((code == 429 || code == 503) && attempts < maxRetries) {
+                        val waitMs = parseRetryAfterMs(resp.header("Retry-After"))
+                            .takeIf { it > 0L }?.coerceAtMost(30_000L) ?: (1500L * attempts)
+                        com.primebox.app.pro.download.HostCooldown.apply(currentUrl, waitMs)
+                        retryWithRefresh = true
+                        DiagLog.event(
+                            LogArea.DOWNLOAD,
+                            LogLevel.W,
+                            "rate-limit retry: code=$code waitMs=$waitMs attempt=$attempts host=${DiagLog.safeHost(currentUrl)}"
+                        )
+                        return@use
+                    }
+                    DiagLog.event(
+                        LogArea.DOWNLOAD,
+                        LogLevel.W,
+                        "http $code for ${DiagLog.safeHost(currentUrl)} attempt=$attempts range=playlist headers=${DiagLog.headerNames(item.headers)}"
+                    )
                     if ((code == 401 || code == 403) && !forceFullHeaders) {
+                        DiagLog.event(
+                            LogArea.DOWNLOAD,
+                            LogLevel.W,
+                            "403/401 retry with full headers: code=$code host=${DiagLog.safeHost(currentUrl)}"
+                        )
                         forceFullHeaders = true
                         return@use
                     }
                     if ((code == 401 || code == 403 || code == 410) && attempts < maxRetries) {
                         val refreshed = tryRefreshToken(item, currentUrl)
                         if (refreshed != null) {
+                            DiagLog.event(
+                                LogArea.DOWNLOAD,
+                                LogLevel.I,
+                                "token refresh -> ${DiagLog.safeHost(refreshed)}"
+                            )
                             currentUrl = refreshed
                             retryWithRefresh = true
                         }
                     }
                     if (!retryWithRefresh && code in listOf(401, 402, 403, 404, 410)) {
-                        return currentUrl to "HTTP_ERR:$code:${resp.message}"
+                        return currentUrl to "HTTP_ERR:$code:${resp.message.trim()}"
                     }
                 }
             } catch (_: Exception) {
