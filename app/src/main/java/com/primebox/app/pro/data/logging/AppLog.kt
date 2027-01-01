@@ -37,6 +37,18 @@ object AppLog {
     private val lock = Any()
     private var dirty = false
 
+    // Used only by the reader thread: lets a restarted logcat resume without gaps or duplicates.
+    private var lastStamp: String? = null
+    private val linesAtLastStamp = HashMap<String, Int>()
+    private var replay = HashMap<String, Int>()
+
+    private val stampRegex = Regex("""^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}""")
+    private val headerSecretRegex =
+        Regex("""(?i)\b(authorization|proxy-authorization|set-cookie|cookie|x-api-key)(["']?\s*[:=]\s*)[^\r\n]+""")
+    private val paramSecretRegex =
+        Regex("""(?i)([?&](?:token|access_token|auth|key|api_key|apikey|sig|signature|x-amz-signature|x-amz-credential|x-goog-signature)=)[^&\s"']+""")
+    private val bearerRegex = Regex("""(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}""")
+
     /** `01-01 10:43:42.257  1234  1250 I TagName : message` */
     private val threadTimeRegex = Regex(
         """^(\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\d+)\s+([VDIWEF])\s+(.*?)\s*:\s?(.*)$"""
@@ -60,7 +72,9 @@ object AppLog {
                 // logcat can exit (buffer cleared, process killed): restart it so the log never stops.
                 while (true) {
                     try {
-                        val process = ProcessBuilder("logcat", "-T", "200", "-v", "threadtime")
+                        replay = HashMap(linesAtLastStamp)
+                        val since = lastStamp ?: "200"
+                        val process = ProcessBuilder("logcat", "-T", since, "-v", "threadtime")
                             .redirectErrorStream(true)
                             .start()
                         process.inputStream.bufferedReader().useLines { lines ->
@@ -80,7 +94,8 @@ object AppLog {
 
     private fun parseLine(line: String) {
         val trimmed = line.trimEnd()
-        if (trimmed.isBlank()) return
+        if (trimmed.isBlank() || trimmed.startsWith("--------- ")) return
+        if (isReplayed(trimmed)) return
 
         threadTimeRegex.matchEntire(trimmed)?.let { m ->
             synchronized(lock) {
@@ -122,22 +137,43 @@ object AppLog {
         }
     }
 
+    /** True for a line that was already read before logcat restarted. */
+    private fun isReplayed(line: String): Boolean {
+        val stamp = stampRegex.find(line)?.value ?: return false
+        val seen = replay[line] ?: 0
+        if (seen > 0) {
+            replay[line] = seen - 1
+            return true
+        }
+        if (stamp != lastStamp) {
+            lastStamp = stamp
+            linesAtLastStamp.clear()
+        }
+        linesAtLastStamp[line] = (linesAtLastStamp[line] ?: 0) + 1
+        return false
+    }
+
+    /** Masks credentials before log text leaves the app. */
+    fun redact(text: String): String = text
+        .replace(headerSecretRegex, "$1$2***")
+        .replace(paramSecretRegex, "$1***")
+        .replace(bearerRegex, "$1***")
+
     private fun startFlusher() {
         try {
             Thread({
                 while (true) {
                     try {
                         Thread.sleep(250L)
-                        val snapshot: List<AppLogEntry>
-                        synchronized(lock) {
-                            if (pending.isEmpty() && !dirty) continue
+                        val snapshot: List<AppLogEntry>? = synchronized(lock) {
+                            if (pending.isEmpty() && !dirty) return@synchronized null
                             buffer.addAll(pending)
                             pending.clear()
                             dirty = false
                             while (buffer.size > MAX_ENTRIES) buffer.removeFirst()
-                            snapshot = buffer.toList()
+                            buffer.toList()
                         }
-                        _entries.value = snapshot
+                        if (snapshot != null) _entries.value = snapshot
                     } catch (_: Throwable) {
                     }
                 }
@@ -156,9 +192,7 @@ object AppLog {
         _entries.value = emptyList()
     }
 
-    /** The whole buffer as plain text, for copy / share. */
-    fun asText(): String {
-        val snapshot = _entries.value
-        return snapshot.joinToString("\n") { "${it.time} ${it.level}/${it.tag}: ${it.message}" }
-    }
+    /** The given entries (default: whole buffer) as redacted plain text, for copy / export. */
+    fun asText(list: List<AppLogEntry> = _entries.value): String =
+        redact(list.joinToString("\n") { "${it.time} ${it.level}/${it.tag}: ${it.message}" })
 }

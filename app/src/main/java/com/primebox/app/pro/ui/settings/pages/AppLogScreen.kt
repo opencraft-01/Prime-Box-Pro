@@ -3,6 +3,11 @@ package com.primebox.app.pro.ui.settings.pages
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +34,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -52,6 +58,9 @@ import com.primebox.app.pro.data.AdminGate
 import com.primebox.app.pro.data.logging.AppLog
 import com.primebox.app.pro.data.logging.AppLogEntry
 
+private val LEVELS = listOf("V", "D", "I", "W", "E", "F")
+private const val MAX_CLIP_CHARS = 200_000
+
 /**
  * Live developer log (admin only). Streams logcat tail-style with level filters,
  * search, pause, clear and copy.
@@ -72,30 +81,39 @@ fun AppLogScreen(
     LaunchedEffect(Unit) { AppLog.start(context) }
 
     val entries by AppLog.entries.collectAsState()
-    var paused by remember { mutableStateOf(false) }
-    var errorsOnly by remember { mutableStateOf(false) }
+    // Non-null while paused: a frozen copy, so the list does not move under the reader.
+    var frozen by remember { mutableStateOf<List<AppLogEntry>?>(null) }
+    val paused = frozen != null
     var minLevel by remember { mutableStateOf("V") }
     var query by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    val filtered = remember(entries, errorsOnly, minLevel, query) {
-        entries.filter { e ->
-            val levelOk = when (minLevel) {
-                "I" -> e.level in "IWEF"
-                "W" -> e.level in "WEF"
-                "E" -> e.level == "E" || e.level == "F"
-                else -> true
-            }
-            val errorOk = !errorsOnly || e.level == "E" || e.level == "F"
-            val queryOk = query.isBlank() ||
-                e.message.contains(query, ignoreCase = true) ||
-                e.tag.contains(query, ignoreCase = true)
-            levelOk && errorOk && queryOk
+    val source = frozen ?: entries
+    val filtered = remember(source, minLevel, query) {
+        val minRank = LEVELS.indexOf(minLevel)
+        source.filter { e ->
+            LEVELS.indexOf(e.level) >= minRank &&
+                (query.isBlank() ||
+                    e.message.contains(query, ignoreCase = true) ||
+                    e.tag.contains(query, ignoreCase = true))
+        }
+    }
+
+    val saveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(uri)!!.use {
+                    it.write(AppLog.asText().toByteArray())
+                }
+            }.isSuccess
+            Toast.makeText(context, if (saved) "Log saved" else "Save failed", Toast.LENGTH_SHORT).show()
         }
     }
 
     // tail -f: keep the newest line in view unless paused
-    LaunchedEffect(filtered.size, paused) {
+    LaunchedEffect(filtered, paused) {
         if (!paused && filtered.isNotEmpty()) {
             listState.scrollToItem(filtered.size - 1)
         }
@@ -125,24 +143,40 @@ fun AppLogScreen(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = { paused = !paused }) {
+            IconButton(onClick = { frozen = if (paused) null else entries }) {
                 Icon(
                     imageVector = if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                     contentDescription = if (paused) "Resume" else "Pause",
                     tint = Color.White
                 )
             }
-            IconButton(onClick = { AppLog.clear() }) {
+            IconButton(onClick = {
+                AppLog.clear()
+                if (paused) frozen = emptyList()
+            }) {
                 Icon(Icons.Outlined.DeleteOutline, contentDescription = "Clear", tint = Color.White)
             }
             IconButton(onClick = {
-                try {
+                // Android rejects very large clipboard payloads, so copy the newest part only.
+                val full = AppLog.asText()
+                val copied = runCatching {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("PrimeBox log", AppLog.asText()))
-                } catch (_: Throwable) {
+                    cm.setPrimaryClip(ClipData.newPlainText("PrimeBox log", full.takeLast(MAX_CLIP_CHARS)))
+                }.isSuccess
+                val note = when {
+                    !copied -> "Copy failed"
+                    full.length > MAX_CLIP_CHARS -> "Copied the latest part. Use Save for the full log"
+                    else -> "Log copied"
                 }
+                Toast.makeText(context, note, Toast.LENGTH_SHORT).show()
             }) {
                 Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy", tint = Color.White)
+            }
+            IconButton(onClick = {
+                runCatching { saveLauncher.launch("primebox-log.txt") }
+                    .onFailure { Toast.makeText(context, "Save not available", Toast.LENGTH_SHORT).show() }
+            }) {
+                Icon(Icons.Outlined.SaveAlt, contentDescription = "Save to file", tint = Color.White)
             }
         }
 
@@ -150,17 +184,15 @@ fun AppLogScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LogChip(label = "All", selected = !errorsOnly && minLevel == "V") {
-                errorsOnly = false
-                minLevel = "V"
+            LogChip(label = "All", selected = minLevel == "V") { minLevel = "V" }
+            LEVELS.drop(1).forEach { level ->
+                LogChip(label = "$level+", selected = minLevel == level) { minLevel = level }
             }
-            LogChip(label = "Info", selected = minLevel == "I") { minLevel = "I" }
-            LogChip(label = "Warn", selected = minLevel == "W") { minLevel = "W" }
-            LogChip(label = "Error", selected = errorsOnly) { errorsOnly = true }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
