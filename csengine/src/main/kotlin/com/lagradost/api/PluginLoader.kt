@@ -206,14 +206,23 @@ object PluginLoader {
 
         val names = classNamesIn(context, file)
         val base = "com.lagradost.cloudstream3.plugins.BasePlugin"
+        var firstLinkageError: LinkageError? = null
         for (name in names) {
-            val cls = runCatching { Class.forName(name, false, loader) }.getOrNull() ?: continue
+            val cls = try {
+                Class.forName(name, false, loader)
+            } catch (e: LinkageError) {
+                if (firstLinkageError == null) firstLinkageError = e
+                continue
+            } catch (_: Throwable) {
+                continue
+            }
             var c: Class<*>? = cls
             while (c != null) {
                 if (c.name == base) return cls
                 c = c.superclass
             }
         }
+        if (firstLinkageError != null) throw firstLinkageError
         return null
     }
 

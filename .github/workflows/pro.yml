@@ -67,9 +67,10 @@ jobs:
       - name: Name and check the APKs
         id: apk
         run: |
+          set -euo pipefail
           VER="${{ steps.ver.outputs.name }}"
           rm -rf dist && mkdir -p dist
-          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
           for SRC in app/build/outputs/apk/release/*.apk; do
             case "$SRC" in *-unsigned*) continue;; esac
             [ -f "$SRC" ] || continue
@@ -83,7 +84,9 @@ jobs:
               *) OUT="PrimeBox_Pro_v.${VER}.apk";;
             esac
             cp "$SRC" "dist/$OUT"
-            if [ -n "$SIGNER" ]; then "$SIGNER" verify --print-certs "dist/$OUT" | head -2; fi
+            if [ -n "$SIGNER" ]; then
+              "$SIGNER" verify --min-sdk-version 26 --print-certs "dist/$OUT" | head -4
+            fi
           done
           ls -lh dist
           echo "file=$(ls dist/*.apk | head -1)" >> $GITHUB_OUTPUT
@@ -122,17 +125,24 @@ jobs:
           json.dump(cfg, open(path, "w"), indent=1)
           EOF
           printf 'com/primebox/app/pro/security/.*;.*\n!com/primebox/app/pro/security/SecurityNative;.*\n' > "$RUNNER_TEMP/dex2c/filter.txt"
-          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          ZIPALIGN=$(ls -d "$ANDROID_HOME"/build-tools/*/zipalign 2>/dev/null | sort -V | tail -1)
           cd "$RUNNER_TEMP/dex2c"
           for APK in $GITHUB_WORKSPACE/dist/*.apk; do
             NAME=$(basename "$APK")
             echo "dex2c target: $NAME"
-            rm -f "$RUNNER_TEMP/dex2c-out.apk"
+            rm -f "$RUNNER_TEMP/dex2c-out.apk" "$RUNNER_TEMP/dex2c-aligned.apk"
             python3 dcc.py -a "$APK" -o "$RUNNER_TEMP/dex2c-out.apk" > "$RUNNER_TEMP/dex2c.log" 2>&1
             tail -5 "$RUNNER_TEMP/dex2c.log"
-            if [ -f "$RUNNER_TEMP/dex2c-out.apk" ] && "$SIGNER" verify "$RUNNER_TEMP/dex2c-out.apk" > /dev/null 2>&1; then
-              mv "$RUNNER_TEMP/dex2c-out.apk" "$APK"
-              echo "dex2c applied: $NAME"
+            if [ -f "$RUNNER_TEMP/dex2c-out.apk" ] && [ -n "$ZIPALIGN" ] && [ -n "$SIGNER" ]; then
+              # Re-align and cleanly re-sign with v1+v2+v3 so Android never rejects v3 SHA-256 digests.
+              "$ZIPALIGN" -f -p 4 "$RUNNER_TEMP/dex2c-out.apk" "$RUNNER_TEMP/dex2c-aligned.apk" &&               "$SIGNER" sign                 --ks "$SIGNING_KEY_FILE"                 --ks-key-alias "$ALIAS"                 --ks-pass "env:KEY_STORE_PASSWORD"                 --key-pass "env:KEY_PASSWORD"                 --v1-signing-enabled true                 --v2-signing-enabled true                 --v3-signing-enabled true                 --v4-signing-enabled false                 --min-sdk-version 26                 "$RUNNER_TEMP/dex2c-aligned.apk" &&               "$ZIPALIGN" -c -p 4 "$RUNNER_TEMP/dex2c-aligned.apk" > /dev/null 2>&1 &&               "$SIGNER" verify --min-sdk-version 26 "$RUNNER_TEMP/dex2c-aligned.apk" > /dev/null 2>&1
+              if [ $? -eq 0 ]; then
+                mv "$RUNNER_TEMP/dex2c-aligned.apk" "$APK"
+                echo "dex2c applied + re-aligned + v1/v2/v3 verified: $NAME"
+              else
+                echo "dex2c re-sign verification failed - keeping normal Gradle-signed APK: $NAME"
+              fi
             else
               echo "dex2c not applied - keeping the normal APK: $NAME"
             fi

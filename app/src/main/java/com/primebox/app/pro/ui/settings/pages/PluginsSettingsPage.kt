@@ -724,7 +724,19 @@ fun PluginsSettingsPage(
                                 val repoList = repositoryUrls.toList()
                                 items(repoList.distinct(), key = { it }) { url ->
                                     val repoInfo = providerRepos.find { it.url == url }
-                                    val repoName = repoInfo?.name ?: url.substringAfterLast("/").substringBefore(".json").ifBlank { url }
+                                    val cachedCs3RepoName = remember(url) {
+                                        runCatching {
+                                            val norm = com.lagradost.api.RepoParser.normalizeRepoUrl(url)
+                                            val f = java.io.File(
+                                                com.lagradost.api.CloudStreamEngine.repoCacheDir(context),
+                                                com.lagradost.api.CloudStreamEngine.sanitize(norm) + ".json"
+                                            )
+                                            if (f.exists()) com.lagradost.api.RepoParser.parseRepository(f.readText(Charsets.UTF_8))?.name else null
+                                        }.getOrNull()
+                                    }
+                                    val repoName = repoInfo?.name?.takeIf { it.isNotBlank() }
+                                        ?: cachedCs3RepoName?.takeIf { it.isNotBlank() }
+                                        ?: url.substringAfterLast("/").substringBefore(".json").ifBlank { url }
                                     val isRepoEnabled = url.trim() !in disabledRepoUrls
                                     val host = remember(url) {
                                         url.removePrefix(com.primebox.app.pro.core.security.ObfStr.d("MygpLixaTnQ=")).removePrefix(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTg==")).substringBefore("/")
@@ -749,7 +761,7 @@ fun PluginsSettingsPage(
                                             }
                                             .padding(horizontal = if (rowFlash > 0.01f) 8.dp else 0.dp, vertical = Dimens.spacing8),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
+                                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Public,
