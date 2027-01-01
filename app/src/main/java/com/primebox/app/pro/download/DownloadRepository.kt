@@ -504,8 +504,11 @@ class DownloadRepository private constructor(private val context: Context) {
                             if (it.id == id) {
                                 // Progress must never go backwards: a resume used to report a
                                 // low value for a moment and the list fell back to 0%.
-                                val monotonicBytes = maxOf(bytesDownloaded, it.bytesDownloaded)
-                                val monotonicPct = maxOf(percent, it.progressPercentage)
+                                val safeIncomingBytes = if (resolvedTotal > 0L) bytesDownloaded.coerceIn(0L, resolvedTotal) else bytesDownloaded.coerceAtLeast(0L)
+                                val monotonicBytes = maxOf(safeIncomingBytes, it.bytesDownloaded).let { b ->
+                                    if (resolvedTotal > 0L) b.coerceAtMost(resolvedTotal) else b
+                                }
+                                val monotonicPct = maxOf(percent.coerceIn(0f, 100f), it.progressPercentage.coerceIn(0f, 100f)).coerceIn(0f, 100f)
                                 it.copy(
                                     state = DownloadState.DOWNLOADING,
                                     bytesDownloaded = monotonicBytes,
@@ -518,7 +521,7 @@ class DownloadRepository private constructor(private val context: Context) {
                     }
                 }
                 val now = System.currentTimeMillis()
-                val pctInt = percent.toInt()
+                val pctInt = percent.coerceIn(0f, 100f).toInt()
                 if (pctInt != lastNotifPercent && (now - lastNotifTimeMs >= 1000L || pctInt % 5 == 0)) {
                     lastNotifPercent = pctInt
                     lastNotifTimeMs = now

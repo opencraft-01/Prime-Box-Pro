@@ -771,7 +771,13 @@ class DownloadEngine(private val context: Context) {
                                         offset = skipped
                                     }
                                     if (offset < read) {
-                                        val fresh = read - offset
+                                        val effectiveCap = authoritativeTotalBytes.takeIf { it > 0L } ?: totalBytes
+                                        var fresh = read - offset
+                                        if (effectiveCap > 0L) {
+                                            val remaining = effectiveCap - bytesReadTotal
+                                            if (remaining <= 0L) break
+                                            if (fresh.toLong() > remaining) fresh = remaining.toInt()
+                                        }
                                         output.write(buffer, offset, fresh)
                                         bytesReadTotal += fresh
                                         bytesReadSinceLastUpdate += fresh
@@ -787,11 +793,12 @@ class DownloadEngine(private val context: Context) {
 
                                         val speedStr = formatSpeed(speedBytesPerSec)
                                         val effectiveTotal = authoritativeTotalBytes.takeIf { it > 0L } ?: totalBytes
+                                        val safeBytes = if (effectiveTotal > 0L) bytesReadTotal.coerceAtMost(effectiveTotal) else bytesReadTotal
                                         val percent = if (effectiveTotal > 0L) {
-                                            (bytesReadTotal.toFloat() / effectiveTotal * 100f).coerceIn(0f, 100f)
+                                            (safeBytes.toFloat() / effectiveTotal * 100f).coerceIn(0f, 100f)
                                         } else 0f
 
-                                        onProgress(bytesReadTotal, effectiveTotal, percent, speedStr)
+                                        onProgress(safeBytes, effectiveTotal, percent, speedStr)
 
                                         lastProgressUpdateMs = now
                                         bytesReadSinceLastUpdate = 0L
@@ -914,6 +921,28 @@ class DownloadEngine(private val context: Context) {
         onCompleted: (String, Long) -> Unit,
         onError: (String) -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
+        // Fast resume path: reuse existing manifest.properties immediately instead of
+        // blocking 2-5s on a Range: bytes=0-0 probe every time a user taps Resume.
+        val sessionKey = try {
+            MessageDigest.getInstance("SHA-256")
+                .digest("${item.mediaId}:${item.id}:${item.title}".toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) { item.id.hashCode().toString() }
+        val chunkDir = File(dir, "$safeId.range-download")
+        val manifest = File(chunkDir, "manifest.properties")
+        val cachedManifestInfo: Triple<Long, String, String>? = runCatching {
+            if (!manifest.exists()) return@runCatching null
+            val kv = manifest.readLines().mapNotNull { line ->
+                val idx = line.indexOf('=')
+                if (idx <= 0) null else line.substring(0, idx).trim() to line.substring(idx + 1).trim()
+            }.toMap()
+            if (kv["url"] != sessionKey) return@runCatching null
+            val cachedTotal = kv["total"]?.toLongOrNull()?.takeIf { it >= 2L * 1024L * 1024L } ?: return@runCatching null
+            val cachedValidator = kv["validator"]?.takeIf { it == "ETag" || it == "Last-Modified" } ?: return@runCatching null
+            val cachedValue = kv["value"]?.takeIf { it.isNotBlank() } ?: return@runCatching null
+            Triple(cachedTotal, cachedValidator, cachedValue)
+        }.getOrNull()
+
         val probeBuilder = Request.Builder().url(url)
         applyHeaders(probeBuilder, url, item.headers)
         probeBuilder.header("Accept-Encoding", "identity")
@@ -922,7 +951,7 @@ class DownloadEngine(private val context: Context) {
         // A resume days later usually hits an expired signed link. Refresh it once and
         // probe again, so the chunks already on disk are not thrown away.
         var effectiveUrl = url
-        val probeInfo = try {
+        val probeInfo = cachedManifestInfo ?: try {
             var probeCall = client.newCall(probeBuilder.build()).execute()
             if (probeCall.code == 401 || probeCall.code == 403) {
                 val firstProbeCode = probeCall.code
@@ -995,17 +1024,6 @@ class DownloadEngine(private val context: Context) {
             return@withContext true
         }
 
-        // The session key must survive a URL change. Providers hand out signed links that
-        // expire within hours, so keying on the URL used to wipe every chunk and restart
-        // from zero when a download was resumed a day later. The media id is stable; the
-        // ETag / Last-Modified check below is what actually protects against a new version.
-        val sessionKey = try {
-            MessageDigest.getInstance("SHA-256")
-                .digest("${item.mediaId}:${item.id}:${item.title}".toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-        } catch (_: Exception) { item.id.hashCode().toString() }
-        val chunkDir = File(dir, "$safeId.range-download")
-        val manifest = File(chunkDir, "manifest.properties")
         if (!chunkDir.exists() && !chunkDir.mkdirs()) {
             return@withContext false
         }
@@ -1074,6 +1092,21 @@ class DownloadEngine(private val context: Context) {
         onProgress(resumedBytes, total, (resumedBytes.toFloat() / total * 100f).coerceIn(0f, 100f), "Rocket mode • ${gate.current} connections")
         val completedBytes = AtomicLong(alreadyComplete)
         val transferredBytes = AtomicLong(0L)
+        // Exact per-chunk byte tracker so retries or pause/resume cycles NEVER double-count.
+        val chunkOnDisk = java.util.concurrent.atomic.AtomicLongArray(chunkCount)
+        for (i in 0 until chunkCount) {
+            val initBytes = if (chunkFiles[i].exists() && chunkFiles[i].length() == expectedSizes[i]) {
+                expectedSizes[i]
+            } else {
+                File(chunkDir, "chunk-$i.tmp").takeIf { it.exists() }?.length()?.coerceIn(0L, expectedSizes[i]) ?: 0L
+            }
+            chunkOnDisk.set(i, initBytes)
+        }
+        fun currentDownloadedTotal(): Long {
+            var sum = 0L
+            for (i in 0 until chunkCount) sum += chunkOnDisk.get(i)
+            return sum.coerceIn(0L, total)
+        }
         val error = AtomicReference<String?>(null)
         val progressLock = Any()
         var lastUpdate = android.os.SystemClock.elapsedRealtime()
@@ -1105,6 +1138,9 @@ class DownloadEngine(private val context: Context) {
                             try {
                                 // Resume inside the chunk: whatever the temp file already holds is
                                 // kept and only the remaining bytes are requested.
+                                if (tempFile.exists() && tempFile.length() > expectedSizes[index]) {
+                                    tempFile.delete()
+                                }
                                 val alreadyInTemp = if (tempFile.exists()) tempFile.length().coerceIn(0L, expectedSizes[index]) else 0L
                                 if (alreadyInTemp >= expectedSizes[index]) {
                                     if (chunkFile.exists()) chunkFile.delete()
@@ -1133,20 +1169,31 @@ class DownloadEngine(private val context: Context) {
                                         kotlinx.coroutines.delay(waitMs)
                                         throw IOException("Rate limited by source (HTTP $rateCode)")
                                     }
-                                    if (response.code == 401 || response.code == 403) {
+                                    if (response.code == 401 || response.code == 403 || response.code == 410) {
+                                        val authCode = response.code
                                         DiagLog.event(
                                             LogArea.DOWNLOAD,
                                             LogLevel.W,
-                                            "http ${response.code} for ${DiagLog.safeHost(effectiveUrl)} attempt=$attempt range=$reqStart-$end headers=${DiagLog.headerNames(item.headers)}"
+                                            "http $authCode for ${DiagLog.safeHost(effectiveUrl)} attempt=$attempt range=$reqStart-$end headers=${DiagLog.headerNames(item.headers)}"
                                         )
-                                        if (!forceFullChunkHeaders) {
+                                        if (authCode != 410 && !forceFullChunkHeaders) {
                                             forceFullChunkHeaders = true
                                             DiagLog.event(
                                                 LogArea.DOWNLOAD,
                                                 LogLevel.W,
-                                                "403/401 retry with full headers: code=${response.code} host=${DiagLog.safeHost(effectiveUrl)}"
+                                                "403/401 retry with full headers: code=$authCode host=${DiagLog.safeHost(effectiveUrl)}"
                                             )
-                                            throw IOException("Retrying chunk with full headers (HTTP ${response.code})")
+                                            throw IOException("Retrying chunk with full headers (HTTP $authCode)")
+                                        }
+                                        val refreshed = tryRefreshToken(item, effectiveUrl)
+                                        if (refreshed != null && refreshed != effectiveUrl) {
+                                            effectiveUrl = refreshed
+                                            DiagLog.event(
+                                                LogArea.DOWNLOAD,
+                                                LogLevel.I,
+                                                "chunk token refresh -> ${DiagLog.safeHost(refreshed)}"
+                                            )
+                                            throw IOException("Retrying chunk with refreshed link (HTTP $authCode)")
                                         }
                                     }
                                     if (response.code != 206) throw IOException("Range request returned HTTP ${response.code}")
@@ -1167,8 +1214,12 @@ class DownloadEngine(private val context: Context) {
                                             var chunkBytes = alreadyInTemp
                                             while (input.read(buffer).also { read = it } != -1) {
                                                 ensureActive()
+                                                if (chunkBytes + read > expectedSizes[index]) {
+                                                    throw IOException("Chunk exceeded expected size (${chunkBytes + read} > ${expectedSizes[index]})")
+                                                }
                                                 output.write(buffer, 0, read)
                                                 chunkBytes += read
+                                                chunkOnDisk.set(index, chunkBytes.coerceAtMost(expectedSizes[index]))
                                                 transferredBytes.addAndGet(read.toLong())
                                                 val now = android.os.SystemClock.elapsedRealtime()
                                                 synchronized(progressLock) {
@@ -1176,11 +1227,8 @@ class DownloadEngine(private val context: Context) {
                                                     if (elapsed >= 400L) {
                                                         val currentTransfer = transferredBytes.get()
                                                         val speed = if (elapsed > 0L) ((currentTransfer - lastBytes) * 1000L / elapsed) else 0L
-                                                        // Global bytes (bytes on disk at session start + everything
-                                                        // read this session) so the number never jumps between
-                                                        // workers — a per-worker counter bounced the UI around.
-                                                        val downloaded = resumedBytes + currentTransfer
-                                                        onProgress(downloaded.coerceAtMost(total), total,
+                                                        val downloaded = currentDownloadedTotal()
+                                                        onProgress(downloaded, total,
                                                             (downloaded.toFloat() / total * 100f).coerceIn(0f, 100f),
                                                             formatSpeed(speed))
                                                         lastUpdate = now
@@ -1196,6 +1244,7 @@ class DownloadEngine(private val context: Context) {
                                 }
                                 if (chunkFile.exists()) chunkFile.delete()
                                 if (!tempFile.renameTo(chunkFile)) throw IOException("Unable to commit downloaded chunk")
+                                chunkOnDisk.set(index, expectedSizes[index])
                                 completedBytes.addAndGet(expectedSizes[index])
                                 success = true
                             } catch (cancelled: CancellationException) {
@@ -1217,7 +1266,7 @@ class DownloadEngine(private val context: Context) {
                         if (!success && error.get() == null) {
                             error.compareAndSet(null, "Download interrupted: ${lastFailure?.localizedMessage ?: "range request failed"}")
                         }
-                        val downloaded = resumedBytes + transferredBytes.get()
+                        val downloaded = currentDownloadedTotal()
                         val now = android.os.SystemClock.elapsedRealtime()
                         synchronized(progressLock) {
                             val elapsed = now - lastUpdate
@@ -1250,8 +1299,8 @@ class DownloadEngine(private val context: Context) {
                     prevBytes = nowBytes
                     prevAt = nowAt
                     val status = controller.onSample(rate, 0)
-                    val done = resumedBytes + transferredBytes.get()
-                    onProgress(done.coerceAtMost(total), total, (done.toFloat() / total * 100f).coerceIn(0f, 100f), status)
+                    val done = currentDownloadedTotal()
+                    onProgress(done, total, (done.toFloat() / total * 100f).coerceIn(0f, 100f), status)
                 }
             }
             jobs.joinAll()

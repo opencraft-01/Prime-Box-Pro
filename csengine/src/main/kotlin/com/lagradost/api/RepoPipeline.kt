@@ -134,7 +134,10 @@ object RepoPipeline {
                 } else false
 
                 PluginLoader.unload(plugin.internalName)
-                if (targetFile.exists()) targetFile.delete()
+                if (targetFile.exists()) {
+                    runCatching { targetFile.setWritable(true, true) }
+                    targetFile.delete()
+                }
                 if (!stagingFile.renameTo(targetFile)) {
                     stagingFile.delete()
                     if (hadBackup && backupFile.exists()) backupFile.copyTo(targetFile, overwrite = true)
@@ -145,7 +148,10 @@ object RepoPipeline {
                 val loadResult = PluginLoader.load(context, plugin.internalName, targetFile)
                 if (loadResult.ok) {
                     installed++
-                    if (backupFile.exists()) backupFile.delete()
+                    if (backupFile.exists()) {
+                        runCatching { backupFile.setWritable(true, true) }
+                        backupFile.delete()
+                    }
                 } else {
                     // Rollback to previous working binary if available.
                     if (hadBackup && backupFile.exists()) {

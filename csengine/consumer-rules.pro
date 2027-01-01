@@ -18,6 +18,8 @@
     public void beforeUnload();
     public java.lang.String getFilename();
     public void setFilename(java.lang.String);
+    public android.content.res.Resources getResources();
+    public void setResources(android.content.res.Resources);
 }
 
 # Keep Jackson / kotlinx.serialization annotations used by SitePlugin & Manifest

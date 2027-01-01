@@ -84,14 +84,15 @@ object PluginLoader {
         val manifest = readManifest(file)
         CloudStreamEngine.markLoading(context, internalName)
         return try {
-            // Android 14+ (targetSdk 34+) refuses dynamic code loading of writable files (R-3).
+            // Android 14+ / 16 (API 34-36) refuses dynamic code loading of writable files (R-3).
             runCatching { file.setReadOnly() }
             runCatching { file.setWritable(false, false) }
+            runCatching { android.system.Os.chmod(file.absolutePath, 0x124) } // 0444 read-only
 
             val loader = PathClassLoader(file.absolutePath, context.classLoader)
             val before = providerCount()
 
-            val entry = findPluginClass(loader, file, manifest?.pluginClassName)
+            val entry = findPluginClass(context, loader, file, manifest?.pluginClassName)
                 ?: return Result(
                     false,
                     "no plugin entry class found in ${file.name}",
@@ -190,13 +191,13 @@ object PluginLoader {
         }
     }
 
-    private fun findPluginClass(loader: PathClassLoader, file: File, manifestClassName: String?): Class<*>? {
+    private fun findPluginClass(context: Context, loader: PathClassLoader, file: File, manifestClassName: String?): Class<*>? {
         if (!manifestClassName.isNullOrBlank()) {
             val direct = runCatching { Class.forName(manifestClassName, false, loader) }.getOrNull()
             if (direct != null) return direct
         }
 
-        val names = classNamesIn(file)
+        val names = classNamesIn(context, file)
         val base = "com.lagradost.cloudstream3.plugins.BasePlugin"
         for (name in names) {
             val cls = runCatching { Class.forName(name, false, loader) }.getOrNull() ?: continue
@@ -209,7 +210,7 @@ object PluginLoader {
         return null
     }
 
-    private fun classNamesIn(file: File): List<String> {
+    private fun classNamesIn(context: Context, file: File): List<String> {
         val out = ArrayList<String>()
         runCatching {
             ZipFile(file).use { zip ->
@@ -217,17 +218,26 @@ object PluginLoader {
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     if (!entry.name.endsWith(".dex")) continue
-                    val tmp = File.createTempFile("cs_plugin_", ".dex")
+                    val dexDir = runCatching { context.codeCacheDir.takeIf { it.exists() || it.mkdirs() } }.getOrNull() ?: context.cacheDir
+                    val tmp = File.createTempFile("cs_plugin_", ".dex", dexDir)
                     try {
                         zip.getInputStream(entry).use { input ->
                             tmp.outputStream().use { input.copyTo(it) }
                         }
+                        // Android 14+/16 throws / rejects DexFile on writable .dex files.
+                        runCatching { tmp.setReadOnly() }
+                        runCatching { tmp.setWritable(false, false) }
+                        runCatching { android.system.Os.chmod(tmp.absolutePath, 0x124) } // 0444 read-only
                         @Suppress("DEPRECATION")
                         val dex = dalvik.system.DexFile(tmp.absolutePath)
-                        val it = dex.entries()
-                        while (it.hasMoreElements()) out.add(it.nextElement())
-                        dex.close()
+                        try {
+                            val it = dex.entries()
+                            while (it.hasMoreElements()) out.add(it.nextElement())
+                        } finally {
+                            runCatching { dex.close() }
+                        }
                     } finally {
+                        runCatching { tmp.setWritable(true, true) }
                         tmp.delete()
                     }
                 }
