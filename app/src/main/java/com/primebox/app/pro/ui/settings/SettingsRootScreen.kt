@@ -1000,12 +1000,12 @@ fun SettingsRootScreen(
                                 icon = SettingsPage.Storage.icon,
                                 onClick = { onNavigateToPage(SettingsPage.Storage.route) }
                             )
-                            if (SettingsPage.HelpFeedback.isVisibleFor(activeProfile)) {
+                            if (SettingsPage.HelpAndFeedback.isVisibleFor(activeProfile)) {
                                 SettingsSlabDivider(color = ambientDivider)
                                 SettingsChevronRow(
-                                    title = stringResource(SettingsPage.HelpFeedback.titleRes),
-                                    icon = SettingsPage.HelpFeedback.icon,
-                                    onClick = { onNavigateToPage(SettingsPage.HelpFeedback.route) }
+                                    title = stringResource(SettingsPage.HelpAndFeedback.titleRes),
+                                    icon = SettingsPage.HelpAndFeedback.icon,
+                                    onClick = { onNavigateToPage(SettingsPage.HelpAndFeedback.route) }
                                 )
                             }
                             if (SettingsPage.Updates.isVisibleFor(activeProfile)) {

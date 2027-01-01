@@ -953,4 +953,16 @@
     <string name="settings_page_applog_title">App log</string>
     <string name="settings_page_applog_subtitle">Live developer log (admin only)</string>
     <string name="action_see_all">See all</string>
+    <string name="settings_search_short_placeholder">Search</string>
+    <string name="settings_search_cancel">Cancel</string>
+    <string name="settings_search_recent">Recent</string>
+    <string name="settings_search_suggestions">Suggestions</string>
+    <string name="settings_search_clear_recent">Clear</string>
+    <string name="settings_search_quick_jump">Quick jump</string>
+    <string name="settings_google_cloud_title">Google Cloud</string>
+    <string name="settings_section_community">Community</string>
+    <string name="settings_section_system">System</string>
+    <string name="settings_profile_kids_locked">Kids · PIN locked</string>
+    <string name="settings_account_unlock">Unlock</string>
+    <string name="settings_version_footer">PrimeBox %1$s</string>
 </resources>

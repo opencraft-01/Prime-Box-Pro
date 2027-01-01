@@ -430,7 +430,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Report a Bug",
         description = "Send a bug report with auto-attached device, OS, version & plugin diagnostics",
         category = SettingsCategory.About,
-        page = SettingsPage.HelpFeedback,
+        page = SettingsPage.HelpAndFeedback,
         keywords = listOf("bug", "issue", "crash", "broken", "error", "report", "problem", "fix"),
         icon = Icons.Outlined.BugReport
     ),
@@ -439,7 +439,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Request a Feature",
         description = "Submit a feature idea directly to Discord #feature-requests with community voting",
         category = SettingsCategory.About,
-        page = SettingsPage.HelpFeedback,
+        page = SettingsPage.HelpAndFeedback,
         keywords = listOf("feature", "idea", "suggestion", "request", "roadmap", "upvote"),
         icon = Icons.Outlined.Lightbulb
     ),
@@ -448,7 +448,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Private Support Tickets",
         description = "Open a private 1-on-1 support ticket and track replies directly inside the app",
         category = SettingsCategory.About,
-        page = SettingsPage.HelpFeedback,
+        page = SettingsPage.HelpAndFeedback,
         keywords = listOf("ticket", "support", "help", "contact", "reply", "receipt", "billing", "discord"),
         icon = Icons.Outlined.SupportAgent
     ),
@@ -457,7 +457,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Automatic Crash Reporting",
         description = "Toggle anonymous crash stack trace reporting with zero PII",
         category = SettingsCategory.About,
-        page = SettingsPage.HelpFeedback,
+        page = SettingsPage.HelpAndFeedback,
         keywords = listOf("crash", "telemetry", "diagnostics", "stack", "logs", "privacy", "automatic"),
         icon = Icons.Outlined.Shield
     )
