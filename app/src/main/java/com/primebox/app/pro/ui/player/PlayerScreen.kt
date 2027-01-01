@@ -46,6 +46,11 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.SkipNext
@@ -69,6 +74,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
@@ -578,6 +585,10 @@ fun PlayerScreen(
         val isMultiEpisode = uiState.mediaType == MediaType.TV_SERIES ||
             (uiState.mediaType == MediaType.ANIME && (uiState.seasonNumber != null || uiState.availableEpisodes.isNotEmpty()))
         val isEpisodeOverlayActive = isMultiEpisode && uiState.isEpisodeSelectorOpen && !uiState.isScreenLocked
+        val isPortraitLayout = !isLandscapeMode && !isInPip
+        val portraitVideoModifier: Modifier = if (isPortraitLayout) {
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.TopCenter)
+        } else Modifier.fillMaxSize()
         val anyPlayerOverlayVisible = !isInPip && (
             (uiState.controlsVisible && !uiState.isScreenLocked) ||
                 isEpisodeOverlayActive ||
@@ -608,7 +619,7 @@ fun PlayerScreen(
         // Video backdrop + TextureView source captured by LocalPlayerHazeState ONLY when an overlay needs live video glass
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .then(portraitVideoModifier)
                 .graphicsLayer {
                     val p = liquidMorphProgress.value.coerceIn(0f, 1.025f)
                     val q = p.coerceIn(0f, 1f)
@@ -731,7 +742,7 @@ fun PlayerScreen(
                     }
                 },
                 seekIntervalSeconds = uiState.seekIntervalSeconds,
-                modifier = Modifier.fillMaxSize()
+                modifier = portraitVideoModifier
             )
 
             // Layer 3: Isolated Leaf Subtitle Overlay (collects cues locally so root PlayerScreen never recomposes per cue)
@@ -741,7 +752,7 @@ fun PlayerScreen(
                 controlsVisible = uiState.controlsVisible && !isEpisodeOverlayActive,
                 captionStyle = uiState.captionStyle,
                 hasResumeNotice = uiState.resumeNotice != null && !isEpisodeOverlayActive,
-                modifier = Modifier.fillMaxSize()
+                modifier = portraitVideoModifier
             )
 
             // Layer 4: Playback Error Screen (safe/primary = solid white pill, secondary = glass pill)
@@ -1099,6 +1110,7 @@ fun PlayerScreen(
 
             // Layer 9.3: YouTube-style Portrait Player Chrome (Close button top + docked controls & 1-line progress bar bottom)
             if (showPortraitChrome) {
+                Box(modifier = if (isPortraitLayout) Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.TopCenter) else Modifier.fillMaxSize()) {
                 // Top-left Close button (collapses player smoothly back into the Play button)
                 Row(
                     modifier = Modifier
@@ -1183,6 +1195,21 @@ fun PlayerScreen(
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .padding(horizontal = 12.dp, vertical = 14.dp)
+                )
+            
+                }
+            }
+
+            // Layer 9.4: YouTube-style portrait info panel below the video (title, actions, up next)
+            if (isPortraitLayout && !isEpisodeOverlayActive && !uiState.isScreenLocked) {
+                PortraitYouTubePanel(
+                    viewModel = viewModel,
+                    uiState = uiState,
+                    isMultiEpisode = isMultiEpisode,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxSize()
+                        .padding(top = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp) * 9f / 16f })
                 )
             }
 
@@ -2191,5 +2218,176 @@ private fun AudioLanguagePickerDialog(
                 }
             }
         }
+    }
+}
+
+/** YouTube-style portrait panel under the video: title, meta, action chips and the up-next list. */
+@Composable
+private fun PortraitYouTubePanel(
+    viewModel: PlayerViewModel,
+    uiState: PlayerUiState,
+    isMultiEpisode: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val scrollState = rememberScrollState()
+    Column(
+        modifier = modifier
+            .verticalScroll(scrollState)
+            .padding(horizontal = 16.dp)
+            .padding(top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = uiState.mediaTitle,
+            style = PlayerTokens.RowTitle.copy(fontSize = 18.sp),
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        val metaParts = buildList {
+            if (uiState.seasonNumber != null && uiState.episodeNumber != null) {
+                add("S${uiState.seasonNumber} · E${uiState.episodeNumber}")
+            }
+            uiState.episodeTitle?.takeIf { it.isNotBlank() }?.let { add(it) }
+            add(
+                when (uiState.mediaType) {
+                    MediaType.MOVIE -> "Movie"
+                    MediaType.TV_SERIES -> "Series"
+                    MediaType.ANIME -> "Anime"
+                    MediaType.LIVE_TV -> "Live TV"
+                }
+            )
+        }
+        Text(
+            text = metaParts.joinToString(" · "),
+            style = PlayerTokens.RowMeta.copy(fontSize = 12.5.sp),
+            color = Color.White.copy(alpha = 0.62f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PortraitInfoChip("Quality", Icons.Outlined.HighQuality) {
+                viewModel.openSidePanel(PlayerSidePanelType.VIDEO_QUALITY)
+            }
+            PortraitInfoChip("Audio & subs", Icons.Outlined.Subtitles) {
+                viewModel.openSidePanel(PlayerSidePanelType.AUDIO_SUBTITLES)
+            }
+            PortraitInfoChip("Speed", Icons.Outlined.Speed) {
+                viewModel.openSidePanel(PlayerSidePanelType.SPEED)
+            }
+            PortraitInfoChip("Sources", Icons.Outlined.SwapHoriz) {
+                viewModel.openSidePanel(PlayerSidePanelType.SOURCES)
+            }
+            if (isMultiEpisode) {
+                PortraitInfoChip("Episodes", Icons.Outlined.PlaylistPlay) {
+                    viewModel.toggleEpisodeSelector()
+                }
+            }
+        }
+
+        if (uiState.availableEpisodes.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Up next",
+                style = PlayerTokens.RowTitle.copy(fontSize = 15.sp),
+                color = Color.White
+            )
+            val currentIndex = uiState.availableEpisodes.indexOfFirst {
+                it.seasonNumber == uiState.seasonNumber && it.episodeNumber == uiState.episodeNumber
+            }
+            val upcoming = if (currentIndex >= 0) uiState.availableEpisodes.drop(currentIndex + 1).take(12)
+            else uiState.availableEpisodes.take(12)
+            upcoming.forEach { ep ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(120.dp)
+                            .aspectRatio(16f / 9f)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                    ) {
+                        if (!ep.thumbnail.isNullOrBlank()) {
+                            AsyncImage(
+                                model = ep.thumbnail,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        if (!ep.duration.isNullOrBlank()) {
+                            Text(
+                                text = ep.duration,
+                                style = PlayerTokens.RowMeta.copy(fontSize = 10.5.sp),
+                                color = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                                    .background(Color.Black.copy(alpha = 0.72f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = ep.title,
+                            style = PlayerTokens.RowTitle.copy(fontSize = 13.5.sp),
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "S${ep.seasonNumber} · E${ep.episodeNumber}",
+                            style = PlayerTokens.RowMeta.copy(fontSize = 11.5.sp),
+                            color = Color.White.copy(alpha = 0.60f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PortraitInfoChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    val pressState = rememberLiquidPressState()
+    Row(
+        modifier = Modifier
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.10f))
+            .playerPressable(
+                pressState = pressState,
+                role = Role.Button,
+                onClickLabel = label,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = label,
+            style = PlayerTokens.RowMeta.copy(fontSize = 12.5.sp),
+            color = Color.White
+        )
     }
 }
