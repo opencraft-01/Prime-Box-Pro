@@ -46,6 +46,10 @@ class DownloadRepository private constructor(private val context: Context) {
     val downloads: StateFlow<List<DownloadItem>> = _downloads.asStateFlow()
 
     private val engine = DownloadEngine(context)
+    private val pendingResumes = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private val manuallyPausedIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val networkDebounceLock = Any()
+    private var pendingNetworkPauseJob: kotlinx.coroutines.Job? = null
 
     init {
         loadPersistedMetadata()
@@ -165,8 +169,27 @@ class DownloadRepository private constructor(private val context: Context) {
         } catch (_: Throwable) { false }
 
         if (!hasInternet) {
-            pauseActiveDownloadsForNetwork("Waiting for network")
+            synchronized(networkDebounceLock) {
+                if (pendingNetworkPauseJob?.isActive != true) {
+                    pendingNetworkPauseJob = scope.launch {
+                        kotlinx.coroutines.delay(3_000L)
+                        val stillOffline = try {
+                            val net = connectivityManager?.activeNetwork
+                            net == null || connectivityManager.getNetworkCapabilities(net)
+                                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
+                        } catch (_: Throwable) { false }
+                        if (stillOffline) {
+                            pauseActiveDownloadsForNetwork("Waiting for network")
+                        }
+                    }
+                }
+            }
             return
+        }
+
+        synchronized(networkDebounceLock) {
+            pendingNetworkPauseJob?.cancel()
+            pendingNetworkPauseJob = null
         }
 
         if (wifiOnly && isMetered) {
@@ -210,6 +233,7 @@ class DownloadRepository private constructor(private val context: Context) {
     private fun resumeWaitingDownloads() {
         val waiting = _downloads.value.filter {
             it.state == DownloadState.PAUSED &&
+            it.id !in manuallyPausedIds &&
             (it.failureReason == "Waiting for Wi-Fi" || it.failureReason == "Waiting for network")
         }
         for (item in waiting) {
@@ -497,7 +521,8 @@ class DownloadRepository private constructor(private val context: Context) {
                 val resolvedTotal = if (totalBytes > 0L) totalBytes else fallbackTotalBytes
                 // A paused item must stay paused: a late progress callback from the job that
                 // is still unwinding used to flip it back to DOWNLOADING right after Pause.
-                val pausedNow = _downloads.value.firstOrNull { it.id == id }?.state == DownloadState.PAUSED
+                val pausedNow = id in manuallyPausedIds ||
+                    _downloads.value.firstOrNull { it.id == id }?.state == DownloadState.PAUSED
                 if (!pausedNow) {
                     _downloads.update { list ->
                         list.map {
@@ -574,6 +599,15 @@ class DownloadRepository private constructor(private val context: Context) {
     }
 
     private fun handleDownloadError(id: String, errorMessage: String) {
+        if (id in manuallyPausedIds) {
+            checkStopService()
+            return
+        }
+        val currentBeforeError = _downloads.value.firstOrNull { it.id == id }
+        if (currentBeforeError?.state == DownloadState.PAUSED && currentBeforeError.failureReason == null) {
+            checkStopService()
+            return
+        }
         val isNetworkWait = errorMessage.contains("Waiting for network", ignoreCase = true) ||
                 errorMessage.contains("Waiting for Wi-Fi", ignoreCase = true)
         val isRecoverable = isNetworkWait ||
@@ -634,6 +668,8 @@ class DownloadRepository private constructor(private val context: Context) {
         if (currentItem == null || currentItem.state == DownloadState.COMPLETED) {
             return
         }
+        manuallyPausedIds.add(id)
+        pendingResumes.remove(id)?.cancel()
         engine.pauseDownload(id)
         EuthopiarDownloadJobService.cancelUidtJob(context, id)
         _downloads.update { list ->
@@ -650,6 +686,8 @@ class DownloadRepository private constructor(private val context: Context) {
     fun pauseAllDownloads() {
         val active = _downloads.value.filter { it.state == DownloadState.DOWNLOADING }
         for (item in active) {
+            manuallyPausedIds.add(item.id)
+            pendingResumes.remove(item.id)?.cancel()
             engine.pauseDownload(item.id)
             EuthopiarDownloadJobService.cancelUidtJob(context, item.id)
             _downloads.update { list ->
@@ -686,11 +724,18 @@ class DownloadRepository private constructor(private val context: Context) {
 
     fun resumeDownload(id: String, fromJobService: Boolean = false) {
         val item = _downloads.value.firstOrNull { it.id == id } ?: return
-        if (engine.isDownloading(id)) {
+        if (fromJobService && id in manuallyPausedIds) {
+            EuthopiarDownloadJobService.cancelUidtJob(context, id)
+            return
+        }
+        if (engine.isDownloading(id) || pendingResumes[id]?.isActive == true) {
             return
         }
         if (item.state == DownloadState.COMPLETED && item.localFilePath != null && File(item.localFilePath).exists()) {
             return
+        }
+        if (!fromJobService) {
+            manuallyPausedIds.remove(id)
         }
 
         val wifiOnly = isWifiOnlyEnabled()
@@ -716,24 +761,35 @@ class DownloadRepository private constructor(private val context: Context) {
             EuthopiarDownloadJobService.scheduleUidtJob(context, id, item.totalBytes, wifiOnly)
         }
 
-        scope.launch(Dispatchers.IO) {
-            var effectiveItem = item
-            if (effectiveItem.headers.isEmpty()) {
-                try {
-                    val db = com.primebox.app.pro.data.local.AppDatabase.getInstance(context)
-                    val authCtx = db.downloadAuthContextDao().getByDownloadId(id)
-                    if (authCtx != null) {
-                        val restored: Map<String, String> = json.decodeFromString(authCtx.headersJson)
-                        if (restored.isNotEmpty()) {
-                            effectiveItem = effectiveItem.copy(headers = restored)
-                            updateDownloadUrl(id, effectiveItem.streamUrl, restored)
+        val resumeJob = scope.launch(Dispatchers.IO) {
+            try {
+                var effectiveItem = item
+                if (effectiveItem.headers.isEmpty()) {
+                    try {
+                        val db = com.primebox.app.pro.data.local.AppDatabase.getInstance(context)
+                        val authCtx = db.downloadAuthContextDao().getByDownloadId(id)
+                        if (authCtx != null) {
+                            val restored: Map<String, String> = json.decodeFromString(authCtx.headersJson)
+                            if (restored.isNotEmpty()) {
+                                effectiveItem = effectiveItem.copy(headers = restored)
+                                updateDownloadUrl(id, effectiveItem.streamUrl, restored)
+                            }
                         }
-                    }
-                } catch (_: Exception) {}
-            }
+                    } catch (_: Exception) {}
+                }
 
-            dispatchDownloadWithEngine(id, effectiveItem, effectiveItem.totalBytes)
+                // Bail out cleanly if the user paused or removed this item while headers were loading.
+                if (id in manuallyPausedIds ||
+                    _downloads.value.firstOrNull { it.id == id }?.state != DownloadState.DOWNLOADING
+                ) {
+                    return@launch
+                }
+                dispatchDownloadWithEngine(id, effectiveItem, effectiveItem.totalBytes)
+            } finally {
+                pendingResumes.remove(id)
+            }
         }
+        pendingResumes[id] = resumeJob
     }
 
     fun removeDownload(id: String) {
@@ -755,6 +811,8 @@ class DownloadRepository private constructor(private val context: Context) {
                 }
             } catch (_: Exception) {}
         }
+        manuallyPausedIds.remove(id)
+        pendingResumes.remove(id)?.cancel()
         engine.removeDownload(id, target?.streamUrl)
         EuthopiarDownloadJobService.cancelUidtJob(context, id)
         _downloads.update { list -> list.filterNot { it.id == id } }
