@@ -1,5 +1,7 @@
 package com.lagradost.api
 
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.SearchResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -10,8 +12,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * Calls loaded CloudStream extensions with bounded concurrency (6), per-provider timeout (20s),
- * error isolation, and `loadLinks()` support matching PRD v2.0 §9.
+ * Calls loaded CloudStream extensions directly in Kotlin with bounded concurrency (6),
+ * per-provider timeout (20s), error isolation, and `loadLinks()` support matching PRD v2.0 §9.
+ *
+ * Note: `getMainPage`, `search`, `load`, and `loadLinks` are all `suspend fun` on [MainAPI].
+ * Direct Kotlin dispatch passes the coroutine Continuation properly, unlike plain Java reflection.
  */
 object CloudStreamAdapter {
 
@@ -37,75 +42,59 @@ object CloudStreamAdapter {
             }.getOrDefault(fallback)
         }
 
-    private fun invoke(obj: Any, name: String, vararg args: Any?): Any? = runCatching {
-        obj.javaClass.methods.firstOrNull { m ->
-            m.name == name && m.parameterTypes.size == args.size
-        }?.invoke(obj, *args)
-    }.getOrNull()
-
-    private fun field(obj: Any, name: String): Any? = runCatching {
-        obj.javaClass.getMethod("get" + name.replaceFirstChar { it.uppercase() }).invoke(obj)
-    }.getOrNull()
+    private fun extractDataUrl(loaded: Any): String? = runCatching {
+        loaded.javaClass.getMethod("getDataUrl").invoke(loaded)?.toString()
+    }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /** Home rows for one provider. */
     suspend fun home(provider: CloudStreamProviders.Provider): List<Row> = guarded({
-        val requests = field(provider.api, "mainPage") as? List<*> ?: emptyList<Any?>()
-        val first = requests.firstOrNull() ?: return@guarded emptyList()
-        val response = invoke(provider.api, "getMainPage", 1, first) ?: return@guarded emptyList()
-        val lists = field(response, "items") as? List<*> ?: return@guarded emptyList()
-        lists.mapNotNull { list ->
-            list ?: return@mapNotNull null
-            val name = field(list, "name") as? String ?: return@mapNotNull null
-            val cards = field(list, "list") as? List<*> ?: return@mapNotNull null
-            Row(name, cards.mapNotNull { it?.let { c -> toItem(c, provider.name) } })
+        val api = provider.api as? MainAPI ?: return@guarded emptyList()
+        val first = api.mainPage.firstOrNull() ?: return@guarded emptyList()
+        val response = api.getMainPage(1, first) ?: return@guarded emptyList()
+        response.items.mapNotNull { list ->
+            val name = list.name.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Row(name, list.list.mapNotNull { c -> toItem(c, provider.name) })
         }
     }, emptyList())
 
     /** Search results for one provider. */
     suspend fun search(provider: CloudStreamProviders.Provider, query: String): List<Item> = guarded({
-        val response = invoke(provider.api, "search", query) ?: return@guarded emptyList()
-        val items = when (response) {
-            is List<*> -> response
-            else -> field(response, "items") as? List<*> ?: emptyList<Any?>()
-        }
-        items.mapNotNull { it?.let { c -> toItem(c, provider.name) } }
+        val api = provider.api as? MainAPI ?: return@guarded emptyList()
+        val items = runCatching { api.search(query, 1)?.items }.getOrNull()
+            ?: runCatching { api.search(query) }.getOrNull()
+            ?: emptyList()
+        items.mapNotNull { c -> toItem(c, provider.name) }
     }, emptyList())
 
     /**
-     * Play sources for one title URL. Calls upstream `loadLinks(data, isCasting, subtitleCb, linkCb)`
-     * when present and falls back to `dataUrl` from `load(url)`.
+     * Play sources for one title URL. Calls upstream suspend `loadLinks(data, isCasting, subtitleCb, linkCb)`
+     * directly and falls back to `dataUrl` from `load(url)` when no extractor links are emitted.
      */
     suspend fun sources(provider: CloudStreamProviders.Provider, url: String): List<Link> = guarded({
-        val loaded = invoke(provider.api, "load", url) ?: return@guarded emptyList()
-        val dataUrl = field(loaded, "dataUrl")?.toString()?.takeIf { it.isNotBlank() }
-            ?: return@guarded emptyList()
+        val api = provider.api as? MainAPI ?: return@guarded emptyList()
+        val loaded = api.load(url) ?: return@guarded emptyList()
+        val dataUrl = extractDataUrl(loaded) ?: return@guarded emptyList()
 
         val foundLinks = ArrayList<Link>()
         val foundSubs = ArrayList<Subtitle>()
 
-        val loadLinksMethod = provider.api.javaClass.methods.firstOrNull { m ->
-            m.name == "loadLinks" && m.parameterTypes.size >= 4
-        }
-        if (loadLinksMethod != null) {
-            val subCb: (Any?) -> Unit = { sub ->
-                if (sub != null) {
-                    val lang = field(sub, "lang")?.toString().orEmpty()
-                    val subUrl = field(sub, "url")?.toString().orEmpty()
-                    if (subUrl.isNotBlank()) synchronized(foundSubs) { foundSubs.add(Subtitle(lang, subUrl)) }
-                }
-            }
-            val linkCb: (Any?) -> Unit = { ext ->
-                if (ext != null) {
-                    val linkUrl = field(ext, "url")?.toString().orEmpty()
+        runCatching {
+            api.loadLinks(
+                data = dataUrl,
+                isCasting = false,
+                subtitleCallback = { sub ->
+                    val subUrl = sub.url
+                    if (subUrl.isNotBlank()) {
+                        synchronized(foundSubs) {
+                            foundSubs.add(Subtitle(sub.lang, subUrl))
+                        }
+                    }
+                },
+                callback = { ext ->
+                    val linkUrl = ext.url
                     if (linkUrl.isNotBlank()) {
-                        val quality = field(ext, "quality")?.toString()
-                        val referer = field(ext, "referer")?.toString()
-                        @Suppress("UNCHECKED_CAST")
-                        val headers = (field(ext, "headers") as? Map<*, *>)
-                            ?.entries
-                            ?.mapNotNull { (k, v) -> if (k != null && v != null) k.toString() to v.toString() else null }
-                            ?.toMap()
-                            .orEmpty()
+                        val quality = ext.quality.takeIf { it > 0 }?.toString()
+                        val referer = ext.referer.takeIf { it.isNotBlank() }
                         synchronized(foundLinks) {
                             foundLinks.add(
                                 Link(
@@ -113,30 +102,23 @@ object CloudStreamAdapter {
                                     quality = quality,
                                     provider = provider.name,
                                     referer = referer,
-                                    headers = headers,
+                                    headers = ext.headers,
                                     subtitles = synchronized(foundSubs) { foundSubs.toList() }
                                 )
                             )
                         }
                     }
                 }
-            }
-            runCatching {
-                when (loadLinksMethod.parameterTypes.size) {
-                    4 -> loadLinksMethod.invoke(provider.api, dataUrl, false, subCb, linkCb)
-                    else -> null
-                }
-            }
+            )
         }
 
         if (foundLinks.isNotEmpty()) foundLinks else listOf(Link(dataUrl, null, provider.name))
     }, emptyList())
 
-    private fun toItem(card: Any, provider: String): Item? = runCatching {
-        val title = field(card, "name") as? String ?: return null
-        val url = field(card, "url") as? String ?: return null
-        val poster = field(card, "posterUrl") as? String
-        Item(title, url, poster, provider)
+    private fun toItem(card: SearchResponse, provider: String): Item? = runCatching {
+        val title = card.name.takeIf { it.isNotBlank() } ?: return null
+        val url = card.url.takeIf { it.isNotBlank() } ?: return null
+        Item(title, url, card.posterUrl, provider)
     }.getOrNull()
 
     /** Every loaded provider's home rows, bounded concurrency. */

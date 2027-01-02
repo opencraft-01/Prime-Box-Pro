@@ -950,7 +950,7 @@ class DownloadEngine(private val context: Context) {
 
         // A resume days later usually hits an expired signed link. Refresh it once and
         // probe again, so the chunks already on disk are not thrown away.
-        var effectiveUrl = url
+        val effectiveUrlRef = AtomicReference(url)
         val probeInfo = cachedManifestInfo ?: try {
             var probeCall = client.newCall(probeBuilder.build()).execute()
             if (probeCall.code == 401 || probeCall.code == 403) {
@@ -981,7 +981,7 @@ class DownloadEngine(private val context: Context) {
                         LogLevel.I,
                         "token refresh -> ${DiagLog.safeHost(refreshed)}"
                     )
-                    effectiveUrl = refreshed
+                    effectiveUrlRef.set(refreshed)
                     val retryBuilder = Request.Builder().url(refreshed)
                     applyHeaders(retryBuilder, refreshed, item.headers)
                     retryBuilder.header("Accept-Encoding", "identity").header("Range", "bytes=0-0")
@@ -1014,7 +1014,7 @@ class DownloadEngine(private val context: Context) {
         DiagLog.event(
             LogArea.DOWNLOAD,
             LogLevel.I,
-            "probe result: total=$total validator=$validatorName host=${DiagLog.safeHost(effectiveUrl)}"
+            "probe result: total=$total validator=$validatorName host=${DiagLog.safeHost(effectiveUrlRef.get())}"
         )
 
         if (total < 2L * 1024L * 1024L) return@withContext false
@@ -1077,15 +1077,24 @@ class DownloadEngine(private val context: Context) {
         }
 
         // Phase 3: start conservative and let measured throughput decide how far to climb.
+        // Hosts like pixeldrain.dev and sbcdnw.hakunaymatata.com throttle/403 aggressive parallel ranges.
+        val hostLower = com.primebox.app.pro.download.HostCooldown.hostOf(effectiveUrlRef.get())
+        val isStrictHost = hostLower.contains("pixeldrain") ||
+            hostLower.contains("hakunaymatata") ||
+            hostLower.contains("bunkr") ||
+            hostLower.contains("gofile")
         val ceiling = when {
+            isStrictHost -> 3
             total >= 1024L * 1024L * 1024L -> 16
             total >= 256L * 1024L * 1024L -> 8
             else -> 4
         }.coerceAtMost(chunkCount).coerceAtLeast(1)
         val gate = com.primebox.app.pro.download.AdaptiveConcurrency(
-            initial = minOf(6, ceiling),
-            ceiling = ceiling
+            initial = if (isStrictHost) minOf(2, ceiling) else minOf(6, ceiling),
+            ceiling = ceiling,
+            floor = 1
         )
+        val recentErrors = java.util.concurrent.atomic.AtomicInteger(0)
         val controller = com.primebox.app.pro.download.ThroughputController(gate)
 
         val startedAt = android.os.SystemClock.elapsedRealtime()
@@ -1133,7 +1142,7 @@ class DownloadEngine(private val context: Context) {
                         var lastFailure: Exception? = null
                         var forceFullChunkHeaders = false
 
-                        for (attempt in 1..3) {
+                        for (attempt in 1..4) {
                             if (!isActive || error.get() != null) break
                             try {
                                 // Resume inside the chunk: whatever the temp file already holds is
@@ -1150,44 +1159,52 @@ class DownloadEngine(private val context: Context) {
                                     break
                                 }
                                 val reqStart = start + alreadyInTemp
-                                val requestBuilder = Request.Builder().url(effectiveUrl)
-                                applyHeaders(requestBuilder, effectiveUrl, item.headers, forceFullChunkHeaders)
+                                val requestBuilder = Request.Builder().url(effectiveUrlRef.get())
+                                applyHeaders(requestBuilder, effectiveUrlRef.get(), item.headers, forceFullChunkHeaders)
                                 requestBuilder.header("Accept-Encoding", "identity")
                                     .header("Range", "bytes=$reqStart-$end")
                                     .header("If-Range", validatorValue)
-                                com.primebox.app.pro.download.HostCooldown.awaitIfCooling(effectiveUrl)
+                                com.primebox.app.pro.download.HostCooldown.awaitIfCooling(effectiveUrlRef.get())
                                 val response = com.primebox.app.pro.download.DownloadConnectionBudget
                                     .withConnection { client.newCall(requestBuilder.build()).execute() }
                                 response.use { response ->
                                     if (response.code == 429 || response.code == 503) {
-                                        // Respect the server's own back-off instruction after closing the socket.
+                                        // Respect the server's own back-off instruction via HostCooldown (no double-sleep).
                                         val rateCode = response.code
+                                        recentErrors.incrementAndGet()
+                                        gate.shrink()
                                         val waitMs = parseRetryAfterMs(response.header("Retry-After"))
                                             .takeIf { it > 0L }?.coerceAtMost(30_000L) ?: (2000L * attempt)
-                                        com.primebox.app.pro.download.HostCooldown.apply(effectiveUrl, waitMs)
+                                        com.primebox.app.pro.download.HostCooldown.apply(effectiveUrlRef.get(), waitMs)
                                         response.close()
-                                        kotlinx.coroutines.delay(waitMs)
                                         throw IOException("Rate limited by source (HTTP $rateCode)")
                                     }
                                     if (response.code == 401 || response.code == 403 || response.code == 410) {
                                         val authCode = response.code
+                                        recentErrors.incrementAndGet()
+                                        gate.shrink()
                                         DiagLog.event(
                                             LogArea.DOWNLOAD,
                                             LogLevel.W,
-                                            "http $authCode for ${DiagLog.safeHost(effectiveUrl)} attempt=$attempt range=$reqStart-$end headers=${DiagLog.headerNames(item.headers)}"
+                                            "http $authCode for ${DiagLog.safeHost(effectiveUrlRef.get())} attempt=$attempt range=$reqStart-$end headers=${DiagLog.headerNames(item.headers)}"
                                         )
+                                        if (authCode != 410) {
+                                            // Pause all workers briefly when a host throws 403/401 mid-download
+                                            // so parallel range bursts do not trigger prolonged bans.
+                                            com.primebox.app.pro.download.HostCooldown.apply(effectiveUrlRef.get(), (1_500L * attempt).coerceAtMost(10_000L))
+                                        }
                                         if (authCode != 410 && !forceFullChunkHeaders) {
                                             forceFullChunkHeaders = true
                                             DiagLog.event(
                                                 LogArea.DOWNLOAD,
                                                 LogLevel.W,
-                                                "403/401 retry with full headers: code=$authCode host=${DiagLog.safeHost(effectiveUrl)}"
+                                                "403/401 retry with full headers: code=$authCode host=${DiagLog.safeHost(effectiveUrlRef.get())}"
                                             )
                                             throw IOException("Retrying chunk with full headers (HTTP $authCode)")
                                         }
-                                        val refreshed = tryRefreshToken(item, effectiveUrl)
-                                        if (refreshed != null && refreshed != effectiveUrl) {
-                                            effectiveUrl = refreshed
+                                        val refreshed = tryRefreshToken(item, effectiveUrlRef.get())
+                                        if (refreshed != null && refreshed != effectiveUrlRef.get()) {
+                                            effectiveUrlRef.set(refreshed)
                                             DiagLog.event(
                                                 LogArea.DOWNLOAD,
                                                 LogLevel.I,
@@ -1259,7 +1276,7 @@ class DownloadEngine(private val context: Context) {
                                 }
                                 // Keep the partial temp file: the next attempt resumes from its
                                 // last byte instead of downloading the whole chunk again.
-                                if (attempt < 3) delay(350L * attempt)
+                                if (attempt < 4 && !com.primebox.app.pro.download.HostCooldown.isCooling(effectiveUrlRef.get())) delay(350L * attempt)
                             }
                             if (success) break
                         }
@@ -1298,7 +1315,7 @@ class DownloadEngine(private val context: Context) {
                     val rate = ((nowBytes - prevBytes) * 1000.0) / elapsed
                     prevBytes = nowBytes
                     prevAt = nowAt
-                    val status = controller.onSample(rate, 0)
+                    val status = controller.onSample(rate, recentErrors.getAndSet(0))
                     val done = currentDownloadedTotal()
                     onProgress(done, total, (done.toFloat() / total * 100f).coerceIn(0f, 100f), status)
                 }

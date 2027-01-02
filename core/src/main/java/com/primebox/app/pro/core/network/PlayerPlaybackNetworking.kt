@@ -164,10 +164,13 @@ object PlayerPlaybackNetworking {
 
     const val NATIVE_PLAYER_USER_AGENT = "libmpv"
     private val nativeUaPreferredHosts = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val nativeUaRejectedHosts = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private const val NATIVE_UA_REJECT_TTL_MS = 5 * 60_000L
 
     @androidx.annotation.VisibleForTesting
     fun resetPreferredHostsForTesting() {
         nativeUaPreferredHosts.clear()
+        nativeUaRejectedHosts.clear()
     }
 
     fun requiresNativePlayerUserAgent(host: String): Boolean {
@@ -330,6 +333,10 @@ object PlayerPlaybackNetworking {
                         nextRequest.header("User-Agent") == NATIVE_PLAYER_USER_AGENT &&
                         currentRequest.header("User-Agent") != NATIVE_PLAYER_USER_AGENT
                     ) {
+                        val rejectedUntil = nativeUaRejectedHosts[reqHost.lowercase()]
+                        if (rejectedUntil != null && System.currentTimeMillis() < rejectedUntil) {
+                            break
+                        }
                         "ua-libmpv"
                     } else {
                         "strip-presigned"
@@ -355,12 +362,19 @@ object PlayerPlaybackNetworking {
                     }
                     attempts++
 
-                    // Commit host to verified cache ONLY after verified success
+                    // Commit host to verified cache ONLY after verified success; if ua-libmpv
+                    // itself fails with 401/403/429, suppress repeat ua-libmpv retries for 5 minutes.
                     if (resp.isSuccessful) {
                         val successfulHost = resp.request.url.host.lowercase()
                         val usedNativeUa = (currentRequest.header("User-Agent") == NATIVE_PLAYER_USER_AGENT)
                         if (usedNativeUa && !isLoopbackHost(successfulHost)) {
                             nativeUaPreferredHosts.add(successfulHost)
+                            nativeUaRejectedHosts.remove(successfulHost)
+                        }
+                    } else if (retryReason == "ua-libmpv" && (resp.code == 401 || resp.code == 403 || resp.code == 429)) {
+                        val failedHost = resp.request.url.host.lowercase()
+                        if (!isLoopbackHost(failedHost)) {
+                            nativeUaRejectedHosts[failedHost] = System.currentTimeMillis() + NATIVE_UA_REJECT_TTL_MS
                         }
                     }
                 }

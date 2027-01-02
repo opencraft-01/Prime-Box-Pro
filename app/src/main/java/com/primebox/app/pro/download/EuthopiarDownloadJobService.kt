@@ -83,6 +83,12 @@ class EuthopiarDownloadJobService : JobService() {
         return false
     }
 
+    override fun onNetworkChanged(params: JobParameters) {
+        // Active OkHttp/Range workers reconnect automatically on network handover;
+        // overriding avoids the Android 14-16 JobService warning for UIDT jobs.
+        super.onNetworkChanged(params)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         serviceScope.cancel()

@@ -31,6 +31,7 @@ class AdaptiveConcurrency(
     }
 
     /** One more connection, up to the ceiling. Returns the new count. */
+    @Synchronized
     fun grow(): Int {
         if (current < ceiling) {
             current += 1
@@ -40,6 +41,7 @@ class AdaptiveConcurrency(
     }
 
     /** One fewer connection, never below the floor. Returns the new count. */
+    @Synchronized
     fun shrink(): Int {
         if (current > floor) {
             val taken = permits.tryReceive()

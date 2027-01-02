@@ -9,6 +9,27 @@
 -keep interface com.lagradost.cloudstream3.** { *; }
 -keep enum com.lagradost.cloudstream3.** { *; }
 
+# Keep Kotlin stdlib, coroutines, and serialization classes that compiled .cs3 plugins
+# reference directly (otherwise R8 -repackageclasses / shrinking triggers NoClassDefFoundError
+# for CollectionsKt, SetsKt, Pair, Function0, Function1, etc. at plugin load time).
+-keep class kotlin.** { *; }
+-keep interface kotlin.** { *; }
+-keep class kotlinx.coroutines.** { *; }
+-keep interface kotlinx.coroutines.** { *; }
+-keep class kotlinx.serialization.** { *; }
+-keep interface kotlinx.serialization.** { *; }
+
+# Keep core runtime libraries that .cs3 scrapers call directly at runtime
+# (HTTP requests, HTML parsing, JSON deserialization) so R8 does not strip or repackage them.
+-keep class com.lagradost.nicehttp.** { *; }
+-keep interface com.lagradost.nicehttp.** { *; }
+-keep class org.jsoup.** { *; }
+-keep interface org.jsoup.** { *; }
+-keep class com.fleeksoft.ksoup.** { *; }
+-keep class okhttp3.** { *; }
+-keep interface okhttp3.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+
 # Keep plugin manifest & lifecycle entry points
 -keep class * extends com.lagradost.cloudstream3.plugins.BasePlugin { *; }
 -keepclassmembers class * extends com.lagradost.cloudstream3.plugins.BasePlugin {
