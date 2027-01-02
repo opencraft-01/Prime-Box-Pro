@@ -239,7 +239,7 @@ fun MediaCard(
                     Modifier.pointerInput(item.id) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            val releasedEarly = withTimeoutOrNull(380L) {
+                            val releasedEarly = withTimeoutOrNull(com.primebox.app.pro.ui.longpress.HOLD_PREVIEW_DELAY_MS) {
                                 waitForUpOrCancellation()
                             }
                             if (releasedEarly == null) {

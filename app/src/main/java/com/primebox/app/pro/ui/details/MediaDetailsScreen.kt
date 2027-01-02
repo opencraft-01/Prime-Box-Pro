@@ -2593,7 +2593,7 @@ private fun DetailsBackdropHero(
                     Modifier.pointerInput(mediaId) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
-                            val releasedEarly = withTimeoutOrNull(380L) {
+                            val releasedEarly = withTimeoutOrNull(com.primebox.app.pro.ui.longpress.HOLD_PREVIEW_DELAY_MS) {
                                 waitForUpOrCancellation()
                             }
                             if (releasedEarly == null) {

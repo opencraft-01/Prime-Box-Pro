@@ -1,5 +1,19 @@
 package com.primebox.app.pro.ui.longpress
 
+import android.content.Context
+import android.net.ConnectivityManager
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +52,9 @@ import com.primebox.app.pro.ui.theme.AppFontFamily
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/** How long a card must be held before the trailer preview opens (was 380 ms - opened on a scroll). */
+const val HOLD_PREVIEW_DELAY_MS = 2500L
 
 /**
  * Hold-to-preview: while a thumbnail is held, a muted trailer loop plays over the page.
@@ -98,17 +115,34 @@ object HoldPreviewRegistry {
         }
         return null
     }
+
+    /** Root-coordinate bounds of the held card, so the preview opens over the card itself. */
+    fun rectFor(id: String): androidx.compose.ui.geometry.Rect? = entries[id]?.first
 }
 
-/** Full-screen scrim with a centred 16:9 muted trailer preview for the held card. */
+/**
+ * Scrim with a 16:9 muted trailer preview for the held card.
+ * Opens over the held card (not the screen centre) and warns about mobile-data usage first;
+ * on Wi-Fi the preview starts automatically.
+ */
 @Composable
 fun HoldPreviewOverlay(
     request: HoldPreviewRequest,
     onDismiss: () -> Unit
 ) {
     val item = request
+    val context = LocalContext.current
+
     var trailerUrl by remember(item.id) { mutableStateOf<String?>(item.trailerUrl) }
     var isResolving by remember(item.id) { mutableStateOf(item.trailerUrl.isNullOrBlank()) }
+
+    val connectivityManager = remember {
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    }
+    // Wi-Fi / unmetered -> auto-play. Mobile data -> ask first with the data estimate.
+    val isMetered = remember { connectivityManager?.isActiveNetworkMetered == true }
+    var dataWarningAccepted by remember(item.id) { mutableStateOf(!isMetered) }
+    var estimatedMb by remember(item.id) { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(item.id) {
         if (trailerUrl.isNullOrBlank()) {
@@ -119,6 +153,18 @@ fun HoldPreviewOverlay(
         isResolving = false
     }
 
+    // Data estimate from the trailer file size (HEAD Content-Length); fallback ~2 min at 2.2 Mbps.
+    LaunchedEffect(trailerUrl, isMetered) {
+        if (isMetered && estimatedMb == null) {
+            val url = trailerUrl
+            if (!url.isNullOrBlank()) {
+                estimatedMb = withContext(Dispatchers.IO) { probeTrailerSizeMb(url) }
+            }
+        }
+    }
+
+    val cardRect = remember(item.id) { HoldPreviewRegistry.rectFor(item.id) }
+    val density = LocalDensity.current
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val previewWidth = (screenWidth * 0.72f).coerceAtMost(360.dp)
 
@@ -132,8 +178,16 @@ fun HoldPreviewOverlay(
             ) { onDismiss() },
         contentAlignment = Alignment.Center
     ) {
+        val contentModifier: Modifier = if (cardRect != null) {
+            Modifier
+                .offset { IntOffset(cardRect.left.toInt(), cardRect.top.toInt()) }
+                .width(with(density) { cardRect.width.toDp() })
+        } else {
+            Modifier.width(previewWidth)
+        }
+
         Column(
-            modifier = Modifier.width(previewWidth),
+            modifier = contentModifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -146,33 +200,84 @@ fun HoldPreviewOverlay(
                     .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
             ) {
                 val url = trailerUrl
-                if (!url.isNullOrBlank()) {
-                    TrailerPlayerSurface(
-                        trailerUrl = url,
-                        modifier = Modifier.fillMaxSize(),
-                        startMuted = true,
-                        autoPlay = true,
-                        posterUrl = item.posterUrl,
-                        showBuiltInTopChrome = false
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isResolving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
-                                color = Color.White,
-                                strokeWidth = 2.5.dp
-                            )
-                        } else {
+                when {
+                    !url.isNullOrBlank() && dataWarningAccepted -> {
+                        TrailerPlayerSurface(
+                            trailerUrl = url,
+                            modifier = Modifier.fillMaxSize(),
+                            startMuted = true,
+                            autoPlay = true,
+                            posterUrl = item.posterUrl,
+                            showBuiltInTopChrome = false
+                        )
+                    }
+
+                    !url.isNullOrBlank() && !dataWarningAccepted -> {
+                        // Mobile data: tell the user how much data the trailer will use.
+                        val mb = estimatedMb ?: DEFAULT_TRAILER_MB
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Text(
-                                text = "No preview available",
-                                color = Color.White.copy(alpha = 0.72f),
-                                fontSize = 13.sp,
-                                fontFamily = AppFontFamily
+                                text = "Trailer uses about $mb MB of mobile data",
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Medium
                             )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Play",
+                                    color = Color.Black,
+                                    fontSize = 12.5.sp,
+                                    fontFamily = AppFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White)
+                                        .clickable { dataWarningAccepted = true }
+                                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                                Text(
+                                    text = "Cancel",
+                                    color = Color.White,
+                                    fontSize = 12.5.sp,
+                                    fontFamily = AppFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White.copy(alpha = 0.16f))
+                                        .clickable { onDismiss() }
+                                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isResolving) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.5.dp
+                                )
+                            } else {
+                                Text(
+                                    text = "No preview available",
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 13.sp,
+                                    fontFamily = AppFontFamily
+                                )
+                            }
                         }
                     }
                 }
@@ -189,3 +294,18 @@ fun HoldPreviewOverlay(
         }
     }
 }
+
+/** Fallback estimate when the trailer size cannot be probed: ~2 min at 2.2 Mbps. */
+private const val DEFAULT_TRAILER_MB = 33
+
+/** Reads the trailer's Content-Length (HEAD) and returns it rounded up to MB. */
+private fun probeTrailerSizeMb(url: String): Int? = runCatching {
+    val client = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .build()
+    client.newCall(Request.Builder().url(url).head().build()).execute().use { resp ->
+        val len = resp.header("Content-Length")?.toLongOrNull() ?: return@use null
+        if (len <= 0L) null else ((len + 1024 * 1024 - 1) / (1024 * 1024)).toInt()
+    }
+}.getOrNull()
