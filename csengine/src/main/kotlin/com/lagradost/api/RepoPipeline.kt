@@ -66,6 +66,38 @@ object RepoPipeline {
         return RepoParser.parseRepository(body)
     }
 
+    /** Fetches (or reads the cached) plugins.json for one plugin list URL. */
+    fun fetchPluginList(context: Context, listUrl: String): List<RepoParser.Plugin> {
+        val listCache = File(
+            CloudStreamEngine.repoCacheDir(context),
+            CloudStreamEngine.sanitize(listUrl) + "_list.json"
+        )
+        val text = get(listUrl) ?: run {
+            if (listCache.exists()) runCatching { listCache.readText(Charsets.UTF_8) }.getOrNull() else null
+        } ?: return emptyList()
+        runCatching { listCache.writeText(text, Charsets.UTF_8) }
+        return RepoParser.parsePlugins(text)
+    }
+
+    /**
+     * A CS3 repository's manifest and all its plugins (repo.json -> pluginLists -> plugins.json),
+     * used by the repository detail screen. Falls back to the cached manifest when offline.
+     */
+    fun fetchRepositoryPlugins(context: Context, repoUrl: String): Pair<RepoParser.Repository?, List<RepoParser.Plugin>> {
+        val normalized = RepoParser.normalizeRepoUrl(repoUrl)
+        val cacheFile = File(
+            CloudStreamEngine.repoCacheDir(context),
+            CloudStreamEngine.sanitize(normalized) + ".json"
+        )
+        val repo = fetchRepositoryManifest(normalized) ?: run {
+            if (cacheFile.exists()) {
+                RepoParser.parseRepository(runCatching { cacheFile.readText(Charsets.UTF_8) }.getOrDefault(""))
+            } else null
+        } ?: return null to emptyList()
+        val plugins = repo.pluginLists.flatMap { fetchPluginList(context, it) }
+        return repo to plugins
+    }
+
     /** Adds/refreshes a repository and installs each `.cs3` extension safely with rollback. */
     fun installAll(context: Context, repoUrl: String): Report {
         val trimmedUrl = RepoParser.normalizeRepoUrl(repoUrl)

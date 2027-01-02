@@ -114,6 +114,16 @@ fun PluginsSettingsPage(
     val providerRepos by viewModel.providerRepos.collectAsState()
     val repositoryUrls by viewModel.repositoryUrls.collectAsState()
     val disabledRepoUrls by viewModel.disabledRepoUrls.collectAsState()
+    // CS3 (CloudStream) repositories are saved in CloudStreamSettings, not in the Nuvio URL pref:
+    // merge them so installed .cs3 repositories show up in the Installed list too.
+    val isAdminUser = remember { com.primebox.app.pro.data.AdminGate.isAdmin(context) }
+    val cs3SavedRepoUrls = remember(repositoryUrls, isRefreshing, isAdminUser) {
+        if (!isAdminUser) emptyList()
+        else runCatching { com.lagradost.api.CloudStreamSettings.savedRepos(context) }.getOrDefault(emptyList())
+    }
+    val allRepositoryUrls = remember(repositoryUrls, cs3SavedRepoUrls) {
+        (repositoryUrls + cs3SavedRepoUrls).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    }
     val addonsUiState by viewModel.addonsUiState.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val testingIds by viewModel.testingPluginIds.collectAsState()
@@ -134,7 +144,7 @@ fun PluginsSettingsPage(
         }
         // Wait briefly for newly added repository item to compose in the list
         delay(120)
-        val distinctRepos = repositoryUrls.toList().distinct()
+        val distinctRepos = allRepositoryUrls
         val repoIdx = distinctRepos.indexOfFirst { it.trim().equals(targetUrl, ignoreCase = true) }
         if (repoIdx >= 0) {
             // Offset 3 accounts for: ADD REPOSITORY card, P2P preference card, Installed header
@@ -377,7 +387,7 @@ fun PluginsSettingsPage(
                                 verticalArrangement = Arrangement.spacedBy(Dimens.spacing2)
                             ) {
                                 Text(
-                                    text = "${repositoryUrls.size}",
+                                    text = "${allRepositoryUrls.size}",
                                     style = AppTypography.headlineMedium.copy(
                                         color = EuthopiarColors.TextWhite96,
                                         fontSize = 28.sp,
@@ -560,7 +570,7 @@ fun PluginsSettingsPage(
                                         onClick = {
                                             val url = repoUrlInput.trim()
                                             if (url.isNotBlank()) {
-                                                if (repositoryUrls.contains(url)) {
+                                                if (allRepositoryUrls.contains(url)) {
                                                     alreadyInstalledAlert = "Repository Already Installed" to "The repository \"$url\" is already installed on your device."
                                                 } else {
                                                     try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
@@ -624,13 +634,13 @@ fun PluginsSettingsPage(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Installed (${repositoryUrls.size})",
+                                        text = "Installed (${allRepositoryUrls.size})",
                                         style = AppGlassTypography.sectionLabel.copy(
                                             color = EuthopiarColors.TextWhite45
                                         ).tabularNumbers()
                                     )
 
-                                    if (repositoryUrls.isNotEmpty()) {
+                                    if (allRepositoryUrls.isNotEmpty()) {
                                         Box(
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = Dimens.minTouchTarget)
@@ -680,7 +690,7 @@ fun PluginsSettingsPage(
                                 }
                             }
 
-                            if (repositoryUrls.isEmpty()) {
+                            if (allRepositoryUrls.isEmpty()) {
                                 item {
                                     Box(
                                         modifier = Modifier
@@ -699,7 +709,7 @@ fun PluginsSettingsPage(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Outlined.Public,
+                                                    imageVector = Icons.Outlined.Dns,
                                                     contentDescription = null,
                                                     tint = Color.White,
                                                     modifier = Modifier.size(28.dp)
@@ -721,7 +731,7 @@ fun PluginsSettingsPage(
                                     }
                                 }
                             } else {
-                                val repoList = repositoryUrls.toList()
+                                val repoList = allRepositoryUrls
                                 items(repoList.distinct(), key = { it }) { url ->
                                     val repoInfo = providerRepos.find { it.url == url }
                                     val cachedCs3RepoName = remember(url) {
@@ -764,7 +774,7 @@ fun PluginsSettingsPage(
                                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.Public,
+                                            imageVector = Icons.Outlined.Dns,
                                             contentDescription = null,
                                             tint = EuthopiarColors.TextWhite82,
                                             modifier = Modifier.size(Dimens.iconM)
@@ -807,8 +817,14 @@ fun PluginsSettingsPage(
                                                     )
                                                 }
                                             }
+                                            val cs3ScraperCount = remember(url, isRefreshing) {
+                                                runCatching {
+                                                    com.lagradost.api.CloudStreamEngine.repoDir(context, url)
+                                                        .listFiles()?.count { it.name.endsWith(".cs3") } ?: 0
+                                                }.getOrDefault(0)
+                                            }
                                             Text(
-                                                text = "${repoInfo?.plugins?.size ?: 0} scrapers — $host${if (!isRepoEnabled) " · Off" else ""}",
+                                                text = "${repoInfo?.plugins?.size?.takeIf { it > 0 } ?: cs3ScraperCount} scrapers — $host${if (!isRepoEnabled) " · Off" else ""}",
                                                 style = AppTypography.bodySmall.copy(
                                                     color = EuthopiarColors.TextWhite54
                                                 ).tabularNumbers(),
@@ -1921,7 +1937,7 @@ fun PluginsSettingsPage(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Public,
+                        imageVector = Icons.Outlined.Dns,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)

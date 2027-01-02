@@ -95,6 +95,34 @@ fun RepoPluginsScreen(
     val repoHazeState = rememberHazeState()
     val scope = rememberCoroutineScope()
 
+    // CS3 (CloudStream) repos are not in the Nuvio providerRepos list: read their repo.json
+    // (cached or fetched) and turn the plugin list into PluginManifest rows.
+    val isCs3Repo = remember(repoUrl) {
+        runCatching {
+            com.lagradost.api.CloudStreamSettings.isCloudStreamRepoSaved(context, repoUrl) ||
+                com.lagradost.api.RepoParser.isCloudStreamRepoUrl(repoUrl)
+        }.getOrDefault(false)
+    }
+
+    fun cs3PluginsToManifests(repoName: String, plugins: List<com.lagradost.api.RepoParser.Plugin>): List<PluginManifest> =
+        plugins.map { p ->
+            PluginManifest(
+                id = p.internalName,
+                name = p.name,
+                version = p.version,
+                versionName = p.version.toString(),
+                author = p.authors.joinToString(", "),
+                siteUrl = repoUrl,
+                description = p.description.orEmpty(),
+                iconUrl = p.iconUrl,
+                className = p.internalName,
+                downloadUrl = p.url,
+                sha256 = p.fileHash,
+                supportedTypes = p.tvTypes.ifEmpty { listOf("MOVIE", "SERIES", "ANIME") },
+                contentLanguage = listOfNotNull(p.language)
+            )
+        }
+
     // Fetch repository manifest
     fun loadRepo() {
         scope.launch {
@@ -108,6 +136,24 @@ fun RepoPluginsScreen(
                     manifestVersion = 1,
                     plugins = cached.plugins
                 )
+                isLoadingRepo = false
+            } else if (isCs3Repo) {
+                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.lagradost.api.RepoPipeline.fetchRepositoryPlugins(context, repoUrl) }.getOrNull()
+                }
+                val repo = result?.first
+                val manifests = cs3PluginsToManifests(repo?.name ?: repoUrl, result?.second.orEmpty())
+                if (repo != null || manifests.isNotEmpty()) {
+                    repoIndex = PluginRepositoryIndex(
+                        name = repo?.name?.ifBlank { null }
+                            ?: repoUrl.substringAfterLast("/").substringBefore(".json").ifBlank { "Repository" },
+                        description = repo?.description.orEmpty(),
+                        manifestVersion = repo?.manifestVersion ?: 1,
+                        plugins = manifests
+                    )
+                } else {
+                    loadError = true
+                }
                 isLoadingRepo = false
             } else {
                 val fetched = viewModel.fetchRepoDetails(repoUrl)
