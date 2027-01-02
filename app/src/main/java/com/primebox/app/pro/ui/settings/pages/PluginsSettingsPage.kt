@@ -114,8 +114,10 @@ fun PluginsSettingsPage(
     val providerRepos by viewModel.providerRepos.collectAsState()
     val repositoryUrls by viewModel.repositoryUrls.collectAsState()
     val disabledRepoUrls by viewModel.disabledRepoUrls.collectAsState()
+    val addonsUiState by viewModel.addonsUiState.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
     // CS3 (CloudStream) repositories are saved in CloudStreamSettings, not in the Nuvio URL pref:
-    // merge them so installed .cs3 repositories show up in the Installed list too.
+    // merge them so installed .cs3 repositories show up in the Installed list too (admin only).
     val isAdminUser = remember { com.primebox.app.pro.data.AdminGate.isAdmin(context) }
     val cs3SavedRepoUrls = remember(repositoryUrls, isRefreshing, isAdminUser) {
         if (!isAdminUser) emptyList()
@@ -124,8 +126,6 @@ fun PluginsSettingsPage(
     val allRepositoryUrls = remember(repositoryUrls, cs3SavedRepoUrls) {
         (repositoryUrls + cs3SavedRepoUrls).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     }
-    val addonsUiState by viewModel.addonsUiState.collectAsState()
-    val isRefreshing by viewModel.isRefreshing.collectAsState()
     val testingIds by viewModel.testingPluginIds.collectAsState()
     val healthMap by viewModel.pluginHealthMap.collectAsState()
     val p2pStreamsEnabled by viewModel.p2pStreamsEnabled.collectAsState()
