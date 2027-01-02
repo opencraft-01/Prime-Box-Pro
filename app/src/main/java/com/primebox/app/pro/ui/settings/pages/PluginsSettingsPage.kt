@@ -111,6 +111,15 @@ fun PluginsSettingsPage(
     val scope = rememberCoroutineScope()
 
     val installedPlugins by viewModel.installedPlugins.collectAsState()
+    // Bundled JS scrapers (repositoryUrl blank / "local") are seeded from the APK and have no
+    // repo URL, so they never appeared in the Installed list. Show them as their own repo row.
+    val bundledScrapers by remember(context) {
+        com.primebox.app.pro.core.js.JsPluginStorage.getInstance(context).scrapersFlow
+    }.collectAsState()
+    val builtInScraperCount = remember(bundledScrapers) {
+        bundledScrapers.count { it.repositoryUrl.isBlank() || it.repositoryUrl.equals("local", ignoreCase = true) }
+    }
+    val showBuiltInRepo = builtInScraperCount > 0
     val providerRepos by viewModel.providerRepos.collectAsState()
     val repositoryUrls by viewModel.repositoryUrls.collectAsState()
     val disabledRepoUrls by viewModel.disabledRepoUrls.collectAsState()
@@ -634,7 +643,7 @@ fun PluginsSettingsPage(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Installed (${allRepositoryUrls.size})",
+                                        text = "Installed (${allRepositoryUrls.size + if (showBuiltInRepo) 1 else 0})",
                                         style = AppGlassTypography.sectionLabel.copy(
                                             color = EuthopiarColors.TextWhite45
                                         ).tabularNumbers()
@@ -690,7 +699,7 @@ fun PluginsSettingsPage(
                                 }
                             }
 
-                            if (allRepositoryUrls.isEmpty()) {
+                            if (allRepositoryUrls.isEmpty() && !showBuiltInRepo) {
                                 item {
                                     Box(
                                         modifier = Modifier
@@ -731,6 +740,46 @@ fun PluginsSettingsPage(
                                     }
                                 }
                             } else {
+                                if (showBuiltInRepo) {
+                                    item(key = "builtin_repo_row") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = Dimens.spacing8),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Dns,
+                                                contentDescription = null,
+                                                tint = EuthopiarColors.TextWhite82,
+                                                modifier = Modifier.size(Dimens.iconM)
+                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(Dimens.spacing2)
+                                            ) {
+                                                Text(
+                                                    text = "PrimeBox built-in",
+                                                    style = AppTypography.bodyLarge.copy(
+                                                        color = EuthopiarColors.TextWhite96,
+                                                        fontWeight = FontWeight.Medium
+                                                    ),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "$builtInScraperCount scrapers — bundled with the app",
+                                                    style = AppTypography.bodySmall.copy(
+                                                        color = EuthopiarColors.TextWhite54
+                                                    ).tabularNumbers(),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                                 val repoList = allRepositoryUrls
                                 items(repoList.distinct(), key = { it }) { url ->
                                     val repoInfo = providerRepos.find { it.url == url }
