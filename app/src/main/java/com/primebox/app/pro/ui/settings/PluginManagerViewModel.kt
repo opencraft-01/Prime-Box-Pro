@@ -333,10 +333,38 @@ class PluginManagerViewModel(
 
     fun fetchTestEupsRepository(onResult: (Boolean, String?) -> Unit) = syncCommunityRepository(onResult)
 
+    /** CloudStream `.cs3` extensions loaded by the CS3 engine, as scraper rows (isCs3 = true). */
+    private fun cs3ScraperManifests(): List<PluginManifest> {
+        val app = getApplication<android.app.Application>()
+        return runCatching {
+            com.lagradost.api.CloudStreamManager.installed(app).map { name ->
+                PluginManifest(
+                    id = "cs3:$name",
+                    name = name,
+                    version = 0,
+                    versionName = "",
+                    author = "",
+                    siteUrl = "",
+                    description = "CloudStream extension",
+                    className = "",
+                    isEnabled = runCatching {
+                        com.lagradost.api.CloudStreamSettings.isPluginEnabled(app, name)
+                    }.getOrDefault(true),
+                    isCs3 = true
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /** JS scrapers + CS3 extensions in one list, so the Scrapers tab shows both. */
+    private fun withCs3Scrapers(list: List<PluginManifest>): List<PluginManifest> =
+        (list + cs3ScraperManifests()).distinctBy { it.id }.filterNot { it.isAdultPlugin }
+
+
     init {
         viewModelScope.launch {
             pluginService.installedPluginsFlow.collect { list ->
-                _installedPlugins.value = list.filterNot { it.isAdultPlugin }
+                _installedPlugins.value = withCs3Scrapers(list)
             }
         }
         viewModelScope.launch {
@@ -353,7 +381,7 @@ class PluginManagerViewModel(
             try {
                 addonRepository.initialize()
                 val installed = pluginService.getInstalledPlugins().distinctBy { it.id }
-                _installedPlugins.value = installed.filterNot { it.isAdultPlugin }
+                _installedPlugins.value = withCs3Scrapers(installed)
 
                 // Fetch community plugins from configured repos in parallel
                 val urls = preferencesRepository.repositoryUrls.first()

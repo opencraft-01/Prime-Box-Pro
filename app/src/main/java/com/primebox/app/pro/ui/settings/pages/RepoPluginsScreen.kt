@@ -142,7 +142,31 @@ fun RepoPluginsScreen(
                     runCatching { com.lagradost.api.RepoPipeline.fetchRepositoryPlugins(context, repoUrl) }.getOrNull()
                 }
                 val repo = result?.first
-                val manifests = cs3PluginsToManifests(repo?.name ?: repoUrl, result?.second.orEmpty())
+                var manifests = cs3PluginsToManifests(repo?.name ?: repoUrl, result?.second.orEmpty())
+                if (manifests.isEmpty()) {
+                    // Offline / manifest unreachable: still list this repo's installed .cs3 files
+                    // so the screen behaves like a normal repository instead of showing nothing.
+                    manifests = runCatching {
+                        com.lagradost.api.CloudStreamEngine.repoDir(context, repoUrl)
+                            .listFiles()
+                            ?.filter { it.name.endsWith(".cs3") }
+                            ?.map { file ->
+                                val name = file.nameWithoutExtension
+                                PluginManifest(
+                                    id = name,
+                                    name = name,
+                                    version = 0,
+                                    versionName = "",
+                                    author = "",
+                                    siteUrl = repoUrl,
+                                    description = "CloudStream extension",
+                                    className = name,
+                                    supportedTypes = listOf("MOVIE", "SERIES", "ANIME"),
+                                    isCs3 = true
+                                )
+                            }.orEmpty()
+                    }.getOrDefault(emptyList())
+                }
                 if (repo != null || manifests.isNotEmpty()) {
                     repoIndex = PluginRepositoryIndex(
                         name = repo?.name?.ifBlank { null }

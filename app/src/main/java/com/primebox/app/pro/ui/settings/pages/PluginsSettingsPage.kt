@@ -1759,6 +1759,20 @@ fun PluginsSettingsPage(
                                                         overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f, fill = false)
                                                     )
+                                                    if (manifest.isCs3) {
+                                                        Text(
+                                                            text = "CS3",
+                                                            color = Color.White,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            modifier = Modifier
+                                                                .background(
+                                                                    Color.White.copy(alpha = 0.14f),
+                                                                    RoundedCornerShape(4.dp)
+                                                                )
+                                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        )
+                                                    }
                                                     val vStr = "v${manifest.versionName.ifBlank { manifest.version.toString() }}"
                                                     Text(
                                                         text = vStr,

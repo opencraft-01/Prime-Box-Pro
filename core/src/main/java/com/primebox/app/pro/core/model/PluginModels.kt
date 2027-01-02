@@ -21,7 +21,9 @@ data class PluginManifest(
     val supportedTypes: List<String> = listOf("MOVIE", "SERIES", "ANIME"),
     val isAdult: Boolean = false,
     val isVault: Boolean = false,
-    val contentLanguage: List<String> = emptyList()
+    val contentLanguage: List<String> = emptyList(),
+    /** True for a CloudStream (`.cs3`) extension loaded by the CloudStream engine. */
+    val isCs3: Boolean = false
 ) {
     val isAdultPlugin: Boolean
         get() = isAdult || isVault ||
