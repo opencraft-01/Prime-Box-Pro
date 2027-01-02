@@ -89,6 +89,9 @@ object PluginLoader {
             runCatching { file.setWritable(false, false) }
             runCatching { android.system.Os.chmod(file.absolutePath, 0x124) } // 0444 read-only
 
+            // Upstream CloudStreamApp calls setContext() at app start; plugins rely on getContext().
+            runCatching { setContext(context) }
+
             val loader = PathClassLoader(file.absolutePath, context.classLoader)
             val before = providerCount()
 
@@ -156,13 +159,42 @@ object PluginLoader {
             Result(false, "${e.javaClass.simpleName}: ${e.message}", ErrorCategory.LINKAGE_NO_CLASS, manifest = manifest)
                 .also { CloudStreamEngine.recordDiagnostic(context, internalName, it.category.name, it.error.orEmpty()) }
         } catch (e: Throwable) {
-            Result(false, "${e.javaClass.simpleName}: ${e.message}", ErrorCategory.EXCEPTION, manifest = manifest)
+            // Reflection wraps the plugin's own exception: report the cause, not InvocationTargetException(null).
+            val cause = unwrapReflection(e)
+            val category = when (cause) {
+                is NoClassDefFoundError -> ErrorCategory.LINKAGE_NO_CLASS
+                is NoSuchMethodError -> ErrorCategory.LINKAGE_NO_METHOD
+                is AbstractMethodError -> ErrorCategory.LINKAGE_ABSTRACT_METHOD
+                is ClassCastException -> ErrorCategory.CLASS_CAST
+                is LinkageError -> ErrorCategory.LINKAGE_NO_CLASS
+                else -> ErrorCategory.EXCEPTION
+            }
+            val text = if (cause is NoClassDefFoundError) {
+                "Missing class (upstream CloudStream library required): ${cause.message}"
+            } else {
+                "${cause.javaClass.simpleName}: ${cause.message}"
+            }
+            Result(false, text, category, manifest = manifest)
                 .also { CloudStreamEngine.recordDiagnostic(context, internalName, it.category.name, it.error.orEmpty()) }
         } finally {
             CloudStreamEngine.clearLoading(context)
         }
     }
 
+
+
+    /** Unwraps reflection wrappers (InvocationTargetException / UndeclaredThrowableException). */
+    private fun unwrapReflection(e: Throwable): Throwable {
+        var cur: Throwable = e
+        var guard = 0
+        while (guard++ < 8) {
+            val c = cur.cause ?: break
+            if (cur is java.lang.reflect.InvocationTargetException ||
+                cur is java.lang.reflect.UndeclaredThrowableException
+            ) cur = c else break
+        }
+        return cur
+    }
 
     private fun findField(cls: Class<*>, name: String): java.lang.reflect.Field? {
         var cur: Class<*>? = cls
