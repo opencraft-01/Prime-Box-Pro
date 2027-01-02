@@ -420,8 +420,26 @@ class JsPluginStorage(private val context: Context) {
         }
     }
 
+    /**
+     * Repository URLs switched OFF on the Plugins -> Repositories page ("repo_toggles" pref).
+     * A disabled repository turns every one of its scrapers off, so its sources never run.
+     */
+    private fun disabledRepoUrls(): Set<String> = runCatching {
+        context.getSharedPreferences("repo_toggles", Context.MODE_PRIVATE)
+            .getStringSet("disabled_repos", emptySet())
+            .orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }.getOrDefault(emptySet())
+
     fun getEnabledScrapers(): List<PluginScraper> {
-        return _scrapersFlow.value.filter { it.enabled && it.code.isNotBlank() }
+        val disabledRepos = disabledRepoUrls()
+        return _scrapersFlow.value.filter { scraper ->
+            scraper.enabled && scraper.code.isNotBlank() &&
+                (scraper.repositoryUrl.isBlank() ||
+                    scraper.repositoryUrl.trim() !in disabledRepos)
+        }
     }
 
     fun getEnabledScrapersForType(type: String): List<PluginScraper> =

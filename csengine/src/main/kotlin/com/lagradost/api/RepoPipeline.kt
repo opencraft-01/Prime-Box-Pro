@@ -217,6 +217,15 @@ object RepoPipeline {
     fun loadSaved(context: Context): Int {
         if (!CloudStreamSettings.isEnabled(context) || CloudStreamSettings.isSafeMode(context)) return 0
         val off = CloudStreamSettings.disabledPlugins(context)
+        // Repositories switched OFF on the Plugins -> Repositories page ("repo_toggles" pref):
+        // none of their .cs3 extensions are loaded, so their sources never run.
+        val disabledRepoNames = runCatching {
+            context.getSharedPreferences("repo_toggles", Context.MODE_PRIVATE)
+                .getStringSet("disabled_repos", emptySet())
+                .orEmpty()
+                .map { CloudStreamEngine.sanitize(RepoParser.normalizeRepoUrl(it)) }
+                .toSet()
+        }.getOrDefault(emptySet())
         var count = 0
 
         val roots = listOf(CloudStreamEngine.installedRoot(context), CloudStreamEngine.root(context))
@@ -224,6 +233,7 @@ object RepoPipeline {
             root.listFiles()?.forEach { dir ->
                 if (!dir.isDirectory) return@forEach
                 if (dir.name in setOf("repository_cache", "extensions", "diagnostics", "logs")) return@forEach
+                if (dir.name in disabledRepoNames) return@forEach
                 dir.listFiles()?.filter { it.name.endsWith(".cs3") }?.forEach { file ->
                     val name = file.nameWithoutExtension
                     if (name in off) return@forEach
