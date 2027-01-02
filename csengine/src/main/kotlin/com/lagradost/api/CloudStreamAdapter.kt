@@ -1,6 +1,7 @@
 package com.lagradost.api
 
 import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SearchResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -50,7 +51,8 @@ object CloudStreamAdapter {
     suspend fun home(provider: CloudStreamProviders.Provider): List<Row> = guarded({
         val api = provider.api as? MainAPI ?: return@guarded emptyList()
         val first = api.mainPage.firstOrNull() ?: return@guarded emptyList()
-        val response = api.getMainPage(1, first) ?: return@guarded emptyList()
+        val request = MainPageRequest(first.name, first.data, first.horizontalImages)
+        val response = api.getMainPage(1, request) ?: return@guarded emptyList()
         response.items.mapNotNull { list ->
             val name = list.name.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             Row(name, list.list.mapNotNull { c -> toItem(c, provider.name) })
