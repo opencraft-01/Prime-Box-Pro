@@ -83,15 +83,25 @@ class YoutubeChunkedDataSourceFactory(
             }
             currentChunkEnd = end
 
-            // Append &range=start-end to the URL (YouTube's own range param, not HTTP Range header)
-            val rangedUri = spec.uri.buildUpon()
+            // Replace any existing &range= param so googlevideo never gets duplicate range params.
+            val cleanBuilder = spec.uri.buildUpon().clearQuery()
+            spec.uri.queryParameterNames.forEach { key ->
+                if (!key.equals("range", ignoreCase = true)) {
+                    spec.uri.getQueryParameters(key).forEach { value ->
+                        cleanBuilder.appendQueryParameter(key, value)
+                    }
+                }
+            }
+            val rangedUri = cleanBuilder
                 .appendQueryParameter("range", "$currentChunkStart-$currentChunkEnd")
                 .build()
 
+            val filteredHeaders = spec.httpRequestHeaders.filterKeys { !it.equals("Range", ignoreCase = true) }
             val chunkedSpec = spec.buildUpon()
                 .setUri(rangedUri)
                 .setPosition(0)           // position within this chunk's response
                 .setLength(C.LENGTH_UNSET.toLong()) // let the server decide
+                .setHttpRequestHeaders(filteredHeaders)
                 .build()
 
             bytesReadInChunk = 0

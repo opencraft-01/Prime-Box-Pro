@@ -672,7 +672,7 @@ class DownloadEngine(private val context: Context) {
                         503 -> "Server temporarily unavailable (HTTP 503)"
                         else -> if (errStatusMsg.isNotEmpty()) "HTTP Error $code: $errStatusMsg" else "HTTP Error $code"
                     }
-                    if (code == 404 || code == 410 || code == 402) {
+                    if (code == 404 || code == 410 || code == 402 || code == 401 || code == 403) {
                         onError(errorMsg)
                         return@withPermit
                     }

@@ -88,7 +88,9 @@ object TrailerExtractionPlatform {
         bestProgressive: StreamCandidate?,
         bestVideo: StreamCandidate?,
         bestAudio: StreamCandidate?,
+        playbackHeaders: Map<String, String> = emptyMap(),
     ): TrailerPlaybackSource? = withContext(Dispatchers.IO) {
+        val effectiveHeaders = defaultHeaders + playbackHeaders
         val bestCombinedIsManifest = bestManifest != null &&
             (bestProgressive == null || bestManifest.height > bestProgressive.height)
 
@@ -98,11 +100,11 @@ object TrailerExtractionPlatform {
             bestProgressive?.url
         }
 
-        val separatedVideoUrl = bestVideo?.url?.let { resolveReachableUrlOrNull(it) }
-        val combinedCandidateUrl = combinedUrl?.let { resolveReachableUrlOrNull(it) }
+        val separatedVideoUrl = bestVideo?.url?.let { resolveReachableUrlOrNull(it, effectiveHeaders) }
+        val combinedCandidateUrl = combinedUrl?.let { resolveReachableUrlOrNull(it, effectiveHeaders) }
         val videoUrl = separatedVideoUrl ?: combinedCandidateUrl ?: return@withContext null
         val audioUrl = if (!separatedVideoUrl.isNullOrBlank()) {
-            bestAudio?.url?.let { resolveReachableUrlOrNull(it) }
+            bestAudio?.url?.let { resolveReachableUrlOrNull(it, effectiveHeaders) }
         } else {
             null
         }
@@ -110,19 +112,23 @@ object TrailerExtractionPlatform {
         TrailerPlaybackSource(
             videoUrl = videoUrl,
             audioUrl = audioUrl,
+            headers = playbackHeaders,
         )
     }
 
-    private suspend fun resolveReachableUrlOrNull(url: String): String? {
+    private suspend fun resolveReachableUrlOrNull(
+        url: String,
+        headers: Map<String, String> = defaultHeaders,
+    ): String? {
         if (!url.contains("googlevideo.com")) return url
         val uri = Uri.parse(url)
         val mnParam = uri.getQueryParameter("mn") ?: return url
         val servers = mnParam.split(',').map { it.trim() }.filter { it.isNotBlank() }
         if (servers.size < 2) {
-            return if (isUrlReachable(url)) url else null
+            return if (isUrlReachable(url, headers)) url else null
         }
 
-        val host = uri.host ?: return if (isUrlReachable(url)) url else null
+        val host = uri.host ?: return if (isUrlReachable(url, headers)) url else null
         val candidates = mutableListOf(url)
         servers.forEachIndexed { index, server ->
             val altHost = host
@@ -134,14 +140,14 @@ object TrailerExtractionPlatform {
         }
 
         if (candidates.size == 1) {
-            return if (isUrlReachable(candidates[0])) candidates[0] else null
+            return if (isUrlReachable(candidates[0], headers)) candidates[0] else null
         }
 
         val result = CompletableDeferred<String>()
         val probeScope = CoroutineScope(Dispatchers.IO)
         candidates.forEach { candidate ->
             probeScope.launch {
-                if (isUrlReachable(candidate)) {
+                if (isUrlReachable(candidate, headers)) {
                     result.complete(candidate)
                 }
             }
@@ -154,13 +160,13 @@ object TrailerExtractionPlatform {
         }
     }
 
-    private fun isUrlReachable(url: String): Boolean {
+    private fun isUrlReachable(url: String, headers: Map<String, String> = defaultHeaders): Boolean {
         return runCatching {
             val request = Request.Builder()
                 .url(url)
                 .get()
                 .header("Range", "bytes=0-0")
-                .headers(buildHeaders(defaultHeaders))
+                .headers(buildHeaders(headers))
                 .build()
 
             probeClient.newCall(request).execute().use { response ->

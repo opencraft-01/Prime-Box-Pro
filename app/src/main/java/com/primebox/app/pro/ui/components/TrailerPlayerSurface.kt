@@ -173,7 +173,7 @@ fun TrailerPlayerSurface(
     val exoPlayer = remember(source) {
         if (source == null) null
         else {
-            val dataSourceFactory = YoutubeChunkedDataSourceFactory(TrailerExtractionPlatform.defaultHeaders)
+            val dataSourceFactory = YoutubeChunkedDataSourceFactory(TrailerExtractionPlatform.defaultHeaders + source.headers)
             val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
             ExoPlayer.Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)

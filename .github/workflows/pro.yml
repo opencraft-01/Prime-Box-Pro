@@ -107,7 +107,7 @@ jobs:
           python3 -m pip install --quiet androguard > /dev/null 2>&1
           git clone --depth 1 https://github.com/codehasan/dex2c.git "$RUNNER_TEMP/dex2c" > /dev/null 2>&1
           wget -q -O "$RUNNER_TEMP/dex2c/tools/apktool.jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | tail -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
           cp "$BT/lib/apksigner.jar" "$RUNNER_TEMP/dex2c/tools/apksigner.jar"
           export PATH="$PATH:$BT"
           NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/27.0.12077973 2>/dev/null | head -1)
@@ -135,7 +135,8 @@ jobs:
             python3 dcc.py -a "$APK" -o "$RUNNER_TEMP/dex2c-out.apk" > "$RUNNER_TEMP/dex2c.log" 2>&1
             tail -5 "$RUNNER_TEMP/dex2c.log"
             if [ -f "$RUNNER_TEMP/dex2c-out.apk" ] && [ -n "$ZIPALIGN" ] && [ -n "$SIGNER" ]; then
-              # Re-align and cleanly re-sign with v1+v2+v3 so Android never rejects v3 SHA-256 digests.
+              # Strip stale META-INF signatures, re-align, and cleanly re-sign with v1+v2+v3.
+              zip -q -d "$RUNNER_TEMP/dex2c-out.apk" "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/*.MF" > /dev/null 2>&1 || true
               "$ZIPALIGN" -f -p 4 "$RUNNER_TEMP/dex2c-out.apk" "$RUNNER_TEMP/dex2c-aligned.apk" &&               "$SIGNER" sign                 --ks "$SIGNING_KEY_FILE"                 --ks-key-alias "$ALIAS"                 --ks-pass "env:KEY_STORE_PASSWORD"                 --key-pass "env:KEY_PASSWORD"                 --v1-signing-enabled true                 --v2-signing-enabled true                 --v3-signing-enabled true                 --v4-signing-enabled false                 --min-sdk-version 26                 "$RUNNER_TEMP/dex2c-aligned.apk" &&               "$ZIPALIGN" -c -p 4 "$RUNNER_TEMP/dex2c-aligned.apk" > /dev/null 2>&1 &&               "$SIGNER" verify --min-sdk-version 26 "$RUNNER_TEMP/dex2c-aligned.apk" > /dev/null 2>&1
               if [ $? -eq 0 ]; then
                 mv "$RUNNER_TEMP/dex2c-aligned.apk" "$APK"

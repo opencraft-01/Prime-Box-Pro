@@ -45,7 +45,12 @@ class DynamicClusterSeekMap(
 
         val estimatedTargetOffset = ((timeUs.toDouble() / durationUs.toDouble()) * totalBytes).toLong().coerceIn(1L, totalBytes)
 
-        // If the jump exceeds allowed forward bridge threshold, clamp to buffered edge or latest cluster
+        // Let SequentialStreamDataSource attempt a direct HTTP Range request for forward seeks
+        // instead of snapping the user back to highWaterMark/start when the target isn't buffered yet.
+        if (!session.isOffsetAvailable(estimatedTargetOffset) && session.acceptsRanges != false) {
+            session.pendingTargetTimeUs = timeUs
+            return SeekMap.SeekPoints(SeekPoint(timeUs, estimatedTargetOffset))
+        }
         if (!session.isOffsetAvailable(estimatedTargetOffset)) {
             val latest = index.findFloorCluster(maxIndexedTimeUs)
             if (latest != null && (latest.timeUs > 0L || latest.position > 0L)) {

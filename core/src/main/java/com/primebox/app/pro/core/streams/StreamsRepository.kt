@@ -23,6 +23,36 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 object StreamsRepository {
+    data class ExternalProviderDescriptor(
+        val id: String,
+        val name: String
+    )
+
+    interface ExternalStreamBridge {
+        fun listProviders(): List<ExternalProviderDescriptor>
+        suspend fun fetchStreams(
+            providerId: String,
+            providerName: String,
+            title: String?,
+            year: Int?,
+            mediaType: String,
+            season: Int?,
+            episode: Int?
+        ): List<StreamItem>
+    }
+
+    private val externalBridges = java.util.concurrent.CopyOnWriteArrayList<ExternalStreamBridge>()
+
+    fun registerExternalBridge(bridge: ExternalStreamBridge) {
+        if (!externalBridges.contains(bridge)) {
+            externalBridges.add(bridge)
+        }
+    }
+
+    fun clearExternalBridges() {
+        externalBridges.clear()
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _uiState = MutableStateFlow(StreamsUiState())
     val uiState: StateFlow<StreamsUiState> = _uiState.asStateFlow()
@@ -97,10 +127,10 @@ object StreamsRepository {
         DiagLog.event(
             LogArea.SOURCES,
             LogLevel.I,
-            "load start: type=${prepared.normType} id=$videoId s=${season ?: "-"} e=${episode ?: "-"} title=${title.orEmpty()} year=${year ?: "-"} providers=${prepared.scrapers.size + prepared.addons.size}"
+            "load start: type=${prepared.normType} id=$videoId s=${season ?: "-"} e=${episode ?: "-"} title=${title.orEmpty()} year=${year ?: "-"} providers=${prepared.scrapers.size + prepared.addons.size + prepared.externalProviders.size}"
         )
 
-        if (prepared.scrapers.isEmpty() && prepared.addons.isEmpty()) {
+        if (prepared.scrapers.isEmpty() && prepared.addons.isEmpty() && prepared.externalProviders.isEmpty()) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 isAnyLoading = false,
@@ -278,7 +308,7 @@ object StreamsRepository {
             originalLanguage = originalLanguage,
             imdbId = imdbId
         )
-        if (prepared.scrapers.isEmpty() && prepared.addons.isEmpty()) return emptyList()
+        if (prepared.scrapers.isEmpty() && prepared.addons.isEmpty() && prepared.externalProviders.isEmpty()) return emptyList()
 
         val collected = java.util.Collections.synchronizedList(mutableListOf<StreamItem>())
         withTimeoutOrNull(timeoutMs) {
@@ -308,7 +338,8 @@ object StreamsRepository {
         val year: Int?,
         val imdbId: String?,
         val scrapers: List<com.primebox.app.pro.core.js.PluginScraper>,
-        val addons: List<com.primebox.app.pro.core.addons.ManagedAddon>
+        val addons: List<com.primebox.app.pro.core.addons.ManagedAddon>,
+        val externalProviders: List<Pair<ExternalStreamBridge, ExternalProviderDescriptor>>
     )
 
     private fun prepareStreamQuery(
@@ -332,6 +363,14 @@ object StreamsRepository {
         val addonRepo = com.primebox.app.pro.core.addons.AddonRepository.getInstanceOrNull()
         val targetAddonType = if (isLiveTv) "live" else normType
         val addons = addonRepo?.getEnabledAddonsForType(targetAddonType, cleanTmdbId) ?: emptyList()
+        val externalProviders = if (isLiveTv) {
+            emptyList()
+        } else {
+            externalBridges.flatMap { bridge ->
+                runCatching { bridge.listProviders().map { descriptor -> bridge to descriptor } }
+                    .getOrDefault(emptyList())
+            }
+        }
 
         return PreparedStreamQuery(
             normType = normType,
@@ -345,7 +384,8 @@ object StreamsRepository {
             year = year,
             imdbId = imdbId,
             scrapers = scrapers,
-            addons = addons
+            addons = addons,
+            externalProviders = externalProviders
         )
     }
 
@@ -354,6 +394,14 @@ object StreamsRepository {
             AddonStreamGroup(
                 addonName = scraper.name,
                 addonId = "plugin:${scraper.id}",
+                streams = emptyList(),
+                isLoading = true
+            )
+        }
+        val externalGroups = prepared.externalProviders.map { (_, descriptor) ->
+            AddonStreamGroup(
+                addonName = "${descriptor.name} (CS3)",
+                addonId = "plugin:cs:${descriptor.id}",
                 streams = emptyList(),
                 isLoading = true
             )
@@ -370,7 +418,7 @@ object StreamsRepository {
             it.addonId.startsWith("plugin:cs:", ignoreCase = true) ||
                 it.addonName.contains("CS3", ignoreCase = true)
         }
-        return addonGroups + cs3Groups + jsGroups
+        return addonGroups + externalGroups + cs3Groups + jsGroups
     }
 
     private suspend fun executeStreamTasks(
@@ -390,8 +438,9 @@ object StreamsRepository {
             val imdbId = prepared.imdbId
             val scrapers = prepared.scrapers
             val addons = prepared.addons
+            val externalProviders = prepared.externalProviders
 
-            val totalTasks = scrapers.size + addons.size
+            val totalTasks = scrapers.size + addons.size + externalProviders.size
             val completions = Channel<StreamLoadCompletion>(capacity = Channel.BUFFERED)
 
             val baseId = if (isLiveTv || isCustomId) cleanTmdbId else cleanTmdbId.substringBefore(':')
@@ -813,6 +862,66 @@ object StreamsRepository {
                                 addonName = addon.displayTitle,
                                 streams = emptyList(),
                                 error = t.localizedMessage ?: "Failed to resolve addon streams"
+                            )
+                        )
+                        if (t is kotlinx.coroutines.CancellationException) throw t
+                    }
+                }
+            }
+
+            // Concurrently query every loaded external (CS3) provider alongside JS scrapers & addons
+            externalProviders.forEach { (bridge, descriptor) ->
+                val csAddonId = "plugin:cs:${descriptor.id}"
+                val csDisplayName = "${descriptor.name} (CS3)"
+                launch(Dispatchers.IO) {
+                    val csStartMs = System.currentTimeMillis()
+                    try {
+                        val csResults = withTimeoutOrNull(25_000L) {
+                            bridge.fetchStreams(
+                                providerId = descriptor.id,
+                                providerName = descriptor.name,
+                                title = effectiveTitle,
+                                year = effectiveYear,
+                                mediaType = normType,
+                                season = season,
+                                episode = episode
+                            )
+                        } ?: emptyList()
+
+                        val verifiedCs = if (isLiveTv || isCustomId) {
+                            csResults
+                        } else {
+                            csResults.filter { !it.playableDirectUrl.isNullOrBlank() }
+                        }
+                        val elapsed = System.currentTimeMillis() - csStartMs
+                        DiagLog.event(
+                            LogArea.SOURCES,
+                            LogLevel.I,
+                            "provider $csAddonId ${if (verifiedCs.isEmpty()) "EMPTY" else "OK"} in $elapsed ms, req=1, streams=${verifiedCs.size}"
+                        )
+                        completions.trySend(
+                            StreamLoadCompletion.PluginScraper(
+                                addonId = csAddonId,
+                                addonName = csDisplayName,
+                                streams = verifiedCs,
+                                error = null
+                            )
+                        )
+                    } catch (t: Throwable) {
+                        val elapsed = System.currentTimeMillis() - csStartMs
+                        if (t !is kotlinx.coroutines.CancellationException) {
+                            DiagLog.event(
+                                LogArea.SOURCES,
+                                LogLevel.E,
+                                "provider $csAddonId ERROR in $elapsed ms, req=1, streams=0, ${t.localizedMessage ?: t.javaClass.simpleName}"
+                            )
+                        }
+                        completions.trySend(
+                            StreamLoadCompletion.PluginScraper(
+                                addonId = csAddonId,
+                                addonName = csDisplayName,
+                                streams = emptyList(),
+                                error = t.localizedMessage ?: "Failed to resolve CS3 streams"
                             )
                         )
                         if (t is kotlinx.coroutines.CancellationException) throw t

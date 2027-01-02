@@ -109,10 +109,10 @@ enum class SleepTimerOption(val minutes: Int, val label: String) {
 }
 
 enum class ServerHealthCategory(val label: String, val colorHex: Long) {
-    EXCELLENT("Excellent", 0xFF4CAF50), // Green (smooth, instant buffer <= 150ms)
-    AVERAGE("Average", 0xFFFFC107),     // Amber (smooth streaming 151-350ms)
-    POOR("Poor", 0xFFFF9800),           // Orange (potential buffering 351-700ms)
-    UNWATCHABLE("Unwatchable", 0xFFF44336) // Red (stalled or unplayable > 700ms)
+    EXCELLENT("Excellent", 0xFF4CAF50), // Green (smooth <= 600ms)
+    AVERAGE("Average", 0xFFFFC107),     // Amber (smooth streaming 601-1200ms)
+    POOR("Poor", 0xFFFF9800),           // Orange (potential buffering 1201-2500ms or probe-blocked)
+    UNWATCHABLE("Unwatchable", 0xFFF44336) // Red (stalled or unplayable > 2500ms)
 }
 
 data class ServerSourceOption(
@@ -2910,17 +2910,9 @@ class PlayerViewModel(
                 com.primebox.app.pro.core.p2p.extractP2pStreamRequest(cleanUrl, source.infoHash) != null
         val isP2pOrTorrent = isTorrent || (_uiState.value.selectedServer?.isTorrent == true) || !source.infoHash.isNullOrBlank()
 
-        if (!isOffline && !userExplicitServerSelection && !isP2pOrTorrent) {
-            val selServer = _uiState.value.selectedServer
-            val cachedLatency = probedLatencies[source.url]
-            val isUnwatchable = selServer?.healthCategory == ServerHealthCategory.UNWATCHABLE ||
-                    cachedLatency?.healthCategory == ServerHealthCategory.UNWATCHABLE
-            if (isUnwatchable) {
-                if (selServer != null) failedServerIds.add(selServer.id)
-                triggerFailover("Source unreachable")
-                return
-            }
-        }
+        // Do not skip sources solely based on HTTP HEAD/Range probe latency or probe errors:
+        // many healthy CDNs block HEAD probes or exceed 700ms on mobile networks during cold TLS.
+        // Let ExoPlayer attempt playback and trigger failover only on real playback errors.
 
         if (!isTorrent && !source.url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTmpuanBvTlF1bQ==")) && !source.url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTjczPj8zCA4oKA==")) && !source.url.startsWith(com.primebox.app.pro.core.security.ObfStr.d("MygpLmVPTgBmZ28C"))) {
             try {
@@ -4048,13 +4040,13 @@ class PlayerViewModel(
                     throw java.io.IOException("HEAD ${resp.code} fallback to Range GET")
                 }
                 if (!resp.isSuccessful && resp.code !in 200..399) {
-                    return@withContext UrlProbeResult(999L, ServerHealthCategory.UNWATCHABLE, SeekabilityStatus.UNKNOWN)
+                    return@withContext UrlProbeResult(0L, ServerHealthCategory.POOR, SeekabilityStatus.UNKNOWN)
                 }
                 val duration = (System.currentTimeMillis() - start).coerceAtLeast(1L)
                 val cat = when {
-                    duration <= 150L -> ServerHealthCategory.EXCELLENT
-                    duration <= 350L -> ServerHealthCategory.AVERAGE
-                    duration <= 700L -> ServerHealthCategory.POOR
+                    duration <= 600L -> ServerHealthCategory.EXCELLENT
+                    duration <= 1200L -> ServerHealthCategory.AVERAGE
+                    duration <= 2500L -> ServerHealthCategory.POOR
                     else -> ServerHealthCategory.UNWATCHABLE
                 }
                 // v1.9.8: HEAD headers tell us whether the server honours Range requests.
@@ -4073,22 +4065,22 @@ class PlayerViewModel(
                 val start2 = System.currentTimeMillis()
                 val req2 = Request.Builder()
                     .url(cleanTargetUrl)
-                    .header("Range", "bytes=0-1024")
+                    .header("Range", "bytes=0-0")
                     .apply { safeHeaders.forEach { (k, v) -> if (!k.equals("Range", ignoreCase = true)) header(k, v) } }
                     .build()
 
                 streamingHttpClient.newCall(req2).execute().use { resp2 ->
                     if (!resp2.isSuccessful && resp2.code != 206 && resp2.code !in 200..399) {
-                        return@withContext UrlProbeResult(999L, ServerHealthCategory.UNWATCHABLE, SeekabilityStatus.UNKNOWN)
+                        return@withContext UrlProbeResult(0L, ServerHealthCategory.POOR, SeekabilityStatus.UNKNOWN)
                     }
                     val duration = (System.currentTimeMillis() - start2).coerceAtLeast(1L)
                     val cat = when {
-                        duration <= 150L -> ServerHealthCategory.EXCELLENT
-                        duration <= 350L -> ServerHealthCategory.AVERAGE
-                        duration <= 700L -> ServerHealthCategory.POOR
+                        duration <= 600L -> ServerHealthCategory.EXCELLENT
+                        duration <= 1200L -> ServerHealthCategory.AVERAGE
+                        duration <= 2500L -> ServerHealthCategory.POOR
                         else -> ServerHealthCategory.UNWATCHABLE
                     }
-                    // A server that answers 200 to "Range: bytes=0-1" ignores Range: not seekable.
+                    // A server that answers 200 to "Range: bytes=0-0" ignores Range: not seekable.
                     val seek2 = SmartStreamSelection.evaluateHttpSeekability(
                         statusCode = resp2.code,
                         acceptRangesHeader = resp2.header("Accept-Ranges"),
@@ -4100,7 +4092,7 @@ class PlayerViewModel(
                     UrlProbeResult(duration, cat, seek2)
                 }
             } catch (_: Exception) {
-                UrlProbeResult(999L, ServerHealthCategory.UNWATCHABLE, SeekabilityStatus.UNKNOWN)
+                UrlProbeResult(0L, ServerHealthCategory.POOR, SeekabilityStatus.UNKNOWN)
             }
         }
     }
@@ -5181,6 +5173,11 @@ class PlayerViewModel(
         val effectiveDuration = player.duration.takeIf { it > 0 } ?: _playbackProgress.value.durationMs.takeIf { it > 0L } ?: _uiState.value.durationMs
         val clamped = if (effectiveDuration > 0) positionMs.coerceIn(0L, effectiveDuration) else positionMs.coerceAtLeast(0L)
         android.util.Log.d("PlayerViewModel", "seekTo: target=$positionMs, clamped=$clamped, duration=$effectiveDuration, isSeekable=${player.isCurrentMediaItemSeekable}")
+        if (!player.isCurrentMediaItemSeekable && player.duration != androidx.media3.common.C.TIME_UNSET) {
+            showToast("This source doesn't support seeking — try another server")
+            resetAutoHideTimer()
+            return
+        }
         player.seekTo(clamped)
         updatePlaybackProgressState(positionMs = clamped, durationMs = effectiveDuration)
         _uiState.update { it.copy(currentPositionMs = clamped, isScrubbing = false) }
@@ -5191,6 +5188,11 @@ class PlayerViewModel(
 
     fun seekRelative(deltaMs: Long) {
         val player = exoPlayer ?: return
+        if (!player.isCurrentMediaItemSeekable && player.duration != androidx.media3.common.C.TIME_UNSET) {
+            showToast("This source doesn't support seeking — try another server")
+            resetAutoHideTimer()
+            return
+        }
         val playerPos = player.currentPosition.coerceAtLeast(0L)
         val current = pendingSeekTargetMs ?: playerPos
         val effectiveDuration = player.duration.takeIf { it > 0 } ?: _playbackProgress.value.durationMs.takeIf { it > 0L } ?: _uiState.value.durationMs

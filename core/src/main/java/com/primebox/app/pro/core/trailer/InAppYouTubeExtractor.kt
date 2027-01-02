@@ -333,11 +333,19 @@ class InAppYouTubeExtractor {
         val bestVideo = pickBestForClient(adaptiveVideo, PREFERRED_SEPARATE_CLIENT)
         val bestAudio = pickBestForClient(adaptiveAudio, PREFERRED_SEPARATE_CLIENT)
 
+        val chosenClientKey = bestVideo?.client ?: bestManifest?.client ?: bestProgressive?.client
+        val chosenUserAgent = CLIENTS.firstOrNull { it.key == chosenClientKey }?.userAgent
+        val playbackHeaders = if (!chosenUserAgent.isNullOrBlank()) {
+            mapOf("user-agent" to chosenUserAgent)
+        } else {
+            emptyMap()
+        }
         val result = TrailerExtractionPlatform.buildPlaybackSource(
             bestManifest = bestManifest,
             bestProgressive = bestProgressive,
             bestVideo = bestVideo,
             bestAudio = bestAudio,
+            playbackHeaders = playbackHeaders,
         )
 
         if (result != null) {
@@ -355,12 +363,22 @@ class InAppYouTubeExtractor {
         bestManifest: ManifestCandidate?,
         bestProgressive: StreamCandidate?,
     ): TrailerPlaybackSource? {
-        selectSingleUrlManifest(bestManifest)?.let { return TrailerPlaybackSource(videoUrl = it) }
+        val chosenClientKey = bestManifest?.client ?: bestProgressive?.client
+        val chosenUserAgent = CLIENTS.firstOrNull { it.key == chosenClientKey }?.userAgent
+        val playbackHeaders = if (!chosenUserAgent.isNullOrBlank()) {
+            mapOf("user-agent" to chosenUserAgent)
+        } else {
+            emptyMap()
+        }
+        selectSingleUrlManifest(bestManifest)?.let {
+            return TrailerPlaybackSource(videoUrl = it, headers = playbackHeaders)
+        }
         return TrailerExtractionPlatform.buildPlaybackSource(
             bestManifest = null,
             bestProgressive = bestProgressive,
             bestVideo = null,
             bestAudio = null,
+            playbackHeaders = playbackHeaders,
         )
     }
 

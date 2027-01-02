@@ -571,6 +571,9 @@ class DownloadRepository private constructor(private val context: Context) {
         )
     }
 
+    private val autoRetryCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val maxAutoRetries = 3
+
     private fun handleDownloadCompleted(
         id: String,
         title: String,
@@ -593,6 +596,7 @@ class DownloadRepository private constructor(private val context: Context) {
             }
         }
         persistMetadata()
+        autoRetryCounts.remove(id)
         EuthopiarDownloadJobService.cancelUidtJob(context, id)
         EuthopiarDownloadService.notifyComplete(context, title)
         checkStopService()
@@ -610,17 +614,25 @@ class DownloadRepository private constructor(private val context: Context) {
         }
         val isNetworkWait = errorMessage.contains("Waiting for network", ignoreCase = true) ||
                 errorMessage.contains("Waiting for Wi-Fi", ignoreCase = true)
-        val isRecoverable = isNetworkWait ||
-                errorMessage.contains("connection lost", ignoreCase = true) ||
+        val isTransientError = errorMessage.contains("connection lost", ignoreCase = true) ||
                 errorMessage.contains("connection interrupted", ignoreCase = true) ||
                 errorMessage.contains("timeout", ignoreCase = true) ||
                 errorMessage.contains("end of stream", ignoreCase = true) ||
                 errorMessage.contains("abort", ignoreCase = true)
+        val transientAttempt = if (!isNetworkWait && isTransientError) {
+            autoRetryCounts.compute(id) { _, prev -> (prev ?: 0) + 1 } ?: 1
+        } else 0
+        val canAutoRetry = isNetworkWait || (isTransientError && transientAttempt <= maxAutoRetries)
+        val finalFailureReason = if (!isNetworkWait && isTransientError && transientAttempt > maxAutoRetries) {
+            "$errorMessage (stopped after $maxAutoRetries retries)"
+        } else {
+            errorMessage
+        }
 
         _downloads.update { list ->
             list.map {
                 if (it.id == id) {
-                    if (isRecoverable) {
+                    if (canAutoRetry) {
                         it.copy(
                             state = DownloadState.PAUSED,
                             failureReason = if (isNetworkWait) errorMessage else "Waiting for network",
@@ -629,7 +641,7 @@ class DownloadRepository private constructor(private val context: Context) {
                     } else {
                         it.copy(
                             state = DownloadState.FAILED,
-                            failureReason = errorMessage,
+                            failureReason = finalFailureReason,
                             speed = null
                         )
                     }
@@ -637,7 +649,8 @@ class DownloadRepository private constructor(private val context: Context) {
             }
         }
         persistMetadata()
-        if (!isRecoverable) {
+        if (!canAutoRetry) {
+            autoRetryCounts.remove(id)
             EuthopiarDownloadJobService.cancelUidtJob(context, id)
         }
         checkStopService()
@@ -727,6 +740,9 @@ class DownloadRepository private constructor(private val context: Context) {
         if (fromJobService && id in manuallyPausedIds) {
             EuthopiarDownloadJobService.cancelUidtJob(context, id)
             return
+        }
+        if (!fromJobService) {
+            autoRetryCounts.remove(id)
         }
         if (engine.isDownloading(id) || pendingResumes[id]?.isActive == true) {
             return

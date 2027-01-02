@@ -2592,11 +2592,26 @@ private fun DetailsBackdropHero(
                 if (onHoldPreview != null) {
                     Modifier.pointerInput(mediaId) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            val releasedEarly = withTimeoutOrNull(com.primebox.app.pro.ui.longpress.HOLD_PREVIEW_DELAY_MS) {
-                                waitForUpOrCancellation()
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val slop = viewConfiguration.touchSlop
+                            val deadline = System.currentTimeMillis() + com.primebox.app.pro.ui.longpress.HOLD_PREVIEW_DELAY_MS
+                            var cancelledOrMoved = false
+                            var lifted = false
+                            while (System.currentTimeMillis() < deadline) {
+                                val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
+                                val event = withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                                if (event == null) break // Held still for the full delay
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    lifted = true
+                                    break
+                                }
+                                if (change.isConsumed || (change.position - down.position).getDistance() > slop) {
+                                    cancelledOrMoved = true
+                                    break
+                                }
                             }
-                            if (releasedEarly == null) {
+                            if (!lifted && !cancelledOrMoved) {
                                 onHoldPreview()
                                 waitForUpOrCancellation()
                                 com.primebox.app.pro.ui.longpress.HoldPreviewController.clear()

@@ -239,10 +239,25 @@ fun MediaCard(
                     Modifier.pointerInput(item.id) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            val releasedEarly = withTimeoutOrNull(com.primebox.app.pro.ui.longpress.HOLD_PREVIEW_DELAY_MS) {
-                                waitForUpOrCancellation()
+                            val slop = viewConfiguration.touchSlop
+                            val deadline = System.currentTimeMillis() + com.primebox.app.pro.ui.longpress.HOLD_PREVIEW_DELAY_MS
+                            var cancelledOrMoved = false
+                            var lifted = false
+                            while (System.currentTimeMillis() < deadline) {
+                                val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
+                                val event = withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                                if (event == null) break // Held still for the full delay
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    lifted = true
+                                    break
+                                }
+                                if (change.isConsumed || (change.position - down.position).getDistance() > slop) {
+                                    cancelledOrMoved = true
+                                    break
+                                }
                             }
-                            if (releasedEarly == null) {
+                            if (!lifted && !cancelledOrMoved) {
                                 com.primebox.app.pro.ui.longpress.HoldPreviewController.show(item)
                                 // Keep tracking the finger: dragging over another card switches the preview.
                                 while (true) {

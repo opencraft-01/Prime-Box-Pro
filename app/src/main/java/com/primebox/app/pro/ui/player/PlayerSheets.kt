@@ -690,8 +690,8 @@ private fun StreamSourceBadgeGroup(
         server.latencyMs?.let { latency ->
             if (latency > 0) {
                 val dotColor = when {
-                    latency < 100L -> SignalGood
-                    latency < 300L -> SignalFair
+                    latency <= 600L -> SignalGood
+                    latency <= 1200L -> SignalFair
                     else -> SignalPoor
                 }
                 StreamBadgePill(
